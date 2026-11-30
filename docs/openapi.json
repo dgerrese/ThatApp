@@ -472,7 +472,7 @@
             }
           }
         },
-        "description": "Searches by key or summary on every instance, up to 25 matches each, flattened into one list. A query shorter than 2 characters after trimming answers an empty 200 without contacting Jira. A key-shaped query also does an exact lookup first. Embedded errors: a failure of one instance does not fail the request. It is reported in that instance's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`; `null` on success) inside a 200 response. Here failures are collected in the top-level `errors` array, one entry per failed instance; a failed instance contributes no results.",
+        "description": "Searches by key or summary on every instance, up to 25 matches each, flattened into one list. A query shorter than 2 characters after trimming answers an empty 200 without contacting Jira. A key-shaped query also does an exact lookup first. Embedded errors: a failure of one instance does not fail the request. It is reported in the top-level `errors` array, one entry per failed instance, as `errors[].error` (an `Error`, never null; code from `ErrorCode` with `embedded: true`) inside a 200 response. A failed instance contributes no results.",
         "parameters": [
           {
             "name": "q",
@@ -515,7 +515,7 @@
             }
           }
         },
-        "description": "Every pin with its cached summary and status. By default reads the store only and never contacts Jira. With `refresh=1` each pin is re-read from Jira and its cache rewritten. Embedded errors: a failure of one instance does not fail the request. It is reported in that instance's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`; `null` on success) inside a 200 response. With `refresh=1` a pin whose instance or issue could not be read carries its error in the row's `error` field and keeps its cached values; `issue_not_found` is only ever embedded this way. Without `refresh`, `error` is always null.",
+        "description": "Every pin with its cached summary and status. By default reads the store only and never contacts Jira. With `refresh=1` each pin is re-read from Jira and its cache rewritten. Embedded errors: a failure of one instance does not fail the request. It is reported in that instance's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`; `null` on success) inside a 200 response. With `refresh=1` a pin whose instance or issue could not be read carries its error in the row's `error` field and keeps its cached values; The row's `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `account_not_found`, `instance_unreachable`, `rate_limited`), `unexpected`, or `issue_not_found` (embedded only here). Without `refresh`, `error` is always null.",
         "parameters": [
           {
             "name": "refresh",
@@ -603,7 +603,7 @@
             }
           },
           "502": {
-            "description": "`tenant_unreadable`, `account_not_found`, `instance_unreachable`.",
+            "description": "`tenant_unreadable`, `instance_unreachable`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1227,15 +1227,7 @@
             "type": "string"
           },
           "error": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Error"
-              }
-            ],
-            "description": "Null on success."
+            "$ref": "#/components/schemas/Error"
           }
         },
         "required": [
