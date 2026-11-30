@@ -32,6 +32,16 @@ further down is history and says otherwise in places.
 > a `#<n>` here is a GitHub number, and `CB#<n>` is a closed Codeberg item, linked to its archive
 > file in `docs/archive/codeberg/` where one exists. See *Decisions taken*.
 
+### 2026-11-30 — read this first
+
+Day file: [`handoff/2026-11-30.md`](handoff/2026-11-30.md). **"Team reporting" is refined end to end:
+[#38](https://github.com/dgerrese/ThatApp/issues/38)–[#42](https://github.com/dgerrese/ThatApp/issues/42) are all at `status/todo`**, in dependency order. Each body holds its decisions; do not reopen
+them. Three that change the 2026-11-04 design document, which each ticket must update when it ships:
+a sync is **manual only** and the copy keeps **two calendar years**; the team view shows **`hh:mm`, never
+decimal hours**; scope is **project or epic, not board**. The approved drawings are local to the owner's
+machine: `.superpowers/brainstorm/454716-1796051059/content/team-overview-colon.html`, built by
+`teammock.py` beside it.
+
 ### 2026-11-20 — read this first
 
 Day file: [`handoff/2026-11-20.md`](handoff/2026-11-20.md). **Dependabot's #1–#5 are merged**, on the
