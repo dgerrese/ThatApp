@@ -41,6 +41,37 @@ type Server struct {
 	pushMu sync.Mutex
 }
 
+type apiRoute struct {
+	pattern string
+	handle  func(*Server, http.ResponseWriter, *http.Request)
+}
+
+var apiRoutes = []apiRoute{
+	{"GET /api/health", (*Server).handleHealth},
+	{"GET /api/version", (*Server).handleVersion},
+	{"GET /api/instances", (*Server).handleListInstances},
+	{"POST /api/instances", (*Server).handleCreateInstance},
+	{"PATCH /api/instances/{id}", (*Server).handleUpdateInstance},
+	{"DELETE /api/instances/{id}", (*Server).handleDeleteInstance},
+	{"POST /api/instances/{id}/test", (*Server).handleTestInstance},
+	{"GET /api/issues", (*Server).handleListIssues},
+	{"GET /api/issues/search", (*Server).handleSearchIssues},
+	{"GET /api/pins", (*Server).handleListPins},
+	{"POST /api/pins", (*Server).handleCreatePin},
+	{"DELETE /api/pins/{id}", (*Server).handleDeletePin},
+	{"GET /api/entries", (*Server).handleListEntries},
+	{"POST /api/entries", (*Server).handleCreateEntry},
+	{"PATCH /api/entries/{id}", (*Server).handleUpdateEntry},
+	{"DELETE /api/entries/{id}", (*Server).handleDeleteEntry},
+	{"POST /api/entries/{id}/restore", (*Server).handleRestoreEntry},
+	{"GET /api/timer", (*Server).handleGetTimer},
+	{"POST /api/timer/start", (*Server).handleStartTimer},
+	{"POST /api/timer/stop", (*Server).handleStopTimer},
+	{"POST /api/push", (*Server).handlePushDay},
+	{"GET /api/week", (*Server).handleWeek},
+	{"POST /api/week/fetch", (*Server).handleFetchWeek},
+}
+
 // New builds a Server that serves its static files from assets. Production
 // passes an embedded filesystem; development passes one backed by web/dist.
 func New(cfg *config.Config, assets fs.FS, db *store.Store, sealer *crypto.Sealer) *Server {
@@ -54,29 +85,9 @@ func New(cfg *config.Config, assets fs.FS, db *store.Store, sealer *crypto.Seale
 	}
 	s.clients = newInstanceClients(db, sealer)
 
-	s.mux.HandleFunc("GET /api/health", s.handleHealth)
-	s.mux.HandleFunc("GET /api/version", s.handleVersion)
-	s.mux.HandleFunc("GET /api/instances", s.handleListInstances)
-	s.mux.HandleFunc("POST /api/instances", s.handleCreateInstance)
-	s.mux.HandleFunc("PATCH /api/instances/{id}", s.handleUpdateInstance)
-	s.mux.HandleFunc("DELETE /api/instances/{id}", s.handleDeleteInstance)
-	s.mux.HandleFunc("POST /api/instances/{id}/test", s.handleTestInstance)
-	s.mux.HandleFunc("GET /api/issues", s.handleListIssues)
-	s.mux.HandleFunc("GET /api/issues/search", s.handleSearchIssues)
-	s.mux.HandleFunc("GET /api/pins", s.handleListPins)
-	s.mux.HandleFunc("POST /api/pins", s.handleCreatePin)
-	s.mux.HandleFunc("DELETE /api/pins/{id}", s.handleDeletePin)
-	s.mux.HandleFunc("GET /api/entries", s.handleListEntries)
-	s.mux.HandleFunc("POST /api/entries", s.handleCreateEntry)
-	s.mux.HandleFunc("PATCH /api/entries/{id}", s.handleUpdateEntry)
-	s.mux.HandleFunc("DELETE /api/entries/{id}", s.handleDeleteEntry)
-	s.mux.HandleFunc("POST /api/entries/{id}/restore", s.handleRestoreEntry)
-	s.mux.HandleFunc("GET /api/timer", s.handleGetTimer)
-	s.mux.HandleFunc("POST /api/timer/start", s.handleStartTimer)
-	s.mux.HandleFunc("POST /api/timer/stop", s.handleStopTimer)
-	s.mux.HandleFunc("POST /api/push", s.handlePushDay)
-	s.mux.HandleFunc("GET /api/week", s.handleWeek)
-	s.mux.HandleFunc("POST /api/week/fetch", s.handleFetchWeek)
+	for _, rt := range apiRoutes {
+		s.mux.HandleFunc(rt.pattern, func(w http.ResponseWriter, r *http.Request) { rt.handle(s, w, r) })
+	}
 	s.mux.HandleFunc("/api/", handleAPINotFound)
 	// Every method, not "POST /mcp": the catch-all "/" below would otherwise
 	// take a GET and serve the app shell where the transport asks for a 405.

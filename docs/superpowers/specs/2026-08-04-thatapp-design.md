@@ -201,7 +201,12 @@ make it rather than reporting a blanket success.
 
 ## API surface
 
+[`docs/openapi.json`](../../openapi.json) is the living reference for routes, shapes and error codes; this list is a summary of it.
+
 ```
+GET     /api/health
+GET     /api/version
+
 GET     /api/instances
 POST    /api/instances
 PATCH   /api/instances/:id
@@ -227,6 +232,7 @@ POST    /api/timer/stop                  creates a time entry
 
 POST    /api/push?day=YYYY-MM-DD         end-of-day push; per-entry results
 GET     /api/week?start=YYYY-MM-DD       weekly rollup
+POST    /api/week/fetch                  fetch the week's worklogs from Jira
 POST    /mcp                             MCP (JSON-RPC); tools over the routes above, no push, week fetch, instances or pins ([CB#253](../../archive/codeberg/253.md))
 ```
 
