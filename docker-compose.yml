@@ -7,8 +7,10 @@ services:
     build:
       context: .
       target: dev
+    # Loopback only: ThatApp has no login, so anything that reaches the port can
+    # use the Jira tokens it holds.
     ports:
-      - "${THAT_PORT:-8080}:8080"
+      - "127.0.0.1:${THAT_PORT:-8080}:8080"
     # As the host user, so ./data/thatapp.db and anything written into the
     # bind-mounted tree belong to whoever runs `make`, not to root. The Makefile
     # exports both from `id -u`/`id -g`; driving Compose directly takes them from
@@ -37,7 +39,7 @@ services:
       THAT_DB_PATH: /data/thatapp.db
       THAT_SECRET_KEY: "${THAT_SECRET_KEY:-}"
       THAT_TIMEZONE: "${THAT_TIMEZONE:-Europe/Amsterdam}"
-    command: go run -tags dev ./cmd/server
+    command: air -c .air.toml
     depends_on:
       web:
         condition: service_healthy
@@ -80,6 +82,7 @@ services:
       # dies with the container.
       THAT_SECRET_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
       THAT_TIMEZONE: "Europe/Amsterdam"
+    # go run, not air: this stack is torn down every run, so nothing outlives a build.
     command: go run -tags dev ./cmd/server
     depends_on:
       web:
@@ -97,6 +100,18 @@ services:
       timeout: 3s
       retries: 20
       start_period: 60s
+
+  # `make test-race` only: the dev image plus a C toolchain, which -race needs.
+  app-race:
+    profiles: [race]
+    build:
+      context: .
+      target: race
+    user: "${THAT_UID:?unset - run through make, or add THAT_UID/THAT_GID to .env (see .env.example)}:${THAT_GID:?unset - see .env.example}"
+    volumes:
+      - .:/src
+      - go-mod-cache:/cache/go-mod
+      - go-build-cache:/cache/go-build
 
   web:
     build:

@@ -18,14 +18,15 @@ WEB     := $(COMPOSE) run --build --rm --no-deps web
 # to rebuild.
 LINT    := $(COMPOSE) run --rm --no-deps lint
 
-.PHONY: help up down install-web build-web image test-go test-scripts test test-web test-e2e fmt lint-go lint-web lint tsc audit verify
+.PHONY: help up down install-web build-web image test-go test-race test-scripts test test-web test-e2e fmt lint-go lint-web lint tsc audit verify
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) \
 		| awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
 
+# --build for the reason above `APP :=`: a stale image has no air.
 up: ## Start the dev stack
-	$(COMPOSE) up
+	$(COMPOSE) up --build
 
 # -v drops the build and dependency caches, which is the point of it. It no
 # longer takes the database: that lives in ./data on the host (CB#73).
@@ -46,12 +47,16 @@ image: build-web ## Dry-run the release image build and push, stable path
 test-go: ## Run the Go test suite
 	$(APP) go test ./...
 
+# Race-instrumented builds use their own cache keys, so this never evicts test-go's.
+test-race: ## Run the Go test suite under the race detector
+	$(COMPOSE) run --build --rm --no-deps app-race go test -race ./...
+
 # The release workflow's shell scripts, under the container's busybox date and
 # awk; the GitHub runner runs them under GNU's, which agree on everything used.
 test-scripts: ## Test the release workflow's shell scripts
 	$(APP) sh -c 'r=0; for t in scripts/*_test.sh; do sh "$$t" || r=1; done; exit $$r'
 
-test: test-go test-scripts test-web ## Run all tests
+test: test-go test-race test-scripts test-web ## Run all tests
 
 # Part of `verify`, through `test` above. Node runs the .ts directly under its
 # own type stripping, so the suite carries no test dependency — the runner is
