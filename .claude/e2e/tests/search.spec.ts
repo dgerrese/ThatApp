@@ -653,7 +653,7 @@ test.describe("that-issue-search on Today", () => {
 
     await expect.poll(() => entries.posted.length).toBe(1);
     expect(entries.posted[0]).toMatchObject({ instanceId: 1, issueKey: "RIDGE-5140" });
-    expect(entries.posted[0]["day"]).toBeUndefined();
+    expect(entries.posted[0]?.["day"]).toBeUndefined();
     expect(pinPosted).toBe(false);
   });
 

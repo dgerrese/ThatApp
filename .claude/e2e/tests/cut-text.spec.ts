@@ -241,7 +241,7 @@ test("focusing a pinned row's key link shows only the key's own tooltip, neither
 const longInstanceName =
   "Ridgeline Analytics and Reporting Platform for the Quarterly Capacity and Utilisation Programme";
 
-function stubEntries(page: Page, entries: Record<string, unknown>[]): Promise<void> {
+function stubEntries(page: Page, entries: Record<string, unknown>[]): Promise<unknown> {
   return page.route("**/api/entries**", (route) =>
     route.fulfill({ status: 200, json: { today: "2026-09-09", entries } }),
   );

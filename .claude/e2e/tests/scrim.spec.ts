@@ -97,7 +97,7 @@ async function openEntryDialog(page: Page, scheme: "light" | "dark"): Promise<vo
   await page.goto("/today");
   await page.evaluate(async () => {
     await customElements.whenDefined("that-entry-dialog");
-    const element = document.createElement("that-entry-dialog") as unknown as { ticket: unknown };
+    const element = document.createElement("that-entry-dialog") as unknown as HTMLElement & { ticket: unknown };
     element.ticket = {
       instanceId: 1,
       instanceName: "Work",
