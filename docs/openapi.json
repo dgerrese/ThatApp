@@ -553,7 +553,7 @@
             }
           }
         },
-        "description": "Every pin with its cached summary and status. By default reads the store only and never contacts Jira. With `refresh=1` each pin is re-read from Jira and its cache rewritten. Embedded errors: a failure of one instance does not fail the request. It is reported in that instance's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`; `null` on success) inside a 200 response. With `refresh=1` a pin whose instance or issue could not be read carries its error in the row's `error` field and keeps its cached values; The row's `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `account_not_found`, `instance_unreachable`, `rate_limited`), `unexpected`, or `issue_not_found` (embedded only here). Without `refresh`, `error` is always null.",
+        "description": "Every pin with its cached summary and status. By default reads the store only and never contacts Jira. With `refresh=1` each pin is re-read from Jira and its cache rewritten. Embedded errors: a failure of one instance does not fail the request. A failed pin carries its error in its own `error` field (an `Error`, code from `ErrorCode` with `embedded: true`; `null` on success) inside a 200 response. With `refresh=1` a pin whose instance or issue could not be read carries its error in its own `error` field and keeps its cached values. The `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `instance_unreachable`, `rate_limited`) or `unexpected`, or `issue_not_found` (embedded only here). Without `refresh`, `error` is always null.",
         "parameters": [
           {
             "name": "refresh",
@@ -1046,7 +1046,7 @@
             }
           }
         },
-        "description": "The timer in progress. A timer that started on an earlier day is closed as part of this read, at local midnight after it started and at its real length (not rounded; a run under the store's minimum is discarded), and the entry it made comes back in `stopped`."
+        "description": "The timer in progress. A timer that started on an earlier day is closed as part of this read, at the local midnight after its start day, not rounded (a run shorter than the minimum, 60 seconds, is discarded), and the entry it made comes back in `stopped`."
       }
     },
     "/api/timer/start": {
@@ -1105,7 +1105,7 @@
             }
           }
         },
-        "description": "Starts a timer, closing the one already running in the same transaction. `round` and `comment` apply only to the timer being closed; with nothing running they are ignored. A timer left over from an earlier day is closed at its real length and ignores `round`. A closed run that rounds to zero is discarded and reported in `discarded`.",
+        "description": "Starts a timer, closing the one already running in the same transaction. `round` and `comment` apply only to the timer being closed; with nothing running they are ignored. A timer left over from an earlier day is closed at the local midnight after its start day, `round` is ignored, and a run shorter than the minimum (60 seconds) is discarded. Otherwise a closed run that rounds to zero is discarded. A discard is reported in `discarded`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1164,7 +1164,7 @@
             }
           }
         },
-        "description": "Ends the running timer and rounds its run to the 15-minute grid in the direction given. This creates a time entry, returned in `stopped` in the shape of `GET /api/entries`, indistinguishable from one logged by hand. A timer left over from an earlier day is closed at its real length, floored at the minimum, and ignores `round` (which must still be `up` or `down`). Stopping with no timer running is not an error.",
+        "description": "Ends the running timer and rounds its run to the 15-minute grid in the direction given. This creates a time entry, returned in `stopped` in the shape of `GET /api/entries`, indistinguishable from one logged by hand. A timer left over from an earlier day is closed at the local midnight after its start day, `round` is ignored, and a run shorter than the minimum (60 seconds) is discarded (`round` must still be `up` or `down`). Stopping with no timer running is not an error.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1235,7 +1235,7 @@
             }
           }
         },
-        "description": "Turns one local day's entries into Jira worklogs: creates for `unpushed`, updates for `dirty`, deletes for `deleted`, and skips `pushed`. Idempotent: pushing the same day again only acts on what changed. Pushes, fetches and entry deletes and restores are serialised. Embedded errors: a Jira failure does not fail the request. It is reported in that entry's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`) inside a 200 response, with `status` `failed`; the push is not transactional and each entry succeeds or fails on its own. A failed entry stays in its prior derived state (a failed create still has no worklog id, a failed update or delete keeps the worklog it had), and the next push retries it. The `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `account_not_found`, `instance_unreachable`, `rate_limited`, or `unexpected`), plus three that are specific to a push: `store_failed` (the worklog was created in Jira but not recorded here, so `worklogId` is set and pushing again would log the time twice), `delete_unrecorded` (the worklog was deleted in Jira but the entry could not be removed here; pushing again finishes it) and `instance_missing` (the entry's instance is no longer configured). A `failed` result for an entry that was pending delete also carries `worklogId`. `unexpected` also covers a token that cannot be decrypted.",
+        "description": "Turns one local day's entries into Jira worklogs: creates for `unpushed`, updates for `dirty`, deletes for `deleted`, and skips `pushed`. Idempotent: pushing the same day again only acts on what changed. Pushes, fetches and entry deletes and restores are serialised. Embedded errors: a Jira failure does not fail the request. It is reported in that entry's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`) inside a 200 response, with `status` `failed`; the push is not transactional and each entry succeeds or fails on its own. A failed entry stays in its prior derived state (a failed create still has no worklog id, a failed update or delete keeps the worklog it had), and the next push retries it. The `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `account_not_found`, `instance_unreachable`, `rate_limited`) or `unexpected`, plus three that are specific to a push: `store_failed` (the worklog was created in Jira but not recorded here, so `worklogId` is set and pushing again would log the time twice), `delete_unrecorded` (the worklog was deleted in Jira but the entry could not be removed here; pushing again finishes it) and `instance_missing` (the entry's instance is no longer configured). A `failed` result for an entry that was pending delete carries `worklogId` only when Jira refused the delete or the code is `delete_unrecorded`; it is absent when the instance could not be reached or is missing. `unexpected` also covers a token that cannot be decrypted.",
         "parameters": [
           {
             "name": "day",
@@ -1266,7 +1266,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: `start` is not a real `YYYY-MM-DD` date.\n`start_not_monday`: `start` is a valid date but not a Monday.",
+            "description": "`invalid_request`: `start` is not a real `YYYY-MM-DD` date; `start_not_monday`: `start` is a valid date but not a Monday.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1340,7 +1340,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: `start` is not a real `YYYY-MM-DD` date.\n`start_not_monday`: `start` is a valid date but not a Monday.",
+            "description": "`invalid_request`: `start` is not a real `YYYY-MM-DD` date; `start_not_monday`: `start` is a valid date but not a Monday.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1360,7 +1360,7 @@
             }
           }
         },
-        "description": "Pulls the user's own Jira worklogs for the week into local entries: creates entries for worklogs not held here, overwrites clean entries whose worklog changed, and leaves entries with unpushed edits alone (`keptLocal`). Embedded errors: a failure of one instance does not fail the request. It is reported in `failures` (one `Error` per failed instance, code from `ErrorCode` with `embedded: true`) inside a 200 response, and the other instances still apply their results. What an instance wrote before it failed is counted in `created` and `updated`. The `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `account_not_found`, `instance_unreachable`, `rate_limited`, or `unexpected`); a database failure while reconciling is reported as `unexpected`, not `store_failed`, as is a token that cannot be decrypted. Serialised with pushes.",
+        "description": "Pulls the user's own Jira worklogs for the week into local entries: creates entries for worklogs not held here, overwrites clean entries whose worklog changed, and leaves entries with unpushed edits alone (`keptLocal`). Embedded errors: a failure of one instance does not fail the request. It is reported in `failures` (one `Error` per failed instance, code from `ErrorCode` with `embedded: true`) inside a 200 response, and the other instances still apply their results. What an instance wrote before it failed is counted in `created` and `updated`. The `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `account_not_found`, `instance_unreachable`, `rate_limited`) or `unexpected`; a database failure while reconciling is reported as `unexpected`, not `store_failed`, as is a token that cannot be decrypted. Serialised with pushes.",
         "parameters": [
           {
             "name": "start",
@@ -2116,7 +2116,7 @@
               "up",
               "down"
             ],
-            "description": "How to round the timer being closed. Required when a timer that started today is running; a timer left from an earlier day is closed at its real length without it. Ignored when nothing runs, but still rejected if set to anything else."
+            "description": "How to round the timer being closed. Required when a timer that started today is running; a timer left from an earlier day is closed at the local midnight after its start day without it. Ignored when nothing runs, but still rejected if set to anything else."
           },
           "comment": {
             "type": "string",
@@ -2194,7 +2194,7 @@
               "up",
               "down"
             ],
-            "description": "Direction the run is rounded to the 15-minute grid. Has no effect on a timer that started on an earlier day, which is closed at its real length."
+            "description": "Direction the run is rounded to the 15-minute grid. Ignored for a timer that started on an earlier day, which is closed at the local midnight after its start day."
           },
           "comment": {
             "type": "string",
@@ -2284,7 +2284,7 @@
           },
           "worklogId": {
             "type": "string",
-            "description": "The Jira worklog id. Present on `pushed`, `skipped` and `deleted`, and on a `failed` result whose error is `store_failed` (the worklog exists), and on a `failed` result for an entry that was pending delete (a refused delete in Jira, any instance code, or `delete_unrecorded`). Absent otherwise."
+            "description": "The Jira worklog id. Present on `pushed`, `skipped` and `deleted`, and on a `failed` result whose error is `store_failed` (the worklog exists), and on a `failed` result for an entry that was pending delete only when Jira refused the delete or the code is `delete_unrecorded`. Absent otherwise, including when the instance could not be reached or is missing."
           },
           "error": {
             "$ref": "#/components/schemas/Error",

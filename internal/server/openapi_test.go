@@ -113,3 +113,9 @@ func TestOpenAPIErrorCodeMetadataMatchesEnum(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAPIDescribesMCPPost(t *testing.T) {
+	if _, ok := loadSpec(t).Paths[mcpPath]["post"]; !ok {
+		t.Errorf("docs/openapi.json does not describe a post operation on %s", mcpPath)
+	}
+}

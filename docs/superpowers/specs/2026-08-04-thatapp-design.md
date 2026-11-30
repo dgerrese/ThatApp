@@ -201,7 +201,7 @@ make it rather than reporting a blanket success.
 
 ## API surface
 
-[`docs/openapi.json`](../../openapi.json) is the living reference for routes, shapes and error codes; this list is the original design.
+[`docs/openapi.json`](../../openapi.json) is the living reference for routes, shapes and error codes; this list is a summary of it.
 
 ```
 GET     /api/health
