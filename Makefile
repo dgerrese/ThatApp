@@ -18,7 +18,7 @@ WEB     := $(COMPOSE) run --build --rm --no-deps web
 # to rebuild.
 LINT    := $(COMPOSE) run --rm --no-deps lint
 
-.PHONY: help up down install-web build-web image test-go test-race test-scripts test test-web test-e2e fmt lint-go lint-web lint tsc verify
+.PHONY: help up down install-web build-web image test-go test-race test-scripts test test-web test-e2e fmt lint-go lint-web lint tsc audit verify
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -95,6 +95,10 @@ tsc: install-web ## Type-check the frontend
 	$(WEB) npx tsc --noEmit
 	$(WEB) npx tsc --noEmit -p tsconfig.worker.json
 	$(WEB) npx tsc --noEmit -p tsconfig.test.json
+
+audit: ## npm audit in web/ and the e2e rig (not part of verify)
+	$(WEB) npm audit
+	$(COMPOSE) --profile e2e run --rm --no-deps playwright npm audit
 
 verify: lint tsc test ## The full merge gate
 	@echo "verify: OK"
