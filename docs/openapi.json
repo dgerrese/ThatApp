@@ -9,23 +9,61 @@
     "/api/health": {
       "get": {
         "operationId": "health",
-        "summary": "Health",
+        "summary": "Health check",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The server is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Always answers 200 `{\"status\": \"ok\"}`. Touches neither the database nor Jira."
       }
     },
     "/api/version": {
       "get": {
         "operationId": "version",
-        "summary": "Version",
+        "summary": "Running and latest version",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "Versions. Always 200, even when the update check failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/versionDTO"
+                },
+                "example": {
+                  "version": "v1.4.0",
+                  "latest": {
+                    "version": "v1.5.0",
+                    "url": "https://github.com/dgerrese/ThatApp/releases/tag/v1.5.0"
+                  },
+                  "error": ""
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "The running version and the newest stable release, if newer. The update check is cached in memory; its failure is reported in `error`, never as a non-200 status. When no checker is configured, `latest` is null and `error` is empty."
       }
     },
     "/api/instances": {
@@ -683,19 +721,117 @@
     "/api/entries": {
       "get": {
         "operationId": "listEntries",
-        "summary": "ListEntries",
+        "summary": "List entries",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "Entries in the range, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/entriesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: `from` or `to` is not a real `YYYY-MM-DD` date, or `from` is after `to`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the instances or entries could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Entries whose day lies in the inclusive range `from` to `to`. Both default to today in THAT_TIMEZONE, so a bare request returns today. Does not contact Jira.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First day, inclusive, `YYYY-MM-DD`. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last day, inclusive, `YYYY-MM-DD`. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
       },
       "post": {
         "operationId": "createEntry",
-        "summary": "CreateEntry",
+        "summary": "Log time",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "201": {
+            "description": "The new entry, `unpushed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/entryDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: the body is not valid JSON (this endpoint does not use `invalid_json`), `issueKey` is blank, `instanceId` is not positive, `day` is not a real `YYYY-MM-DD` date, or `seconds` is outside 1 to 86400.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`instance_not_found`: no such instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the instances could not be read or the entry could not be stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Logs time against an issue. Contacts no Jira instance and does not check that the issue exists. The start time is always set by the server; a `startedAt` in the body is ignored. Checks run in this order: JSON, key, instance id, day, instance existence, seconds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/createEntryRequest"
+              }
+            }
           }
         }
       }
@@ -703,52 +839,281 @@
     "/api/entries/{id}": {
       "patch": {
         "operationId": "updateEntry",
-        "summary": "UpdateEntry",
+        "summary": "Edit an entry",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The updated entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/entryDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: the body is not valid JSON, neither `seconds` nor `comment` is present, or `seconds` is outside 1 to 86400.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such entry (a non-positive or non-numeric id is answered the same way).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`entry_pending_delete`: the entry waits for the next push to delete it; restore it first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the entry or instances could not be read, or the update failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Rewrites the duration, the comment, or both. The day and start time cannot change. The entry is looked up first, so an unknown or pending-delete entry is reported before any problem with the body. The next push updates the Jira worklog: a `pushed` entry becomes `dirty`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/updateEntryRequest"
+              }
+            }
           }
         }
       },
       "delete": {
         "operationId": "deleteEntry",
-        "summary": "DeleteEntry",
+        "summary": "Delete an entry",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "204": {
+            "description": "Deleted or marked; no body."
+          },
+          "404": {
+            "description": "`not_found`: no such entry (a non-positive or non-numeric id is answered the same way).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the entry could not be read or deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "An entry Jira holds a worklog for is only marked: its `pushState` becomes `deleted`, and the next push deletes the worklog and then the entry; until then it can be restored. An entry Jira has never seen is removed at once. Deleting an entry already marked changes nothing. Waits for a running push or fetch to finish.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/api/entries/{id}/restore": {
       "post": {
         "operationId": "restoreEntry",
-        "summary": "RestoreEntry",
+        "summary": "Restore an entry marked for deletion",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The entry in the push state it had before the delete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/entryDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such entry (a non-positive or non-numeric id is answered the same way).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`entry_not_pending_delete`: nothing to restore.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the entry or instances could not be read, or the restore failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Takes back a delete that waits for the push. Waits for a running push or fetch to finish, so an entry whose delete the push has just carried out answers 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/api/timer": {
       "get": {
         "operationId": "getTimer",
-        "summary": "GetTimer",
+        "summary": "Read the timer",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The running timer, if any.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/timerStateResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the timer or instances could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "The timer in progress. A timer that started on an earlier day is closed as part of this read, at local midnight after it started and at its real length (not rounded; a run under the store's minimum is discarded), and the entry it made comes back in `stopped`."
       }
     },
     "/api/timer/start": {
       "post": {
         "operationId": "startTimer",
-        "summary": "StartTimer",
+        "summary": "Start a timer",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The timer now running, and what happened to the one it replaced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/startTimerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: the body is not valid JSON, `round` is set but is neither `up` nor `down`, `issueKey` is blank, or a timer that started today is running and `round` is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`instance_not_found`: no such instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`timer_changed`: `expected` names a run other than the one now in progress. Nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the instances or timer could not be read or written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Starts a timer, closing the one already running in the same transaction. `round` and `comment` apply only to the timer being closed; with nothing running they are ignored. A timer left over from an earlier day is closed at its real length and ignores `round`. A closed run that rounds to zero is discarded and reported in `discarded`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/startTimerRequest"
+              }
+            }
           }
         }
       }
@@ -756,10 +1121,58 @@
     "/api/timer/stop": {
       "post": {
         "operationId": "stopTimer",
-        "summary": "StopTimer",
+        "summary": "Stop the timer",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The entry the stop created, if any. With no timer running, `stopped` is null and `discarded` false.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/stopTimerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: the body is not valid JSON, or `round` is missing or neither `up` nor `down`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`timer_changed`: `expected` names a run other than the one now in progress. Nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the timer could not be closed, or the instances could not be read afterwards (the entry may already have been created).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Ends the running timer and rounds its run to the 15-minute grid in the direction given. This creates a time entry, returned in `stopped` in the shape of `GET /api/entries`, indistinguishable from one logged by hand. Stopping with no timer running is not an error.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/stopTimerRequest"
+              }
+            }
           }
         }
       }
@@ -767,34 +1180,199 @@
     "/api/push": {
       "post": {
         "operationId": "pushDay",
-        "summary": "PushDay",
+        "summary": "Push a day to Jira",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "One result per entry of the day, sorted by entry id. Always 200 when the day could be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pushResponseDTO"
+                },
+                "example": {
+                  "day": "2026-11-30",
+                  "results": [
+                    {
+                      "entryId": 4,
+                      "issueKey": "ACME-12",
+                      "instanceId": 1,
+                      "status": "pushed",
+                      "worklogId": "10031"
+                    },
+                    {
+                      "entryId": 5,
+                      "issueKey": "GLOBEX-3",
+                      "instanceId": 2,
+                      "status": "failed",
+                      "error": {
+                        "code": "instance_unreachable",
+                        "message": "the Jira site could not be reached"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: `day` is not a real `YYYY-MM-DD` date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the instances or the day's entries could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Turns one local day's entries into Jira worklogs: creates for `unpushed`, updates for `dirty`, deletes for `deleted`, and skips `pushed`. Idempotent: pushing the same day again only acts on what changed. Pushes, fetches and entry deletes and restores are serialised. Embedded errors: a Jira failure does not fail the request. It is reported in that entry's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`) inside a 200 response, with `status` `failed`; the push is not transactional and each entry succeeds or fails on its own. A failed entry keeps no worklog, so the next push retries it. The `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `account_not_found`, `instance_unreachable`, `rate_limited`, or `unexpected`), plus three that are specific to a push: `store_failed` (the worklog was created in Jira but not recorded here, so `worklogId` is set and pushing again would log the time twice), `delete_unrecorded` (the worklog was deleted in Jira but the entry could not be removed here; pushing again finishes it) and `instance_missing` (the entry's instance is no longer configured). `unexpected` also covers a token that cannot be decrypted.",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "description": "The local day to push, `YYYY-MM-DD`. Defaults to today in THAT_TIMEZONE.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
       }
     },
     "/api/week": {
       "get": {
-        "operationId": "week",
-        "summary": "Week",
+        "operationId": "getWeek",
+        "summary": "Weekly rollup",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The week, Monday to Sunday.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/weekRollupDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: `start` is not a real `YYYY-MM-DD` date.\n`start_not_monday`: `start` is a valid date but not a Monday.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the instances, entries or pins could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Entries of one week grouped by issue and day. Pending deletes are left out of every total. Does not contact Jira.",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "description": "The Monday the week begins on, `YYYY-MM-DD`. Defaults to this week's Monday in THAT_TIMEZONE.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
       }
     },
     "/api/week/fetch": {
       "post": {
         "operationId": "fetchWeek",
-        "summary": "FetchWeek",
+        "summary": "Fetch a week's worklogs from Jira",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "What the fetch did. Always 200 when the week could be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/fetchResponseDTO"
+                },
+                "example": {
+                  "start": "2026-11-23",
+                  "end": "2026-11-29",
+                  "created": 2,
+                  "updated": 1,
+                  "keptLocal": [
+                    {
+                      "day": "2026-11-25",
+                      "issueKey": "ACME-12",
+                      "instanceId": 1
+                    }
+                  ],
+                  "failures": [
+                    {
+                      "instanceId": 2,
+                      "instanceName": "Globex",
+                      "error": {
+                        "code": "credentials_rejected",
+                        "message": "Jira did not accept the API token for this request; check the token and its scopes"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: `start` is not a real `YYYY-MM-DD` date.\n`start_not_monday`: `start` is a valid date but not a Monday.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the stored instances could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Pulls the user's own Jira worklogs for the week into local entries: creates entries for worklogs not held here, overwrites clean entries whose worklog changed, and leaves entries with unpushed edits alone (`keptLocal`). Embedded errors: a failure of one instance does not fail the request. It is reported in `failures` (one `Error` per failed instance, code from `ErrorCode` with `embedded: true`) inside a 200 response, and the other instances still apply their results. What an instance wrote before it failed is counted in `created` and `updated`. The `error` can be any instance code (`credentials_rejected`, `permission_denied`, `tenant_unreadable`, `account_not_found`, `instance_unreachable`, `rate_limited`, or `unexpected`); a database failure while reconciling is reported as `unexpected`, not `store_failed`, as is a token that cannot be decrypted. Serialised with pushes.",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "description": "The Monday the week begins on, `YYYY-MM-DD`. Defaults to this week's Monday in THAT_TIMEZONE.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
       }
     },
     "/mcp": {
@@ -1327,6 +1905,708 @@
         "required": [
           "instanceId",
           "issueKey"
+        ]
+      },
+      "entryDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceName": {
+            "type": "string"
+          },
+          "instancePosition": {
+            "type": "integer",
+            "description": "0-based position of the instance in creation order."
+          },
+          "issueKey": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The local date in THAT_TIMEZONE the entry belongs to."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339, in THAT_TIMEZONE."
+          },
+          "seconds": {
+            "type": "integer"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "pushState": {
+            "type": "string",
+            "enum": [
+              "unpushed",
+              "pushed",
+              "dirty",
+              "deleted"
+            ],
+            "description": "Derived on every read, never stored. `unpushed`: no Jira worklog. `pushed`: the worklog is current. `dirty`: edited since the last push, or a worklog exists without a push mark. `deleted`: a delete waits for the next push and can be restored."
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "instanceName",
+          "instancePosition",
+          "issueKey",
+          "day",
+          "startedAt",
+          "seconds",
+          "comment",
+          "pushState"
+        ]
+      },
+      "createEntryRequest": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "issueKey": {
+            "type": "string",
+            "description": "Trimmed; must not be blank. Not checked against Jira."
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The local day to log against, as `YYYY-MM-DD`. Absent or empty means today in THAT_TIMEZONE, with the server's clock as the start time; present, the entry starts at local midnight of that day."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instanceId",
+          "issueKey",
+          "seconds"
+        ]
+      },
+      "updateEntryRequest": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400
+          },
+          "comment": {
+            "type": "string",
+            "description": "An empty string clears the comment; omitting the field keeps it."
+          }
+        },
+        "required": [],
+        "description": "At least one field is required."
+      },
+      "entriesResponse": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date",
+            "description": "Today in THAT_TIMEZONE, whatever range was asked for."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/entryDTO"
+            },
+            "description": "Oldest first; never null."
+          }
+        },
+        "required": [
+          "today",
+          "entries"
+        ]
+      },
+      "timerDTO": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceName": {
+            "type": "string"
+          },
+          "instancePosition": {
+            "type": "integer",
+            "description": "0-based position of the instance in creation order."
+          },
+          "issueKey": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339, in THAT_TIMEZONE. The browser computes elapsed time from it."
+          }
+        },
+        "required": [
+          "instanceId",
+          "instanceName",
+          "instancePosition",
+          "issueKey",
+          "startedAt"
+        ]
+      },
+      "timerStateResponse": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/timerDTO"
+              }
+            ]
+          },
+          "stopped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/entryDTO"
+              }
+            ],
+            "description": "The entry created when a timer that started on an earlier day was closed by this read; null otherwise."
+          }
+        },
+        "required": [
+          "running",
+          "stopped"
+        ]
+      },
+      "startTimerRequest": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "issueKey": {
+            "type": "string",
+            "description": "Trimmed; must not be blank."
+          },
+          "round": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "description": "How to round the timer being closed. Required when a timer that started today is running; a timer left from an earlier day is closed at its real length without it. Ignored when nothing runs, but still rejected if set to anything else."
+          },
+          "comment": {
+            "type": "string",
+            "description": "Comment for the entry made from the timer being closed."
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "instanceId": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "issueKey": {
+                    "type": "string"
+                  },
+                  "startedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "instanceId",
+                  "issueKey",
+                  "startedAt"
+                ]
+              }
+            ],
+            "description": "The run the stop dialog was confirmed for. When set and it is not the run now in progress (including when nothing is running), nothing changes and the answer is 409 `timer_changed`. Null or absent skips the check."
+          }
+        },
+        "required": [
+          "instanceId",
+          "issueKey"
+        ]
+      },
+      "startTimerResponse": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "$ref": "#/components/schemas/timerDTO"
+          },
+          "stopped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/entryDTO"
+              }
+            ],
+            "description": "The entry made from the timer this switched away from; null when none was running or its run rounded to zero."
+          },
+          "discarded": {
+            "type": "boolean",
+            "description": "True when a timer was running and its run rounded down to zero, so no entry was made."
+          }
+        },
+        "required": [
+          "running",
+          "stopped",
+          "discarded"
+        ]
+      },
+      "stopTimerRequest": {
+        "type": "object",
+        "properties": {
+          "round": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "description": "Direction the run is rounded to the 15-minute grid."
+          },
+          "comment": {
+            "type": "string",
+            "description": "Comment for the new entry."
+          },
+          "expected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "instanceId": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "issueKey": {
+                    "type": "string"
+                  },
+                  "startedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "instanceId",
+                  "issueKey",
+                  "startedAt"
+                ]
+              }
+            ],
+            "description": "The run the stop dialog was confirmed for. When set and it is not the run now in progress (including when nothing is running), nothing changes and the answer is 409 `timer_changed`. Null or absent skips the check."
+          }
+        },
+        "required": [
+          "round"
+        ]
+      },
+      "stopTimerResponse": {
+        "type": "object",
+        "properties": {
+          "stopped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/entryDTO"
+              }
+            ],
+            "description": "The time entry the stop created, in the same shape `/api/entries` returns, with `pushState` `unpushed`. Null when no timer was running or the run rounded down to zero."
+          },
+          "discarded": {
+            "type": "boolean",
+            "description": "True only when a timer was running and its run rounded down to zero. Nothing running is neither an error nor a discard."
+          }
+        },
+        "required": [
+          "stopped",
+          "discarded"
+        ]
+      },
+      "pushResultDTO": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issueKey": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pushed",
+              "skipped",
+              "failed",
+              "deleted"
+            ],
+            "description": "`pushed`: worklog created or updated. `skipped`: already current. `deleted`: the worklog is gone from Jira and the entry from here. `failed`: see `error`."
+          },
+          "worklogId": {
+            "type": "string",
+            "description": "The Jira worklog id. Present on `pushed`, `skipped` and `deleted`, and on a `failed` result whose error is `store_failed` (the worklog exists). Absent otherwise."
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error",
+            "description": "Present only on `failed`. Embedded error; see the operation for the codes."
+          }
+        },
+        "required": [
+          "entryId",
+          "issueKey",
+          "instanceId",
+          "status"
+        ]
+      },
+      "pushResponseDTO": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/pushResultDTO"
+            },
+            "description": "One per entry of the day, sorted by `entryId`; never null."
+          }
+        },
+        "required": [
+          "day",
+          "results"
+        ]
+      },
+      "weekCellDTO": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "description": "Pending deletes are left out."
+          },
+          "pushState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unpushed",
+                  "pushed",
+                  "dirty",
+                  "deleted"
+                ]
+              }
+            ],
+            "description": "The worst push state among the entries counted (`unpushed` > `deleted` > `dirty` > `pushed`); null when there are none."
+          }
+        },
+        "required": [
+          "seconds",
+          "pushState"
+        ]
+      },
+      "weekDayDTO": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "seconds": {
+            "type": "integer",
+            "description": "Pending deletes are left out."
+          },
+          "pushState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unpushed",
+                  "pushed",
+                  "dirty",
+                  "deleted"
+                ]
+              }
+            ],
+            "description": "The worst push state among the entries counted (`unpushed` > `deleted` > `dirty` > `pushed`); null when there are none."
+          }
+        },
+        "required": [
+          "day",
+          "seconds",
+          "pushState"
+        ]
+      },
+      "weekRowDTO": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceName": {
+            "type": "string"
+          },
+          "instancePosition": {
+            "type": "integer",
+            "description": "0-based position of the instance in creation order."
+          },
+          "issueKey": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Link to the issue; empty string for an instance with no site URL."
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/weekCellDTO"
+            },
+            "minItems": 7,
+            "maxItems": 7,
+            "description": "One per entry of the top-level `days`, by position."
+          },
+          "seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instanceId",
+          "instanceName",
+          "instancePosition",
+          "issueKey",
+          "url",
+          "cells",
+          "seconds"
+        ]
+      },
+      "weekRollupDTO": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "prevStart": {
+            "type": "string",
+            "format": "date",
+            "description": "The Monday a week earlier."
+          },
+          "nextStart": {
+            "type": "string",
+            "format": "date",
+            "description": "The Monday a week later."
+          },
+          "weekNumber": {
+            "type": "integer",
+            "description": "ISO 8601 week number of `start`."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/weekDayDTO"
+            },
+            "minItems": 7,
+            "maxItems": 7,
+            "description": "Monday to Sunday."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/weekRowDTO"
+            },
+            "description": "One per instance and issue key, by instance position then key; never null. Pinned issues get an empty row in the week containing today only."
+          },
+          "seconds": {
+            "type": "integer",
+            "description": "Total for the week."
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "prevStart",
+          "nextStart",
+          "weekNumber",
+          "days",
+          "rows",
+          "seconds"
+        ]
+      },
+      "keptLocalDTO": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "issueKey": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "day",
+          "issueKey",
+          "instanceId"
+        ]
+      },
+      "fetchFailureDTO": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceName": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        },
+        "required": [
+          "instanceId",
+          "instanceName",
+          "error"
+        ]
+      },
+      "fetchResponseDTO": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "created": {
+            "type": "integer",
+            "description": "Entries created from Jira worklogs, including those of an instance that failed part way."
+          },
+          "updated": {
+            "type": "integer",
+            "description": "Entries overwritten from their Jira worklog."
+          },
+          "keptLocal": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/keptLocalDTO"
+            },
+            "description": "Entries left alone because they had unpushed edits; sorted by day then issue key; never null."
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/fetchFailureDTO"
+            },
+            "description": "One per instance that failed; never null."
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "created",
+          "updated",
+          "keptLocal",
+          "failures"
+        ]
+      },
+      "versionDTO": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The running version."
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "version",
+                  "url"
+                ]
+              }
+            ],
+            "description": "The newest stable release, only when newer than the running version; null otherwise."
+          },
+          "error": {
+            "type": "string",
+            "description": "A plain string, not an `Error` object: why the last update check failed. Empty when it did not."
+          }
+        },
+        "required": [
+          "version",
+          "latest",
+          "error"
         ]
       }
     }
