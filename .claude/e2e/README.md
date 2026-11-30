@@ -56,16 +56,16 @@ dependency inside the fast loop. `make test-e2e` is a separate, deliberate step.
 
 ## Why the base URL says `that-e2e`, not `app-e2e`
 
-`THAT_BASE_URL` points at `http://that-e2e:8080`, a network alias for the
-`app-e2e` service, rather than at the service name directly — kept for
-symmetry with `app`'s own `that-app` alias, so every host name this rig
-touches is `that-*`. Unlike `app`, `app-e2e` does not itself collide with
-anything: the gTLD problem is specific to the bare label `app`, which is a
-real gTLD on Chromium and Firefox's HSTS preload list, so `http://app` gets
-silently rewritten to `https://` before the request leaves the browser and
-every test dies on SSL against a plain-HTTP dev server — `app-e2e` was never
-at risk of that. See the comment on the `app` service in `docker-compose.yml`
-for the full explanation of that original problem.
+`THAT_BASE_URL` is `http://that-e2e:8080`, the **upstream**: the address
+`forward.mjs` dials inside Compose, through the `that-e2e` alias on the `app-e2e`
+service. The browsers do not load it; their origin is `http://localhost:8080`
+(see the next section).
+
+A bare `app` is avoided because it is a real gTLD on Chromium and Firefox's HSTS
+preload list, so `http://app` gets silently rewritten to `https://` before the
+request leaves the browser. `that-e2e` keeps the `that-*` naming although
+`app-e2e` itself does not collide. See the comment on the `app` service in
+`docker-compose.yml`.
 
 The rig runs against `app-e2e`, not `app`. `app-e2e` ([CB#35](../../docs/archive/codeberg/35.md)) is a disposable
 server with its own empty, in-container database, built fresh and torn down

@@ -3,8 +3,9 @@ import { defineConfig, devices } from "@playwright/test";
 // The rig runs inside Compose, here and in CI (both through `make test-e2e`), so
 // it behaves identically in both and does not depend on THAT_PORT. that-e2e is
 // the alias of the app-e2e service (CB#35) that forward.mjs dials; the browsers
-// load http://localhost through it (next comment). A bare "app" host is avoided
-// because .app is a gTLD on Chromium and Firefox's HSTS preload list.
+// load http://localhost through forward.mjs (next comment). It keeps the that-*
+// naming that avoids a bare "app" (a gTLD on the HSTS preload list), although
+// app-e2e itself does not collide.
 const upstream = process.env.THAT_BASE_URL ?? "http://that-e2e:8080";
 
 // The service worker (CB#12) and window.caches only work in a secure context,
