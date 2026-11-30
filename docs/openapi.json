@@ -31,19 +31,118 @@
     "/api/instances": {
       "get": {
         "operationId": "listInstances",
-        "summary": "ListInstances",
+        "summary": "List instances",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The instances; empty array when none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/instanceDTO"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Every configured Jira instance in creation order. The API token is never returned."
       },
       "post": {
         "operationId": "createInstance",
-        "summary": "CreateInstance",
+        "summary": "Create an instance",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "201": {
+            "description": "The stored instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/instanceDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_json`, `invalid_name`, `invalid_email`, `missing_token`, `invalid_site_url`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_rejected`: Jira did not accept the API token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`, `seal_failed`, `unexpected`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`tenant_unreadable`, `account_not_found`, `instance_unreachable`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`rate_limited`; the message says how long to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Resolves the site's API base, verifies the email and token against Jira (`/myself`), encrypts the token and stores the instance. Nothing is stored when verification fails.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/instanceRequest"
+              }
+            }
           }
         }
       }
@@ -51,72 +150,488 @@
     "/api/instances/{id}": {
       "patch": {
         "operationId": "updateInstance",
-        "summary": "UpdateInstance",
+        "summary": "Update an instance",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The updated instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/instanceDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_json`, `invalid_name`, `invalid_email`, `invalid_site_url`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_rejected`: Jira did not accept the API token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such instance (a non-positive or non-numeric id is answered the same way).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`, `seal_failed`, `unexpected`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`tenant_unreadable`, `account_not_found`, `instance_unreachable`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`rate_limited`; the message says how long to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Replaces name, site URL and email, and re-verifies against Jira before storing, even for a rename. An empty or omitted `token` keeps the stored one.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/instanceRequest"
+              }
+            }
           }
         }
       },
       "delete": {
         "operationId": "deleteInstance",
-        "summary": "DeleteInstance",
+        "summary": "Delete an instance",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "204": {
+            "description": "Deleted; no body."
+          },
+          "404": {
+            "description": "`not_found`: no such instance (a non-positive or non-numeric id is answered the same way).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Removes the instance and, by cascade, its pins, time entries and timer. Does not contact Jira.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/api/instances/{id}/test": {
       "post": {
         "operationId": "testInstance",
-        "summary": "TestInstance",
+        "summary": "Test an instance's connection",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The Jira account the credentials belong to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connectionTestDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_rejected`: Jira did not accept the API token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such instance (a non-positive or non-numeric id is answered the same way).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`, `unexpected` (also a token that cannot be decrypted).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`tenant_unreadable`, `account_not_found`, `instance_unreachable`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`rate_limited`; the message says how long to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Asks Jira who the stored credentials resolve to. Failures are returned as top-level errors, unlike the fan-out endpoints.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/api/issues": {
       "get": {
         "operationId": "listIssues",
-        "summary": "ListIssues",
+        "summary": "List assigned issues",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "One group per instance, in creation order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/issuesResponseDTO"
+                },
+                "example": {
+                  "instances": [
+                    {
+                      "id": 1,
+                      "name": "Acme",
+                      "issues": [
+                        {
+                          "key": "ACME-12",
+                          "summary": "Fix the login redirect",
+                          "status": "In Progress",
+                          "url": "https://acme.atlassian.net/browse/ACME-12"
+                        }
+                      ],
+                      "error": null
+                    },
+                    {
+                      "id": 2,
+                      "name": "Globex",
+                      "issues": [],
+                      "error": {
+                        "code": "instance_unreachable",
+                        "message": "the Jira site could not be reached"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the instance list could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "The issues assigned to the user on every configured instance, fetched concurrently with a 15 second limit per instance. Embedded errors: a failure of one instance does not fail the request. It is reported in that instance's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`; `null` on success) inside a 200 response. The response is 200 whenever the instance list could be read; `issues` is never null."
       }
     },
     "/api/issues/search": {
       "get": {
         "operationId": "searchIssues",
-        "summary": "SearchIssues",
+        "summary": "Search issues across instances",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "Matches and per-instance failures.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/issueSearchResponseDTO"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`: the instance list could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Searches by key or summary on every instance, up to 25 matches each, flattened into one list. A query shorter than 2 characters after trimming answers an empty 200 without contacting Jira. A key-shaped query also does an exact lookup first. Embedded errors: a failure of one instance does not fail the request. It is reported in that instance's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`; `null` on success) inside a 200 response. Here failures are collected in the top-level `errors` array, one entry per failed instance; a failed instance contributes no results.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Search text, trimmed; minimum 2 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/pins": {
       "get": {
         "operationId": "listPins",
-        "summary": "ListPins",
+        "summary": "List pins",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "200": {
+            "description": "The pins in store order; empty array when none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/pinDTO"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Every pin with its cached summary and status. By default reads the store only and never contacts Jira. With `refresh=1` each pin is re-read from Jira and its cache rewritten. Embedded errors: a failure of one instance does not fail the request. It is reported in that instance's `error` field (an `Error`, code from `ErrorCode` with `embedded: true`; `null` on success) inside a 200 response. With `refresh=1` a pin whose instance or issue could not be read carries its error in the row's `error` field and keeps its cached values; `issue_not_found` is only ever embedded this way. Without `refresh`, `error` is always null.",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "description": "`1` re-reads every pin from Jira; any other value is ignored.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "post": {
         "operationId": "createPin",
-        "summary": "CreatePin",
+        "summary": "Create a pin",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "201": {
+            "description": "The new pin; `error` is null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/pinDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: body is not valid JSON, or `issueKey` is blank.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credentials_rejected`: Jira did not accept the API token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission_denied`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`instance_not_found`, `issue_not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`pin_exists`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`, `unexpected`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`tenant_unreadable`, `account_not_found`, `instance_unreachable`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`rate_limited`; the message says how long to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Looks the issue up on its instance before storing, so a pin always starts with a real summary and status. The stored key is Jira's canonical key.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/createPinRequest"
+              }
+            }
           }
         }
       }
@@ -124,12 +639,45 @@
     "/api/pins/{id}": {
       "delete": {
         "operationId": "deletePin",
-        "summary": "DeletePin",
+        "summary": "Delete a pin",
         "responses": {
-          "default": {
-            "description": "TODO"
+          "204": {
+            "description": "Deleted; no body."
+          },
+          "404": {
+            "description": "`not_found`: no such pin (a non-positive or non-numeric id is answered the same way).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`store_failed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Unpins an issue. Does not contact Jira.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/api/entries": {
@@ -481,6 +1029,313 @@
             "type": "string"
           }
         }
+      },
+      "instanceDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "siteUrl": {
+            "type": "string"
+          },
+          "apiBaseUrl": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "siteUrl",
+          "apiBaseUrl",
+          "email",
+          "createdAt"
+        ],
+        "description": "A stored instance. Never carries the API token."
+      },
+      "instanceRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "siteUrl": {
+            "type": "string",
+            "description": "Jira Cloud site URL; normalized by the server."
+          },
+          "email": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Jira API token. Required on create; on update an empty or omitted value keeps the stored token. Never returned."
+          }
+        },
+        "required": [
+          "name",
+          "siteUrl",
+          "email"
+        ]
+      },
+      "connectionTestDTO": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountId",
+          "displayName"
+        ]
+      },
+      "issueDTO": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Browse link; empty string for an instance with no site URL."
+          }
+        },
+        "required": [
+          "key",
+          "summary",
+          "status",
+          "url"
+        ]
+      },
+      "instanceIssuesDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/issueDTO"
+            },
+            "description": "Never null; empty when the instance failed."
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Error"
+              }
+            ],
+            "description": "Null on success."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "issues",
+          "error"
+        ]
+      },
+      "issuesResponseDTO": {
+        "type": "object",
+        "properties": {
+          "instances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/instanceIssuesDTO"
+            }
+          }
+        },
+        "required": [
+          "instances"
+        ]
+      },
+      "issueHitDTO": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceName": {
+            "type": "string"
+          },
+          "instancePosition": {
+            "type": "integer",
+            "description": "0-based position of the instance in creation order."
+          },
+          "key": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Empty string for an instance with no site URL."
+          }
+        },
+        "required": [
+          "instanceId",
+          "instanceName",
+          "instancePosition",
+          "key",
+          "summary",
+          "status",
+          "url"
+        ]
+      },
+      "instanceFailureDTO": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceName": {
+            "type": "string"
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Error"
+              }
+            ],
+            "description": "Null on success."
+          }
+        },
+        "required": [
+          "instanceId",
+          "instanceName",
+          "error"
+        ]
+      },
+      "issueSearchResponseDTO": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/issueHitDTO"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/instanceFailureDTO"
+            }
+          }
+        },
+        "required": [
+          "results",
+          "errors"
+        ]
+      },
+      "pinDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceName": {
+            "type": "string"
+          },
+          "instancePosition": {
+            "type": "integer",
+            "description": "0-based position of the instance in creation order."
+          },
+          "key": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Empty string for an instance with no site URL."
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Error"
+              }
+            ],
+            "description": "Null on success."
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "instanceName",
+          "instancePosition",
+          "key",
+          "summary",
+          "status",
+          "url",
+          "error"
+        ]
+      },
+      "createPinRequest": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issueKey": {
+            "type": "string",
+            "description": "Trimmed; must not be blank."
+          }
+        },
+        "required": [
+          "instanceId",
+          "issueKey"
+        ]
       }
     }
   }
