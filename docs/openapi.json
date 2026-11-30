@@ -1,0 +1,487 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ThatApp API",
+    "version": "0.0.0",
+    "description": "The REST API behind the ThatApp PWA."
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Health",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/version": {
+      "get": {
+        "operationId": "version",
+        "summary": "Version",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/instances": {
+      "get": {
+        "operationId": "listInstances",
+        "summary": "ListInstances",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createInstance",
+        "summary": "CreateInstance",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/instances/{id}": {
+      "patch": {
+        "operationId": "updateInstance",
+        "summary": "UpdateInstance",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteInstance",
+        "summary": "DeleteInstance",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/instances/{id}/test": {
+      "post": {
+        "operationId": "testInstance",
+        "summary": "TestInstance",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/issues": {
+      "get": {
+        "operationId": "listIssues",
+        "summary": "ListIssues",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/issues/search": {
+      "get": {
+        "operationId": "searchIssues",
+        "summary": "SearchIssues",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/pins": {
+      "get": {
+        "operationId": "listPins",
+        "summary": "ListPins",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPin",
+        "summary": "CreatePin",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/pins/{id}": {
+      "delete": {
+        "operationId": "deletePin",
+        "summary": "DeletePin",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/entries": {
+      "get": {
+        "operationId": "listEntries",
+        "summary": "ListEntries",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createEntry",
+        "summary": "CreateEntry",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/entries/{id}": {
+      "patch": {
+        "operationId": "updateEntry",
+        "summary": "UpdateEntry",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteEntry",
+        "summary": "DeleteEntry",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/entries/{id}/restore": {
+      "post": {
+        "operationId": "restoreEntry",
+        "summary": "RestoreEntry",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/timer": {
+      "get": {
+        "operationId": "getTimer",
+        "summary": "GetTimer",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/timer/start": {
+      "post": {
+        "operationId": "startTimer",
+        "summary": "StartTimer",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/timer/stop": {
+      "post": {
+        "operationId": "stopTimer",
+        "summary": "StopTimer",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/push": {
+      "post": {
+        "operationId": "pushDay",
+        "summary": "PushDay",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/week": {
+      "get": {
+        "operationId": "week",
+        "summary": "Week",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/api/week/fetch": {
+      "post": {
+        "operationId": "fetchWeek",
+        "summary": "FetchWeek",
+        "responses": {
+          "default": {
+            "description": "TODO"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "mcp",
+        "summary": "MCP JSON-RPC endpoint",
+        "description": "Model Context Protocol server over JSON-RPC. The tools and their schemas are defined in internal/server/mcp_tools.go; its JSON-RPC error codes are not part of ErrorCode.",
+        "responses": {
+          "default": {
+            "description": "JSON-RPC response"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "invalid_json",
+          "invalid_request",
+          "invalid_name",
+          "invalid_email",
+          "missing_token",
+          "invalid_site_url",
+          "start_not_monday",
+          "not_found",
+          "instance_not_found",
+          "issue_not_found",
+          "entry_pending_delete",
+          "entry_not_pending_delete",
+          "pin_exists",
+          "timer_changed",
+          "credentials_rejected",
+          "permission_denied",
+          "tenant_unreadable",
+          "account_not_found",
+          "instance_unreachable",
+          "rate_limited",
+          "store_failed",
+          "seal_failed",
+          "unexpected",
+          "instance_missing",
+          "delete_unrecorded"
+        ],
+        "x-codes": {
+          "invalid_json": {
+            "status": [
+              400
+            ],
+            "embedded": false,
+            "meaning": "The request body is not valid JSON."
+          },
+          "invalid_request": {
+            "status": [
+              400
+            ],
+            "embedded": false,
+            "meaning": "The request is malformed or a required field is missing or out of range."
+          },
+          "invalid_name": {
+            "status": [
+              400
+            ],
+            "embedded": false,
+            "meaning": "An instance name is required."
+          },
+          "invalid_email": {
+            "status": [
+              400
+            ],
+            "embedded": false,
+            "meaning": "An account email is required."
+          },
+          "missing_token": {
+            "status": [
+              400
+            ],
+            "embedded": false,
+            "meaning": "An API token is required."
+          },
+          "invalid_site_url": {
+            "status": [
+              400
+            ],
+            "embedded": false,
+            "meaning": "The site URL is not a usable Jira Cloud URL."
+          },
+          "start_not_monday": {
+            "status": [
+              400
+            ],
+            "embedded": false,
+            "meaning": "The week start date is not a Monday."
+          },
+          "not_found": {
+            "status": [
+              404
+            ],
+            "embedded": false,
+            "meaning": "No such endpoint, instance, pin or entry."
+          },
+          "instance_not_found": {
+            "status": [
+              404
+            ],
+            "embedded": false,
+            "meaning": "The referenced instance does not exist."
+          },
+          "issue_not_found": {
+            "status": [
+              404
+            ],
+            "embedded": true,
+            "meaning": "No issue with that key on the instance."
+          },
+          "entry_pending_delete": {
+            "status": [
+              409
+            ],
+            "embedded": false,
+            "meaning": "The entry is pending deletion and cannot be edited."
+          },
+          "entry_not_pending_delete": {
+            "status": [
+              409
+            ],
+            "embedded": false,
+            "meaning": "The entry is not pending deletion, so there is nothing to restore."
+          },
+          "pin_exists": {
+            "status": [
+              409
+            ],
+            "embedded": false,
+            "meaning": "The issue is already pinned."
+          },
+          "timer_changed": {
+            "status": [
+              409
+            ],
+            "embedded": false,
+            "meaning": "The timer changed in another tab."
+          },
+          "credentials_rejected": {
+            "status": [
+              401
+            ],
+            "embedded": true,
+            "meaning": "Jira did not accept the API token for this request."
+          },
+          "permission_denied": {
+            "status": [
+              403
+            ],
+            "embedded": true,
+            "meaning": "The Jira account lacks permission for this."
+          },
+          "tenant_unreadable": {
+            "status": [
+              502
+            ],
+            "embedded": true,
+            "meaning": "The site's tenant info could not be read."
+          },
+          "account_not_found": {
+            "status": [
+              502
+            ],
+            "embedded": true,
+            "meaning": "The site answered but this account has no access to it."
+          },
+          "instance_unreachable": {
+            "status": [
+              502
+            ],
+            "embedded": true,
+            "meaning": "The Jira site could not be reached."
+          },
+          "rate_limited": {
+            "status": [
+              503
+            ],
+            "embedded": true,
+            "meaning": "Jira is rate-limiting requests; the message says how long to wait."
+          },
+          "store_failed": {
+            "status": [
+              500
+            ],
+            "embedded": true,
+            "meaning": "A database read or write failed. Inside a push result it means the worklog was created in Jira but not recorded here."
+          },
+          "seal_failed": {
+            "status": [
+              500
+            ],
+            "embedded": false,
+            "meaning": "The API token could not be encrypted or decrypted."
+          },
+          "unexpected": {
+            "status": [
+              500
+            ],
+            "embedded": true,
+            "meaning": "Any Jira failure not matched by another code."
+          },
+          "instance_missing": {
+            "status": [],
+            "embedded": true,
+            "meaning": "The entry's Jira instance is no longer configured (push results only)."
+          },
+          "delete_unrecorded": {
+            "status": [],
+            "embedded": true,
+            "meaning": "The worklog was deleted in Jira but the entry could not be removed here (push results only)."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
