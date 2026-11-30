@@ -23,7 +23,7 @@ session should not reopen, and when work stops mid-flight. The day's narrative g
 ---
 ## Where things stand
 
-**Verified on 2026-11-19**, against GitHub through `gh` rather than against local git — see
+**Verified on 2026-11-30**, against GitHub through `gh` rather than against local git — see
 *Environment notes* for why the two disagree. This ledger is the authority on status; the narrative
 further down is history and says otherwise in places.
 
@@ -42,7 +42,23 @@ decimal hours**; scope is **project or epic, not board**. The approved drawings 
 machine: `.superpowers/brainstorm/454716-1796051059/content/team-overview-colon.html`, built by
 `teammock.py` beside it.
 
-### 2026-11-20 — read this first
+**An autopilot run shipped "Test and lint gates" to open pull requests**, all green on `Quality gate`,
+none stacked, none merged: #21 → #76, #22 → #77, #8 → #80, #23 → #82. #76 and #77 both edit the
+`Makefile` and merge cleanly in either order. **#24 needs no code**: 400 of 400 runs passed, and it
+waits at `status/todo` for the owner to close it. Open for the owner: the readings of stale criteria
+on #21 and #23, and #8's three decisions, each on its ticket and in its pull request. **`CLAUDE.md`
+still says the verify checks skip all of `docs/**`**; since #80 `docs/openapi.json` counts as code, so
+that line needs a `[Process]` pull request once #80 merges. New intakes: #79 (timer stop can answer
+500 after saving, put in "UI correctness") and #81 (the unused `that-app` alias, "Dev stack and CI").
+
+**The owner merged the 2026-11-20 run's #69–#71, #73, #74 and #78 on 2026-11-30.** Still waiting:
+`process-test-race-command` (#7's `CLAUDE.md` Commands line), pushed with no pull request; its change
+is not in `main`. Intakes #53–#68 still have **no milestone**.
+
+**The board on 2026-11-30 at end of day.** 26 at `status/todo`, 4 at `status/in-progress` (#8, #21,
+#22, #23), 6 at `status/needs-refinement`, 19 at `status/intake`, none blocked.
+
+### 2026-11-20 — superseded
 
 Day file: [`handoff/2026-11-20.md`](handoff/2026-11-20.md). **Dependabot's #1–#5 are merged**, on the
 owner's word, one at a time, each rebased on `main` and green on `Quality gate` first; no Dependabot
@@ -55,12 +71,9 @@ person reviews the cross-instance matches before saving. Mockups in
 `.superpowers/brainstorm/182485-1795174514/content/` (git-ignored). **The switch also gates #40's Team
 rail row** — recorded as a comment on [#40](https://github.com/dgerrese/ThatApp/issues/40), which its refinement must read.
 
-**An autopilot run shipped "Dev stack and CI"'s five tickets to open pull requests**, all green on
-`Quality gate`, none merged: #20 → #69, #7 → #70, #17 → #71, #26 → #74, and #19 → #73, **which is
-based on #69's branch** (merge #73 first, or retarget it once #69 merges). #70 and #71 both edit the
-`Dockerfile` dev stage, so the second to merge can conflict. #7's `CLAUDE.md` Commands line is on
-`process-test-race-command`, pushed with no pull request. The run worked in the worktree
-`../ThatApp-autopilot`, still on disk.
+**An autopilot run shipped "Dev stack and CI"'s five tickets** as #69, #70, #71, #73 and #74; all
+merged on 2026-11-30. The run worked in the worktree `../ThatApp-autopilot`, still on disk, clean,
+on the merged `issue-26-loopback-port`.
 
 **A second checkout shares the main directory's Docker stack unless told otherwise.**
 `docker-compose.yml` pins `name: thatapp`, so a worktree's `make down` drops the main directory's
@@ -68,10 +81,8 @@ volumes. Set `COMPOSE_PROJECT_NAME` and `THAT_PORT` in its `.env` before the fir
 `ticket-workflow` skill still says the directory name separates them; it is wrong on that point. On
 2026-11-20 this dropped the main directory's cache volumes, so its next `make up` is a cold start.
 
-**The board on 2026-11-20 at end of day.** 26 at `status/todo`, 5 at `status/in-progress` (the five
-above), 10 at `status/needs-refinement`, 17 at `status/intake`, none blocked. Intakes #53–#68 were
-filed at 11:00 with **no milestone**, which `CLAUDE.md` requires; #55 is the same change as #26 (PR
-#74). #72 is the run's own finding, in "Dev stack and CI".
+Intakes #53–#68 were filed at 11:00 with **no milestone**, which `CLAUDE.md` requires; #55 is the
+same change as #26 (PR #74). #72 is the run's own finding, in "Dev stack and CI".
 
 ### 2026-11-19 — superseded
 
