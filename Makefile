@@ -86,10 +86,11 @@ lint-web: install-web ## Lint the frontend sources
 
 lint: lint-go lint-web ## Lint everything
 
-tsc: install-web ## Type-check the frontend
+tsc: install-web ## Type-check the frontend and the e2e rig
 	$(WEB) npx tsc --noEmit
 	$(WEB) npx tsc --noEmit -p tsconfig.worker.json
 	$(WEB) npx tsc --noEmit -p tsconfig.test.json
+	$(COMPOSE) --profile e2e run --rm --no-deps playwright sh -c 'npm ci --no-audit --no-fund && npx tsc'
 
 verify: lint tsc test ## The full merge gate
 	@echo "verify: OK"

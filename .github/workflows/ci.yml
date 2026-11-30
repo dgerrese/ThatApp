@@ -165,6 +165,13 @@ jobs:
         with:
           path: .ci-cache/npm
           key: ${{ needs.web-deps.outputs.npm-cache }}
+      - id: playwright
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-cache/playwright.tar
+          key: ${{ needs.web-deps.outputs.playwright-image }}
+      - if: steps.playwright.outputs.cache-hit == 'true'
+        run: docker load -i .ci-cache/playwright.tar
       - run: make tsc
 
   test-web:
