@@ -89,8 +89,9 @@ browser, so requests made from Node (rather than inside the browser) still
 could not follow it.
 
 The forwarder does not start when `THAT_BASE_URL` already names a localhost
-upstream, which is how CI runs it (`http://localhost:8080`, no Compose
-network) — there the address is already real and nothing needs forwarding.
+upstream, which is a way to run the rig against an app already listening on
+localhost. No workflow does that: CI runs `make test-e2e`, through Compose, the
+same as a local run.
 
 ## Browser coverage
 
