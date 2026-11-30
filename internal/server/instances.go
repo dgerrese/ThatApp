@@ -316,6 +316,36 @@ func (s *Server) handleTestInstance(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type instanceErrorCase struct {
+	target        error
+	status        int
+	code, message string
+}
+
+var instanceErrors = []instanceErrorCase{
+	{
+		atlassian.ErrTenantUnreadable, http.StatusBadGateway, "tenant_unreadable",
+		"could not read the site's tenant info; check the site URL and that the site is reachable",
+	},
+	{
+		jira.ErrUnauthorized, http.StatusUnauthorized, "credentials_rejected",
+		"Jira did not accept the API token for this request; check the token and its scopes",
+	},
+	{
+		jira.ErrForbidden, http.StatusForbidden, "permission_denied",
+		"your Jira account lacks permission for this",
+	},
+	{
+		jira.ErrRateLimited, http.StatusServiceUnavailable, "rate_limited",
+		"Jira is rate-limiting requests; try again ",
+	},
+	{
+		jira.ErrNotFound, http.StatusBadGateway, "account_not_found",
+		"the site answered but this account has no access to it; check the site URL and account email",
+	},
+	{jira.ErrUnreachable, http.StatusBadGateway, "instance_unreachable", "the Jira site could not be reached"},
+}
+
 // instanceErrorFor maps the errors a Jira round trip produces onto a status, a
 // stable code and a message. Rejected credentials are the user's to fix in
 // Settings; an unreachable site is not a server fault, so neither is a 500.
@@ -324,31 +354,21 @@ func (s *Server) handleTestInstance(w http.ResponseWriter, r *http.Request) {
 // fan-out embeds the same code and message in a response that is otherwise a
 // success.
 func instanceErrorFor(err error) (status int, code, message string) {
-	switch {
-	case errors.Is(err, atlassian.ErrTenantUnreadable):
-		status, code, message = http.StatusBadGateway, "tenant_unreadable",
-			"could not read the site's tenant info; check the site URL and that the site is reachable"
-	case errors.Is(err, jira.ErrUnauthorized):
-		status, code, message = http.StatusUnauthorized, "credentials_rejected",
-			"Jira did not accept the API token for this request; check the token and its scopes"
-	case errors.Is(err, jira.ErrForbidden):
-		status, code, message = http.StatusForbidden, "permission_denied",
-			"your Jira account lacks permission for this"
-	case errors.Is(err, jira.ErrRateLimited):
-		var limited *jira.RateLimitError
-		wait := "shortly"
-		if errors.As(err, &limited) && limited.Wait > 0 {
-			wait = "in " + waitPhrase(limited.Wait)
+	status, code, message = http.StatusInternalServerError, "unexpected", "an unexpected error occurred"
+	for _, c := range instanceErrors {
+		if !errors.Is(err, c.target) {
+			continue
 		}
-		status, code, message = http.StatusServiceUnavailable, "rate_limited",
-			"Jira is rate-limiting requests; try again "+wait
-	case errors.Is(err, jira.ErrNotFound):
-		status, code, message = http.StatusBadGateway, "account_not_found",
-			"the site answered but this account has no access to it; check the site URL and account email"
-	case errors.Is(err, jira.ErrUnreachable):
-		status, code, message = http.StatusBadGateway, "instance_unreachable", "the Jira site could not be reached"
-	default:
-		status, code, message = http.StatusInternalServerError, "unexpected", "an unexpected error occurred"
+		status, code, message = c.status, c.code, c.message
+		if c.code == "rate_limited" {
+			var limited *jira.RateLimitError
+			wait := "shortly"
+			if errors.As(err, &limited) && limited.Wait > 0 {
+				wait = "in " + waitPhrase(limited.Wait)
+			}
+			message += wait
+		}
+		break
 	}
 
 	// A cancelled request is the browser leaving, not Jira failing: the issue
