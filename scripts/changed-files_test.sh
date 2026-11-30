@@ -34,5 +34,11 @@ e2e=true"
 check "release workflow is code, not rig" ".github/workflows/release.yml
 " "code=true
 e2e=false"
+check "the API spec is checked against the routes" "docs/openapi.json
+" "code=true
+e2e=false"
+check "other docs stay docs" "docs/openapi.md
+docs/other.json
+" "$no"
 
 exit $failed
