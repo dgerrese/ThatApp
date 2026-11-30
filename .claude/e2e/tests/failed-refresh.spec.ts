@@ -175,7 +175,7 @@ async function refreshFailingAfterPins(page: Page, store: StubPin[], releaseIssu
   await expect(alert(page)).toBeVisible(); // wait
 }
 
-const triggers: [string, (page: Page) => Promise<void>][] = [
+const triggers: [string, (page: Page) => Promise<unknown>][] = [
   ["Refresh", (page) => page.getByRole("button", { name: "Refresh" }).click()],
   [
     "the network returning",

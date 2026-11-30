@@ -332,7 +332,13 @@ test("a hover straight after mountFixed opens the tooltip, even when its chunk a
   await expect(page.locator("that-tooltip[data-fixture]")).toBeVisible();
 });
 
-for (const c of [
+const fixedCases: {
+  name: string;
+  css: string;
+  attrs: Record<string, string>;
+  side: string;
+  text?: string;
+}[] = [
   { name: "above, centred", css: "top: 300px; left: 300px;", attrs: {}, side: "above" },
   { name: "above, end-anchored", css: "top: 300px; left: 300px;", attrs: { anchor: "end" }, side: "above" },
   { name: "below, by fallback", css: "top: 0; left: 300px;", attrs: {}, side: "below" },
@@ -346,7 +352,8 @@ for (const c of [
     side: "above",
     text: "The full wording of a summary the ellipsis cut, long enough to reach the window's left edge",
   },
-]) {
+];
+for (const c of fixedCases) {
   test(`the arrow points at the trigger's centre: ${c.name}`, async ({ page }) => {
     await mountFixed(page, "arrow-trigger", c.css, c.attrs, c.text);
     await page.locator("#arrow-trigger").hover();

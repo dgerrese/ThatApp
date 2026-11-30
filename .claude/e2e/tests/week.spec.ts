@@ -1483,7 +1483,7 @@ test(
       // until it lands on a connected node. Locator.boundingBox() is not
       // this poll's tool: it reports null for these spans in Firefox even
       // when they are laid out and visible.
-      let result: { gap: number; markCentre: number; figCentre: number } | null = null;
+      let result = null as { gap: number; markCentre: number; figCentre: number } | null;
       await expect
         .poll(async () => {
           result = await trigger.evaluate((element) => {

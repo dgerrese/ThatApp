@@ -216,7 +216,7 @@ async function openDialogWithDay(
 ): Promise<void> {
   await page.evaluate(async (ticket) => {
     await customElements.whenDefined("that-entry-dialog");
-    const element = document.createElement("that-entry-dialog") as unknown as {
+    const element = document.createElement("that-entry-dialog") as unknown as HTMLElement & {
       ticket: unknown;
     };
     element.ticket = { summary: "", status: "", ...ticket };
