@@ -1,0 +1,316 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+const DAY = "2026-08-22";
+const H = 3600;
+
+interface Figures {
+  instanceId: number;
+  issueKey: string;
+  estimateSeconds: number | null;
+  inJiraSeconds: number;
+  notPushedSeconds: number;
+}
+
+const figures = (jira: number, unpushed: number, estimate: number | null = 8 * H): Figures => ({
+  instanceId: 1,
+  issueKey: "WORK-412",
+  estimateSeconds: estimate,
+  inJiraSeconds: jira,
+  notPushedSeconds: unpushed,
+});
+
+const entryOf = (pushState: string, seconds = 2700) => ({
+  id: 7,
+  instanceId: 1,
+  instanceName: "Ridgeline",
+  instancePosition: 0,
+  issueKey: "WORK-412",
+  day: DAY,
+  startedAt: `${DAY}T09:15:00+02:00`,
+  seconds,
+  comment: "",
+  pushState,
+});
+
+interface Stub {
+  /** What GET /api/estimates answers; read at request time. */
+  estimates: () => Figures[];
+  /** Resolves when set, to hold the estimates route. */
+  hold?: Promise<void>;
+  estimatesStatus?: number;
+  entries?: ReturnType<typeof entryOf>[];
+  onPost?: () => void;
+}
+
+async function stub(page: Page, options: Stub): Promise<void> {
+  await page.route("**/api/estimates", async (route) => {
+    await options.hold;
+    if (options.estimatesStatus !== undefined) {
+      await route.fulfill({ status: options.estimatesStatus, json: { code: "x", message: "no" } });
+
+      return;
+    }
+    await route.fulfill({ status: 200, json: { estimates: options.estimates() } });
+  });
+  await page.route("**/api/pins**", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/issues", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        instances: [
+          {
+            id: 1,
+            name: "Ridgeline",
+            error: null,
+            issues: [
+              {
+                key: "WORK-412",
+                summary: "Fix the CSV export encoding",
+                status: "In Progress",
+                url: "https://work.atlassian.net/browse/WORK-412",
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/entries**", async (route) => {
+    const method = route.request().method();
+    if (method === "POST") {
+      options.onPost?.();
+      await route.fulfill({ status: 201, json: entryOf("unpushed", 5400) });
+
+      return;
+    }
+    await route.fulfill({ status: 200, json: { today: DAY, entries: options.entries ?? [] } });
+  });
+}
+
+async function openFromToday(page: Page): Promise<void> {
+  await page.goto("/today");
+  await page.getByRole("button", { name: /Log time against WORK-412/ }).click();
+}
+
+/** Mounts a dialog for a ticket without a summary, scoped to a day, as the Week view does. */
+async function openWithoutSummary(page: Page): Promise<void> {
+  await page.goto("/today");
+  await page.evaluate(async (day) => {
+    await customElements.whenDefined("that-entry-dialog");
+    const element = document.createElement("that-entry-dialog") as unknown as { ticket: unknown };
+    element.ticket = {
+      instanceId: 1,
+      instanceName: "Ridgeline",
+      issueKey: "WORK-412",
+      summary: "",
+      status: "",
+      day,
+    };
+    document.body.append(element);
+  }, DAY);
+}
+
+const dialog = (page: Page): Locator => page.locator("that-entry-dialog dialog");
+const line = (page: Page): Locator => dialog(page).locator("that-estimate [data-line]");
+const duration = (page: Page): Locator => dialog(page).getByLabel("Duration");
+const wrap = (page: Page): Locator => dialog(page).locator("that-estimate [tabindex='0']");
+
+async function top(locator: Locator): Promise<{ top: number; bottom: number }> {
+  const box = await locator.boundingBox();
+  if (box === null) throw new Error("no box");
+
+  return { top: box.y, bottom: box.y + box.height };
+}
+
+test("the bar sits beneath the summary and moves as the duration changes", async ({ page }) => {
+  await stub(page, { estimates: () => [figures(4.5 * H, H)] });
+  await openFromToday(page);
+
+  await duration(page).fill("1:30");
+  await expect(line(page)).toHaveText("1h 00m left of the 8h 00m estimate");
+  await page.getByRole("button", { name: "Fifteen minutes more" }).click();
+  await page.getByRole("button", { name: "Fifteen minutes more" }).click();
+  await expect(line(page)).toHaveText("0h 30m left of the 8h 00m estimate");
+  await duration(page).fill("3:30");
+  await expect(line(page)).toHaveText("1h 00m over the 8h 00m estimate");
+
+  const summary = await top(dialog(page).locator("#that-entry-dialog-summary"));
+  const bar = await top(dialog(page).locator("that-estimate"));
+  expect(bar.top).toBeGreaterThanOrEqual(summary.bottom);
+});
+
+test("with no summary the bar sits beneath the header line", async ({ page }) => {
+  await stub(page, { estimates: () => [] });
+  await openWithoutSummary(page);
+
+  await expect(dialog(page).locator("that-estimate")).toHaveText("No estimate read from Jira yet.");
+  const day = await top(dialog(page).locator("#that-entry-dialog-day"));
+  const bar = await top(dialog(page).locator("that-estimate"));
+  expect(bar.top).toBeGreaterThanOrEqual(day.bottom);
+});
+
+for (const [state, jira, unpushed, legend] of [
+  ["unpushed", 4.5 * H, H, "4h 30m in Jira, 0h 15m not pushed, 0h 45m this entry"],
+  ["pushed", 4.5 * H, H, "3h 45m in Jira, 1h 00m not pushed, 0h 45m this entry"],
+  ["dirty", 4.5 * H, 2 * H, "4h 30m in Jira, 1h 15m not pushed, 0h 45m this entry"],
+] as const) {
+  test(`editing a ${state} entry swaps its old contribution for this entry`, async ({ page }) => {
+    await stub(page, { estimates: () => [figures(jira, unpushed)], entries: [entryOf(state)] });
+    await openFromToday(page);
+    await expect(wrap(page)).toBeVisible();
+    await dialog(page).getByRole("button", { name: "Edit the 09:15 entry" }).click();
+    await expect(wrap(page)).toHaveAttribute("aria-label", `Time logged: ${legend}.`);
+  });
+}
+
+test("never read, and no estimate, each show their line and no bar", async ({ page }) => {
+  await stub(page, { estimates: () => [] });
+  await openFromToday(page);
+  await expect(dialog(page).locator("that-estimate")).toHaveText("No estimate read from Jira yet.");
+  await expect(dialog(page).locator("that-estimate [tabindex='0']")).toHaveCount(0);
+
+  const second = await page.context().newPage();
+  await stub(second, { estimates: () => [figures(H, 0, null)] });
+  await openFromToday(second);
+  await expect(dialog(second).locator("that-estimate")).toHaveText("No original estimate in Jira.");
+  await expect(dialog(second).locator("that-estimate [tabindex='0']")).toHaveCount(0);
+});
+
+test("nothing shows before the figures land", async ({ page }) => {
+  let release = (): void => undefined;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await stub(page, { estimates: () => [figures(H, 0)], hold });
+  await openFromToday(page);
+
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page).locator("that-estimate")).toHaveText("");
+  release();
+  await expect(line(page)).toHaveText("7h 00m left of the 8h 00m estimate");
+});
+
+test("the legend opens on hover and on keyboard focus", async ({ page }) => {
+  await stub(page, { estimates: () => [figures(4.5 * H, H)] });
+  await openFromToday(page);
+  const tip = dialog(page).locator("that-estimate that-tooltip");
+
+  await expect(wrap(page)).toHaveAttribute(
+    "aria-label",
+    "Time logged: 4h 30m in Jira, 1h 00m not pushed, 0h 00m this entry.",
+  );
+  await wrap(page).hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("4h 30m in Jira");
+  await expect(tip).toContainText("1h 00m not pushed");
+  await expect(tip).toContainText("0h 00m this entry");
+
+  const trigger = await wrap(page).boundingBox();
+  const shown = await tip.boundingBox();
+  expect(Math.abs((shown?.x ?? -99) - (trigger?.x ?? 99))).toBeLessThanOrEqual(1);
+
+  await page.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+  await duration(page).focus();
+  for (let i = 0; i < 8 && !(await wrap(page).evaluate((el) => el === document.activeElement)); i++)
+    await page.keyboard.press("Shift+Tab");
+  await expect(wrap(page)).toBeFocused();
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("4h 30m in Jira");
+});
+
+test("saving re-reads the figures", async ({ page }) => {
+  let posted = false;
+  await stub(page, {
+    estimates: () => [figures(4.5 * H, posted ? 3 * H : H)],
+    onPost: () => {
+      posted = true;
+    },
+  });
+  await openFromToday(page);
+  await expect(line(page)).toHaveText("2h 30m left of the 8h 00m estimate");
+  await duration(page).fill("1:30");
+  await dialog(page).getByRole("button", { name: "Add entry" }).click();
+  await expect(line(page)).toHaveText("0h 30m left of the 8h 00m estimate");
+});
+
+test("the entries draw while the figures are held, and when they fail", async ({ page }) => {
+  let release = (): void => undefined;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await stub(page, { estimates: () => [], hold, entries: [entryOf("unpushed")] });
+  await openFromToday(page);
+  await expect(dialog(page).locator("ul > li")).toHaveCount(1);
+  release();
+
+  const failing = await page.context().newPage();
+  await stub(failing, { estimates: () => [], estimatesStatus: 500, entries: [entryOf("unpushed")] });
+  await openFromToday(failing);
+  await expect(dialog(failing).locator("ul > li")).toHaveCount(1);
+  await expect(dialog(failing).locator("that-estimate")).toHaveText("");
+  await expect(dialog(failing).locator("that-alert")).toHaveCount(0);
+});
+
+for (const scheme of ["dark", "light"] as const) {
+  test(`the bar matches the drawing in ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await stub(page, { estimates: () => [figures(6 * H, H)] });
+    await openFromToday(page);
+    await duration(page).fill("2:30");
+    await expect(line(page)).toContainText("over the 8h 00m estimate");
+    await page.mouse.move(0, 0);
+
+    const host = dialog(page).locator("that-estimate");
+    const read = (selector: string, props: string[]) =>
+      host.locator(selector).first().evaluate(
+        (el, names) => {
+          const s = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+
+          return {
+            ...Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)])),
+            h: box.height,
+            w: box.width,
+          };
+        },
+        props,
+      );
+
+    const bar = await read(".est-bar", ["border-radius", "background-color"]);
+    expect(bar.h).toBe(9);
+    expect(bar["border-radius"]).toBe("9999px");
+    const outline = await read(".est-outline", ["border-top-width", "border-top-left-radius", "border-top-right-radius", "border-top-color"]);
+    expect(outline.h).toBe(15);
+    expect(outline["border-top-width"]).toBe("2px");
+    expect(outline["border-top-left-radius"]).toBe("0px");
+    expect(outline["border-top-right-radius"]).toBe("6px");
+    expect(outline["border-top-color"]).toBe(
+      scheme === "dark" ? "oklch(0.72 0.17 25)" : "oklch(0.49 0.19 25)",
+    );
+    const mark = await read(".est-mark", ["width", "background-color"]);
+    expect([mark.w, mark.h]).toEqual([2, 19]);
+    expect(mark["background-color"]).toBe(
+      scheme === "dark" ? "oklch(0.962 0.005 70)" : "oklch(0.195 0.009 55)",
+    );
+    const text = await read("[data-line]", ["font-size", "color"]);
+    expect(text["font-size"]).toBe("13px");
+    expect(text.color).toBe(scheme === "dark" ? "oklch(0.725 0.012 55)" : "oklch(0.465 0.01 55)");
+    const over = await read(".est-over", ["font-weight", "color"]);
+    expect(over["font-weight"]).toBe("700");
+    expect(over.color).toBe(outline["border-top-color"]);
+
+    const hostBox = await host.boundingBox();
+    const wrapBox = await wrap(page).boundingBox();
+    const lineBox = await line(page).boundingBox();
+    const summary = await dialog(page).locator("#that-entry-dialog-summary").boundingBox();
+    expect(Math.round((hostBox?.y ?? 0) - ((summary?.y ?? 0) + (summary?.height ?? 0)))).toBe(10);
+    expect(Math.round((lineBox?.y ?? 0) - ((wrapBox?.y ?? 0) + (wrapBox?.height ?? 0)))).toBe(6);
+
+    const segments = await host.locator(".est-seg").evaluateAll((els) =>
+      els.map((el) => [el.getAttribute("data-part"), getComputedStyle(el).backgroundColor]),
+    );
+    expect([...new Set(segments.map(([part]) => part))]).toEqual(["jira", "unpushed", "this"]);
+    for (const [, colour] of segments) expect(colour).not.toBe("rgba(0, 0, 0, 0)");
+  });
+}

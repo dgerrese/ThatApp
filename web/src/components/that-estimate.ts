@@ -1,5 +1,3 @@
-import "./that-tooltip";
-
 import { paintEstimate } from "../estimate-bar";
 import type { TicketEstimate } from "../types";
 

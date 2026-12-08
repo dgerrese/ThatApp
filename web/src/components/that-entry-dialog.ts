@@ -2,18 +2,29 @@ import "./that-button";
 import "./that-confirm";
 import "./that-dialog-blocks";
 import "./that-duration";
+import "./that-estimate";
 
-import { ApiError, createEntry, deleteEntry, listEntries, restoreEntry, updateEntry } from "../api";
+import {
+  ApiError,
+  createEntry,
+  deleteEntry,
+  listEntries,
+  listEstimates,
+  restoreEntry,
+  updateEntry,
+} from "../api";
 import { COMMENT_FIELD_CLASS, confirmDestructive } from "./that-confirm";
 import { cutTextTooltip } from "../cut-text-tooltip";
 import { announceEntriesChanged } from "../entries-changed";
+import { estimateFor, withoutEntry } from "../estimate";
 import { longDay, totalFigure } from "../format";
 import { iconMarkup } from "../icons";
 import { paintInstanceDot } from "../instance-hue";
 import { PUSH_MARKS, countsInTotals, knownPushState, type PushMark } from "../push-marks";
-import type { Entry } from "../types";
+import type { Entry, TicketEstimate } from "../types";
 import type { ThatDialogBlocks } from "./that-dialog-blocks";
 import type { ThatDuration } from "./that-duration";
+import type { ThatEstimate } from "./that-estimate";
 
 /**
  * What the row that opened the dialog knows about its ticket.
@@ -126,6 +137,9 @@ export class ThatEntryDialog extends HTMLElement {
   private empty: HTMLElement | undefined;
   private readonly blocks = document.createElement("that-dialog-blocks") as ThatDialogBlocks;
   private duration: ThatDuration | undefined;
+  private readonly estimate = document.createElement("that-estimate") as ThatEstimate;
+  /** Undefined until the figures first land; the bar draws nothing before then. */
+  private estimates: TicketEstimate[] | undefined;
   private comment: HTMLInputElement | undefined;
   private submit: HTMLElement | undefined;
   private cancel: HTMLElement | undefined;
@@ -259,6 +273,7 @@ export class ThatEntryDialog extends HTMLElement {
     // Nothing at all when there is no summary, rather than an empty line the
     // layout still pays for.
     if (ticket.summary !== "") header.append(summaryLine(ticket.summary));
+    header.append(this.estimate);
 
     return header;
   }
@@ -385,6 +400,9 @@ export class ThatEntryDialog extends HTMLElement {
     const duration = document.createElement("that-duration") as ThatDuration;
     duration.setAttribute("label", "Duration");
     this.duration = duration;
+    duration.addEventListener("input", () => {
+      this.repaintEstimate();
+    });
 
     const comment = document.createElement("input");
     comment.type = "text";
@@ -473,6 +491,7 @@ export class ThatEntryDialog extends HTMLElement {
     const ticket = this.ticket;
     if (!ticket) return null;
 
+    void this.readEstimates();
     try {
       const range = ticket.day === undefined ? undefined : { from: ticket.day, to: ticket.day };
       const { today, entries } = await listEntries(range);
@@ -489,6 +508,26 @@ export class ThatEntryDialog extends HTMLElement {
 
       return null;
     }
+  }
+
+  private async readEstimates(): Promise<void> {
+    try {
+      this.estimates = await listEstimates();
+    } catch {
+      // The bar keeps what it last showed, which is nothing on first open.
+      return;
+    }
+    this.repaintEstimate();
+  }
+
+  private repaintEstimate(): void {
+    const ticket = this.ticket;
+    const duration = this.duration;
+    if (!this.estimates || !ticket || !duration) return;
+
+    const found = estimateFor(this.estimates, ticket.instanceId, ticket.issueKey);
+    const base = found && this.editing ? withoutEntry(found, this.editing) : found;
+    this.estimate.show(base, { seconds: duration.pendingSeconds, word: "this entry" });
   }
 
   private renderEntries(): void {
@@ -658,6 +697,7 @@ export class ThatEntryDialog extends HTMLElement {
     if (this.cancel) this.cancel.hidden = false;
     this.clearNotice();
     this.renderEntries();
+    this.repaintEstimate();
     this.comment?.focus();
   }
 
@@ -668,6 +708,7 @@ export class ThatEntryDialog extends HTMLElement {
     this.submit?.setAttribute("label", "Add entry");
     if (this.cancel) this.cancel.hidden = true;
     this.renderEntries();
+    this.repaintEstimate();
   }
 
   private async save(): Promise<void> {
