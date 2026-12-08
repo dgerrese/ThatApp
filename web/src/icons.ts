@@ -38,6 +38,7 @@ export const ICON_NAMES = [
   "external",
   "plug",
   "check",
+  "weekend",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -109,6 +110,10 @@ const PATHS: Record<IconName, string> = {
   // difference went to the owner.
   plug: '<path d="M9 3.5v5M15 3.5v5M6.5 8.5h11v3a5.5 5.5 0 0 1-5.5 5.5A5.5 5.5 0 0 1 6.5 11.5Z"/><path d="M12 17v3.5"/>',
   check: '<path d="M4.5 12.6 9.6 17.7 19.5 6.9"/>',
+  // CB#31's weekend toggle: a week calendar whose last day is dashed, because it is the one that goes.
+  weekend:
+    '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18"/>' +
+    '<path d="M7 13v4M10.5 13v4M14 13v4"/><path d="M17.5 13v4" stroke-dasharray="1 2.2"/>',
 };
 
 /**
