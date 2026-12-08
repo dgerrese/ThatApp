@@ -417,3 +417,93 @@ that-toast:focus-within [data-countdown] > span {
 that-toasts:not(:defined) {
   display: none;
 }
+
+/* #27: the dialog bar of that-estimate, ported from the B2 drawing. */
+.est-wrap {
+  position: relative;
+  display: block;
+  border-radius: 4px;
+  outline: none;
+}
+.est-wrap:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-primary);
+}
+.est-bar {
+  position: relative;
+  display: block;
+  height: 9px;
+  border-radius: 9999px;
+  background: var(--color-edge);
+  overflow: hidden;
+}
+.est-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.est-seg + .est-seg {
+  box-shadow: inset 1px 0 0 var(--color-raised);
+}
+[data-part="jira"] {
+  background: color-mix(in oklab, var(--color-ink-muted) 35%, transparent);
+}
+[data-part="unpushed"] {
+  background: color-mix(in oklab, var(--color-pending) 55%, transparent);
+}
+[data-part="this"] {
+  background: color-mix(in oklab, var(--color-ink-muted) 85%, transparent);
+}
+.est-outline {
+  position: absolute;
+  top: -3px;
+  height: 15px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-failed);
+  border-radius: 0 6px 6px 0;
+  pointer-events: none;
+}
+.est-mark {
+  position: absolute;
+  top: -5px;
+  z-index: 1;
+  width: 2px;
+  height: 19px;
+  border-radius: 1px;
+  background: var(--color-ink);
+  transform: translateX(-50%);
+}
+.est-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+  color: var(--color-ink-muted);
+}
+.est-line b {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.est-line .est-over {
+  font-weight: 700;
+  color: var(--color-failed);
+}
+.est-legend {
+  display: flex;
+  gap: 12px;
+  font-size: 12.5px;
+}
+.est-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.est-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
