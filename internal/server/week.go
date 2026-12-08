@@ -71,6 +71,8 @@ type weekRowDTO struct {
 	InstanceName     string `json:"instanceName"`
 	InstancePosition int    `json:"instancePosition"`
 	IssueKey         string `json:"issueKey"`
+	// Cached from Jira at the last issue sync; "" when nothing is cached.
+	Summary string `json:"summary"`
 	// The human-facing link to the issue, empty when its instance has no site —
 	// see browseURL. Built here rather than in the browser, which would put
 	// Jira's URL shape in two places.
@@ -157,6 +159,13 @@ func (s *Server) handleWeek(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// ponytail: reads the whole cache per request; filter to the week's keys if it ever grows past a few thousand rows.
+	cached, err := s.db.CachedIssues(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "store_failed", "could not read the issue cache")
+		return
+	}
+
 	// A pinned ticket gets an empty row only in the week containing today — see
 	// rollUp. Comparing against mondayOf(s.now().In(s.cfg.Location)), the same
 	// expression weekRangeParam uses for its default, keeps the two from ever
@@ -170,7 +179,7 @@ func (s *Server) handleWeek(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, rollUp(startAt, entries, instances, positions, pinned))
+	writeJSON(w, http.StatusOK, rollUp(startAt, entries, instances, positions, pinned, cached))
 }
 
 // mondayOf is the local date of the Monday on or before t. Go's Weekday puts
@@ -199,7 +208,13 @@ func rollUp(
 	instances map[int64]store.Instance,
 	positions map[int64]int,
 	pinned []store.Pin,
+	cached []store.CachedIssue,
 ) weekRollupDTO {
+	summaries := make(map[rowKey]string, len(cached))
+	for _, issue := range cached {
+		summaries[rowKey{instanceID: issue.InstanceID, issueKey: issue.IssueKey}] = issue.Summary
+	}
+
 	days := make([]string, daysInWeek)
 	index := make(map[string]int, daysInWeek)
 	for i := range days {
@@ -275,6 +290,7 @@ func rollUp(
 			InstanceName:     instances[key.instanceID].Name,
 			InstancePosition: positions[key.instanceID],
 			IssueKey:         key.issueKey,
+			Summary:          summaries[key],
 			URL:              browseURL(instances[key.instanceID].SiteURL, key.issueKey),
 			Cells:            make([]weekCellDTO, daysInWeek),
 		}
