@@ -381,7 +381,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
           dialog.addEventListener(
             "close",
             () => {
-              if (opener?.isConnected !== false) return;
+              if (!opener || opener.isConnected) return;
               refocusCell(opener);
             },
             { capture: true },
