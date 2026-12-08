@@ -81,3 +81,17 @@ func (s *Store) CachedIssues(ctx context.Context) ([]CachedIssue, error) {
 
 	return issues, nil
 }
+
+// AdjustCachedTimeSpent moves the cached time spent by deltaSeconds, never below
+// zero. It never inserts, and a row whose time spent was never read stays NULL.
+func (s *Store) AdjustCachedTimeSpent(ctx context.Context, instanceID int64, issueKey string, deltaSeconds int) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE issue_cache SET time_spent_seconds = MAX(0, time_spent_seconds + ?)
+		 WHERE instance_id = ? AND issue_key = ?`,
+		deltaSeconds, instanceID, issueKey,
+	); err != nil {
+		return fmt.Errorf("adjusting cached time spent of %q on instance %d: %w", issueKey, instanceID, err)
+	}
+
+	return nil
+}

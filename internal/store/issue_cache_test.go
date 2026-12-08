@@ -107,3 +107,66 @@ func TestCachedIssuesIsEmptyNotNil(t *testing.T) {
 		t.Errorf("CachedIssues() = %#v, want empty non-nil", got)
 	}
 }
+
+func TestAdjustCachedTimeSpent(t *testing.T) {
+	cases := []struct {
+		name  string
+		seed  *CachedIssue
+		delta int
+		want  []CachedIssue
+	}{
+		{
+			name:  "adds to the cached figure",
+			seed:  &CachedIssue{IssueKey: "AB-1", TimeSpentSeconds: intPtr(3600)},
+			delta: 900,
+			want:  []CachedIssue{{IssueKey: "AB-1", TimeSpentSeconds: intPtr(4500)}},
+		},
+		{
+			name:  "never goes below zero",
+			seed:  &CachedIssue{IssueKey: "AB-1", TimeSpentSeconds: intPtr(3600)},
+			delta: -5000,
+			want:  []CachedIssue{{IssueKey: "AB-1", TimeSpentSeconds: intPtr(0)}},
+		},
+		{
+			name:  "a never-read row stays nil",
+			seed:  &CachedIssue{IssueKey: "AB-1"},
+			delta: 900,
+			want:  []CachedIssue{{IssueKey: "AB-1"}},
+		},
+		{
+			name:  "an uncached key inserts no row",
+			delta: 900,
+			want:  []CachedIssue{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openTestStore(t)
+			inst := createTestInstanceNamed(t, s, "A")
+			want := make([]CachedIssue, len(tc.want))
+			for i, c := range tc.want {
+				c.InstanceID = inst.ID
+				want[i] = c
+			}
+			if tc.seed != nil {
+				seed := *tc.seed
+				seed.InstanceID = inst.ID
+				if err := s.CacheIssues(t.Context(), []CachedIssue{seed}); err != nil {
+					t.Fatalf("CacheIssues() returned error: %v", err)
+				}
+			}
+
+			if err := s.AdjustCachedTimeSpent(t.Context(), inst.ID, "AB-1", tc.delta); err != nil {
+				t.Fatalf("AdjustCachedTimeSpent() returned error: %v", err)
+			}
+
+			got, err := s.CachedIssues(t.Context())
+			if err != nil {
+				t.Fatalf("CachedIssues() returned error: %v", err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("CachedIssues() = %v, want %v", got, want)
+			}
+		})
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -1068,3 +1069,89 @@ func TestPushRecordsPushedSeconds(t *testing.T) {
 		})
 	}
 }
+
+func TestPushAdjustsTheCachedTimeSpent(t *testing.T) {
+	tests := []struct {
+		name         string
+		neverRead    bool
+		pushedSecs   int
+		sentSecs     int
+		pending      string
+		updateStatus int
+		deleteStatus int
+		refuseCreate bool
+		want         *int
+	}{
+		{name: "a create adds what it sent", sentSecs: 1800, want: intPtr(5400)},
+		{name: "an update adds the difference", pushedSecs: 1800, sentSecs: 2700, want: intPtr(4500)},
+		{
+			name: "an update answered 404 and created afresh adds what it sent", pushedSecs: 1800,
+			sentSecs: 2700, updateStatus: http.StatusNotFound, want: intPtr(6300),
+		},
+		{
+			name: "a delete takes away what Jira held", pushedSecs: 1800, sentSecs: 1800,
+			pending: "delete", want: intPtr(1800),
+		},
+		{
+			name: "a delete of a worklog already gone changes nothing", pushedSecs: 1800, sentSecs: 1800,
+			pending: "delete", deleteStatus: http.StatusNotFound, want: intPtr(3600),
+		},
+		{name: "a refused create changes nothing", sentSecs: 1800, refuseCreate: true, want: intPtr(3600)},
+		{name: "a never-read row stays nil", sentSecs: 1800, neverRead: true, want: nil},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			env := newPushEnv(t)
+			if test.updateStatus != 0 {
+				env.jira.updateStatus = test.updateStatus
+			}
+			env.jira.deleteStatus = test.deleteStatus
+			if test.refuseCreate {
+				env.jira.createWorklog = func() (string, error) { return "", errors.New("refused") }
+			}
+
+			cached := store.CachedIssue{InstanceID: env.inst.ID, IssueKey: "RID-1", Summary: "S"}
+			if !test.neverRead {
+				cached.TimeSpentSeconds = intPtr(3600)
+			}
+			if err := env.store.CacheIssues(t.Context(), []store.CachedIssue{cached}); err != nil {
+				t.Fatalf("seeding the cache: %v", err)
+			}
+
+			entry := env.createEntry(t, "RID-1", max(test.pushedSecs, test.sentSecs), "work")
+			if test.pushedSecs > 0 {
+				if _, err := env.store.UpdateEntry(t.Context(), entry.ID, test.pushedSecs, "work"); err != nil {
+					t.Fatalf("setting the pushed seconds: %v", err)
+				}
+				env.markPushed(t, entry.ID, "10001")
+				if test.pending != "delete" {
+					env.editEntry(t, entry.ID, test.sentSecs, "work")
+				}
+			}
+			if test.pending == "delete" {
+				env.markDeleted(t, entry.ID)
+			}
+
+			env.push(t, entry.Day)
+
+			got, err := env.store.CachedIssues(t.Context())
+			if err != nil || len(got) != 1 {
+				t.Fatalf("CachedIssues() = %v, %v; want one row", got, err)
+			}
+			if !reflect.DeepEqual(got[0].TimeSpentSeconds, test.want) {
+				t.Errorf("cached time spent = %v, want %v", deref(got[0].TimeSpentSeconds), deref(test.want))
+			}
+		})
+	}
+}
+
+func deref(p *int) any {
+	if p == nil {
+		return nil
+	}
+
+	return *p
+}
+
+func intPtr(n int) *int { return &n }

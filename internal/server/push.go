@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"sort"
 	"time"
@@ -158,6 +159,7 @@ func (s *Server) pushInstanceEntries(
 		}
 
 		worklogID := entry.WorklogID
+		delta := int(worklog.Seconds)
 		var err error
 		if state == "dirty" {
 			err = client.UpdateWorklog(ctx, entry.WorklogID, worklog)
@@ -167,6 +169,8 @@ func (s *Server) pushInstanceEntries(
 			// asking them to go to Jira and unstick it by hand.
 			if errors.Is(err, jira.ErrNotFound) {
 				worklogID, err = client.CreateWorklog(ctx, worklog)
+			} else {
+				delta -= entry.PushedSeconds
 			}
 		} else {
 			worklogID, err = client.CreateWorklog(ctx, worklog)
@@ -205,6 +209,8 @@ func (s *Server) pushInstanceEntries(
 			continue
 		}
 
+		s.adjustCachedTimeSpent(ctx, entry, delta)
+
 		result.Status = "pushed"
 		result.WorklogID = worklogID
 		results = append(results, result)
@@ -222,8 +228,9 @@ func (s *Server) deleteWorklogThenEntry(
 ) pushResultDTO {
 	result.WorklogID = entry.WorklogID
 
-	if err := client.DeleteWorklog(ctx, entry.IssueKey, entry.WorklogID); err != nil &&
-		!errors.Is(err, jira.ErrNotFound) {
+	err := client.DeleteWorklog(ctx, entry.IssueKey, entry.WorklogID)
+	deletedAlready := errors.Is(err, jira.ErrNotFound)
+	if err != nil && !deletedAlready {
 		result.Status = "failed"
 		result.Error = instanceErrorBody(err)
 
@@ -244,7 +251,23 @@ func (s *Server) deleteWorklogThenEntry(
 		return result
 	}
 
+	// A worklog already gone from Jira was not in its time spent.
+	if !deletedAlready {
+		s.adjustCachedTimeSpent(ctx, entry, -entry.PushedSeconds)
+	}
+
 	result.Status = "deleted"
 
 	return result
+}
+
+// adjustCachedTimeSpent keeps the cached figure in step with what a push just
+// changed in Jira. A failure is logged and swallowed, as cacheIssues does: the
+// worklog is already settled and the next read of the issue corrects the figure.
+func (s *Server) adjustCachedTimeSpent(ctx context.Context, entry store.Entry, deltaSeconds int) {
+	if err := s.db.AdjustCachedTimeSpent(
+		context.WithoutCancel(ctx), entry.InstanceID, entry.IssueKey, deltaSeconds,
+	); err != nil {
+		log.Printf("adjusting cached time spent of %s on instance %d: %v", entry.IssueKey, entry.InstanceID, err)
+	}
 }
