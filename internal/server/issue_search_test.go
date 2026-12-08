@@ -248,3 +248,17 @@ func TestSearchOnAKeyLookupMissStillReturnsSummaryHits(t *testing.T) {
 		t.Errorf("results = %+v, want the instance's summary hit", body.Results)
 	}
 }
+
+// A key-shaped query returns the exact hit and the text hit for one key with
+// different summaries; only the deduplicated hit list may reach the cache.
+func TestSearchFillsTheIssueCache(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	jiraSrv := jiraSearchAndIssueServer(t, http.StatusOK)
+	inst := seedInstance(t, db, sealer, "Work", "https://work.atlassian.net", jiraSrv.URL)
+
+	searchIssues(t, srv, "WORK-1")
+
+	if got := weekSummaryOf(t, srv, db, inst.ID, "WORK-1"); got != "Exact hit" {
+		t.Errorf("week summary = %q, want %q", got, "Exact hit")
+	}
+}

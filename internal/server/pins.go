@@ -117,6 +117,7 @@ func (s *Server) refreshPins(
 				if err := s.db.SetPinCache(r.Context(), pins[i].ID, issue.Summary, issue.Status); err != nil {
 					log.Printf("caching pin %d: %v", pins[i].ID, err)
 				}
+				s.cacheIssues(r.Context(), inst.ID, []jira.Issue{*issue})
 			}
 
 			return struct{}{}

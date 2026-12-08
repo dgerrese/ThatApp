@@ -597,3 +597,21 @@ func TestPostPinRejectsAMalformedBody(t *testing.T) {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
 	}
 }
+
+func TestRefreshFillsTheIssueCache(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	jiraSrv := jiraIssueServer(t, "Renamed standup", "Done", http.StatusOK)
+	inst := seedInstance(t, db, sealer, "Work", "https://work.atlassian.net", jiraSrv.URL)
+	if _, err := db.CreatePin(context.Background(), store.PinInput{
+		InstanceID: inst.ID, IssueKey: "SHARED-12",
+		SummaryCache: "Weekly standup", StatusCache: "In Progress",
+	}); err != nil {
+		t.Fatalf("creating the pin: %v", err)
+	}
+
+	getPins(t, srv, "?refresh=1")
+
+	if got := weekSummaryOf(t, srv, db, inst.ID, "SHARED-12"); got != "Renamed standup" {
+		t.Errorf("week summary = %q, want %q", got, "Renamed standup")
+	}
+}
