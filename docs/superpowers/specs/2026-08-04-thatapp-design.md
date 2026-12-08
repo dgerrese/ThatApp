@@ -117,6 +117,7 @@ CREATE TABLE time_entries (
   comment        TEXT,
   worklog_id     VARCHAR(32),            -- NULL until pushed to Jira
   pushed_at      DATETIME,               -- NULL until pushed
+  pushed_seconds INTEGER,                -- the duration Jira holds for the worklog; NULL until one exists (#27)
   created_at     DATETIME NOT NULL,
   updated_at     DATETIME NOT NULL,
   deleted_at     DATETIME                -- set while a delete waits for the push (CB#280)
@@ -135,6 +136,8 @@ CREATE TABLE issue_cache (
   instance_id    INTEGER NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
   issue_key      VARCHAR(20) NOT NULL,
   summary        TEXT NOT NULL,          -- last read from Jira, so Week's dialog has one without a round trip
+  original_estimate_seconds INTEGER,     -- NULL: never read, or Jira has no original estimate (#27)
+  time_spent_seconds INTEGER,            -- NULL: never read; a push moves it by what it sent (#27)
   updated_at     DATETIME NOT NULL,      -- when that read happened
   PRIMARY KEY (instance_id, issue_key)
 );
@@ -238,6 +241,7 @@ POST    /api/timer/stop                  creates a time entry
 
 POST    /api/push?day=YYYY-MM-DD         end-of-day push; per-entry results
 GET     /api/week?start=YYYY-MM-DD       weekly rollup; rows carry the cached summary
+GET     /api/estimates                   per ticket: original estimate, time in Jira, time not pushed (#27)
 POST    /mcp                             MCP (JSON-RPC); tools over the routes above, no push, week fetch, instances or pins ([CB#253](../../archive/codeberg/253.md))
 ```
 
