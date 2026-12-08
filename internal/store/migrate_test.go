@@ -28,7 +28,7 @@ func TestOpenCreatesEverySchemaTable(t *testing.T) {
 	s := openTestStore(t)
 
 	for _, name := range []string{
-		"instances", "pinned_issues", "time_entries", "timers", "schema_migrations",
+		"instances", "pinned_issues", "time_entries", "timers", "issue_cache", "schema_migrations",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !tableExists(t, s, name) {
@@ -305,6 +305,8 @@ func TestDeletingAnInstanceCascades(t *testing.T) {
 		                          '2026-08-07T12:00:00Z', '2026-08-07T12:00:00Z')`,
 		"timers": `INSERT INTO timers (id, instance_id, issue_key, started_at)
 		           VALUES (1, 1, 'ABC-1', '2026-08-07T12:00:00Z')`,
+		"issue_cache": `INSERT INTO issue_cache (instance_id, issue_key, summary, updated_at)
+		                VALUES (1, 'AB-1', 'x', '2026-12-08T09:00:00Z')`,
 	}
 	for table, insert := range children {
 		if _, err := s.db.Exec(insert); err != nil {
