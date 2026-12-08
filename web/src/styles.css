@@ -292,7 +292,7 @@ a.that-key:hover {
 }
 .that-tbl td.c-act {
   padding-block: 5px;
-  vertical-align: middle;
+  vertical-align: top;
 }
 /* Rules here are unlayered, so .that-tbl td beats the status cell's text-sm
    utility, which Tailwind layers; the drawing's own .tbl .c-key and
@@ -416,6 +416,44 @@ that-toast:focus-within [data-countdown] > span {
 }
 that-toasts:not(:defined) {
   display: none;
+}
+
+/* #27: the small bar a Today row draws beneath its summary. Width comes from the host's class. */
+.est-mini {
+  position: relative;
+  display: block;
+  padding: 4px 0;
+  margin-top: 2px;
+  outline: none;
+}
+.est-track {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-edge);
+}
+.est-track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.est-logged {
+  left: 0;
+  border-radius: 999px 0 0 999px;
+  background: color-mix(in oklab, var(--color-ink-muted) 55%, transparent);
+}
+.est-logged:only-child {
+  border-radius: 999px;
+}
+.est-fill {
+  background: var(--color-failed);
+  border-radius: 0 999px 999px 0;
+}
+.est-mini:focus-visible .est-track {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-primary);
 }
 
 /* #27: the dialog bar of that-estimate, ported from the B2 drawing. */

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 
-import { paintEstimate } from "./estimate-bar.ts";
+import { paintEstimate, paintEstimateMini } from "./estimate-bar.ts";
 import type { TicketEstimate } from "./types.ts";
 
 const dom = new Window();
@@ -91,4 +91,48 @@ void test("the part colours are scoped to the bar's own elements", () => {
   );
   assert.equal(selectors.length, 6);
   for (const selector of selectors) assert.match(selector ?? "", /^\.est-(seg|swatch)\[/);
+});
+
+void test("the small bar: no estimate draws nothing", () => {
+  const el = host();
+  paintEstimateMini(el, null, H, "start");
+  assert.equal(el.textContent, "");
+  assert.equal(el.querySelector('[tabindex="0"]'), null);
+});
+
+void test("the small bar: under has no over segment, over has one", () => {
+  const el = host();
+  paintEstimateMini(el, 8 * H, 2 * H, "start");
+  assert.equal(el.querySelectorAll("[data-over]").length, 0);
+  paintEstimateMini(el, 8 * H, 9.5 * H, "start");
+  assert.equal(el.querySelectorAll("[data-over]").length, 1);
+  paintEstimateMini(el, 8 * H, 3 * H, "start");
+  assert.equal(el.querySelectorAll("[data-over]").length, 0);
+});
+
+void test("the small bar: name and tooltip carry the exact words", () => {
+  const el = host();
+  paintEstimateMini(el, 8 * H, 9.5 * H, "end");
+  assert.equal(
+    el.querySelector('[tabindex="0"]')?.getAttribute("aria-label"),
+    "9h 30m logged, 1h 30m over the 8h 00m estimate.",
+  );
+  const tip = el.querySelector("that-tooltip");
+  assert.equal(tip?.textContent, "9h 30m logged · 1h 30m over the 8h 00m estimate");
+  assert.equal(tip?.getAttribute("anchor"), "end");
+  assert.equal(tip?.hasAttribute("below"), true);
+});
+
+void test("the small bar: a repaint keeps the focusable span and a cleared estimate empties it", () => {
+  const el = host();
+  paintEstimateMini(el, 8 * H, H, "start");
+  el.querySelector('[tabindex="0"]')?.setAttribute("data-probe", "x");
+  paintEstimateMini(el, 8 * H, 2 * H, "start");
+  assert.equal(el.querySelector('[tabindex="0"]')?.getAttribute("data-probe"), "x");
+  assert.equal(
+    el.querySelector('[tabindex="0"]')?.getAttribute("aria-label"),
+    "2h 00m logged, 6h 00m left of the 8h 00m estimate.",
+  );
+  paintEstimateMini(el, null, 0, "start");
+  assert.equal(el.textContent, "");
 });

@@ -404,3 +404,159 @@ test.describe("the stop dialog's bar", () => {
     await expect(stopBar(page).locator("[tabindex='0']")).toHaveCount(0);
   });
 });
+
+const rowOf = (page: Page, key: string): Locator =>
+  page.locator(`that-ticket-row[key="${key}"]`).first();
+const miniOf = (page: Page, key: string): Locator =>
+  rowOf(page, key).locator("that-estimate-mini [tabindex='0']");
+const miniTip = (page: Page, key: string): Locator =>
+  rowOf(page, key).locator("that-estimate-mini that-tooltip");
+
+const forTicket = (
+  key: string,
+  estimate: number | null,
+  jira: number,
+  unpushed: number,
+): Figures => ({
+  instanceId: 1,
+  issueKey: key,
+  estimateSeconds: estimate,
+  inJiraSeconds: jira,
+  notPushedSeconds: unpushed,
+});
+
+const pinOf = (key: string) => ({
+  id: 501,
+  instanceId: 1,
+  instanceName: "Ridgeline",
+  instancePosition: 0,
+  key,
+  summary: "Roll the on-call schedule forward",
+  status: "To Do",
+  url: `https://work.atlassian.net/browse/${key}`,
+  error: null,
+});
+
+test.describe("Today's rows draw the small bar", () => {
+  test("every Today row with an estimate has the bar, the others none", async ({ page }) => {
+    await stub(page, {
+      estimates: () => [
+        forTicket("WORK-412", 8 * H, 2 * H, 0),
+        forTicket("WORK-413", null, H, 0),
+        forTicket("WORK-900", 4 * H, 5 * H, 0),
+        forTicket("WORK-777", 3 * H, H, 0),
+      ],
+      entries: [{ ...entryOf("unpushed"), id: 8, issueKey: "WORK-777" }],
+    });
+    await page.route("**/api/pins**", (route) =>
+      route.fulfill({ status: 200, json: [pinOf("WORK-900")] }),
+    );
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          results: [{ ...pinOf("WORK-777"), instanceId: 1, summary: "Off the list", status: "To Do" }],
+          failures: [],
+        },
+      }),
+    );
+    await page.route("**/api/issues", (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          instances: [
+            {
+              id: 1,
+              name: "Ridgeline",
+              error: null,
+              issues: ["WORK-412", "WORK-413", "WORK-414"].map((key) => ({
+                key,
+                summary: `Summary of ${key}`,
+                status: "In Progress",
+                url: `https://work.atlassian.net/browse/${key}`,
+              })),
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto("/today");
+
+    await expect(rowOf(page, "WORK-777")).toBeVisible();
+    for (const key of ["WORK-412", "WORK-900", "WORK-777"]) {
+      await expect(miniOf(page, key)).toHaveCount(1);
+    }
+    await expect(miniOf(page, "WORK-900")).toHaveAttribute(
+      "aria-label",
+      "5h 00m logged, 1h 00m over the 4h 00m estimate.",
+    );
+    await expect(rowOf(page, "WORK-900").locator("[data-over]")).toHaveCount(1);
+    await expect(rowOf(page, "WORK-412").locator("[data-over]")).toHaveCount(0);
+    for (const key of ["WORK-413", "WORK-414"]) {
+      await expect(rowOf(page, key)).toBeVisible();
+      await expect(rowOf(page, key).locator("that-estimate-mini [tabindex]")).toHaveCount(0);
+    }
+  });
+
+  test("the bar's tooltip and name give the logged time and the distance", async ({ page }) => {
+    await stub(page, { estimates: () => [figures(4.5 * H, H)] });
+    await page.goto("/today");
+    const mini = miniOf(page, "WORK-412");
+    const tip = miniTip(page, "WORK-412");
+
+    await expect(mini).toHaveAttribute(
+      "aria-label",
+      "5h 30m logged, 2h 30m left of the 8h 00m estimate.",
+    );
+    await mini.hover();
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveText("5h 30m logged · 2h 30m left of the 8h 00m estimate");
+    await page.mouse.move(0, 0);
+    await expect(tip).toBeHidden();
+
+    await mini.focus();
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveText("5h 30m logged · 2h 30m left of the 8h 00m estimate");
+  });
+
+  test("adding the bar leaves the row on one line", async ({ page }) => {
+    await stub(page, { estimates: () => [figures(4.5 * H, H)] });
+    await page.goto("/today");
+    await expect(miniOf(page, "WORK-412")).toBeVisible();
+    const centre = async (locator: Locator): Promise<number> => {
+      const box = await locator.boundingBox();
+      if (box === null) throw new Error("no box");
+
+      return box.y + box.height / 2;
+    };
+    const row = rowOf(page, "WORK-412");
+    const summary = await centre(row.locator("[id^='that-sum-']"));
+    const figure = await centre(row.getByRole("button", { name: /Log time against/ }));
+    const action = await centre(row.locator("td.c-act button").first());
+    expect(Math.abs(summary - figure)).toBeLessThanOrEqual(1);
+    expect(Math.abs(summary - action)).toBeLessThanOrEqual(1);
+  });
+
+  test("logging time moves the bar without a refresh", async ({ page }) => {
+    let posted = false;
+    await stub(page, {
+      estimates: () => [figures(4.5 * H, posted ? 3 * H : H)],
+      onPost: () => {
+        posted = true;
+      },
+    });
+    await page.goto("/today");
+    const tip = miniTip(page, "WORK-412");
+    await expect(tip).toHaveText("5h 30m logged · 2h 30m left of the 8h 00m estimate");
+
+    const trigger = rowOf(page, "WORK-412").getByRole("button", { name: /Log time against/ });
+    await trigger.click();
+    await duration(page).fill("1:30");
+    await dialog(page).getByRole("button", { name: "Add entry" }).click();
+
+    await expect(tip).toHaveText("7h 30m logged · 0h 30m left of the 8h 00m estimate");
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+});
