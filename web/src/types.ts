@@ -207,7 +207,7 @@ export interface WeekRow {
   issueKey: string;
   /** Empty when the instance has no site URL, which leaves nothing to link to. */
   url: string;
-  /** Empty when the server has none cached; Week looks it up when the dialog opens. */
+  /** Empty when the server has none cached; Week looks it up when the grid draws. */
   summary: string;
   /** Exactly seven, index-aligned with the rollup's `days`. */
   cells: WeekCell[];
