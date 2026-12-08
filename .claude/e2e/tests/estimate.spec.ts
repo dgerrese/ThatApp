@@ -314,3 +314,93 @@ for (const scheme of ["dark", "light"] as const) {
     for (const [, colour] of segments) expect(colour).not.toBe("rgba(0, 0, 0, 0)");
   });
 }
+
+const stopFigures = (instanceId: number, estimate: number | null, jira: number, unpushed: number) => ({
+  instanceId,
+  issueKey: "NW-812",
+  estimateSeconds: estimate,
+  inJiraSeconds: jira,
+  notPushedSeconds: unpushed,
+});
+
+async function openStopDialog(
+  page: Page,
+  options: { runSeconds: number; estimates: Figures[] },
+): Promise<void> {
+  const startedAt = new Date(Date.now() - options.runSeconds * 1000).toISOString();
+  await page.route("**/api/timer", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        running: {
+          instanceId: 2,
+          instanceName: "Northwind",
+          instancePosition: 1,
+          issueKey: "NW-812",
+          startedAt,
+        },
+        stopped: null,
+      },
+    }),
+  );
+  await page.route("**/api/estimates", (route) =>
+    route.fulfill({ status: 200, json: { estimates: options.estimates } }),
+  );
+  await page.route("**/api/pins**", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/issues", (route) =>
+    route.fulfill({ status: 200, json: { instances: [] } }),
+  );
+  await page.route("**/api/entries**", (route) =>
+    route.fulfill({ status: 200, json: { today: DAY, entries: [] } }),
+  );
+  await page.goto("/today");
+  await page.locator("#rail-timer").getByRole("button", { name: "stop timer" }).click();
+}
+
+const stopDialog = (page: Page): Locator => page.locator("that-stop-dialog dialog");
+const stopBar = (page: Page): Locator => stopDialog(page).locator("that-estimate");
+const thirdPart = (page: Page): Locator => stopBar(page).locator("[data-key]").nth(2);
+const both = [stopFigures(1, H, 0, 0), stopFigures(2, 8 * H, 4.5 * H, H)];
+
+test.describe("the stop dialog's bar", () => {
+  test("the bar uses the running timer's instance", async ({ page }) => {
+    await openStopDialog(page, { runSeconds: 1200, estimates: both });
+    await expect(stopBar(page).locator("[data-line]")).toHaveText(
+      "2h 00m left of the 8h 00m estimate",
+    );
+  });
+
+  test("it shows the primary amount and follows the other Log button", async ({ page }) => {
+    await openStopDialog(page, { runSeconds: 1200, estimates: both });
+    await expect(thirdPart(page)).toHaveText("0h 30m this run");
+
+    await stopDialog(page).getByRole("button", { name: "Log 0:15" }).hover();
+    await expect(thirdPart(page)).toHaveText("0h 15m this run");
+    await page.mouse.move(0, 0);
+    await expect(thirdPart(page)).toHaveText("0h 30m this run");
+
+    await stopDialog(page).getByRole("button", { name: "Log 0:15" }).focus();
+    await expect(thirdPart(page)).toHaveText("0h 15m this run");
+  });
+
+  test("Discard run leaves the bar on the primary", async ({ page }) => {
+    await openStopDialog(page, { runSeconds: 420, estimates: both });
+    await expect(thirdPart(page)).toHaveText("0h 15m this run");
+    await stopDialog(page).getByRole("button", { name: "Discard run" }).hover();
+    await expect(thirdPart(page)).toHaveText("0h 15m this run");
+  });
+
+  test("it sits beneath the run line", async ({ page }) => {
+    await openStopDialog(page, { runSeconds: 1200, estimates: both });
+    await expect(thirdPart(page)).toHaveText("0h 30m this run");
+    const ran = await top(stopDialog(page).getByText(/ran/).first());
+    const bar = await top(stopBar(page));
+    expect(bar.top).toBeGreaterThanOrEqual(ran.bottom);
+  });
+
+  test("never read and no estimate: the line only", async ({ page }) => {
+    await openStopDialog(page, { runSeconds: 1200, estimates: [] });
+    await expect(stopBar(page)).toHaveText("No estimate read from Jira yet.");
+    await expect(stopBar(page).locator("[tabindex='0']")).toHaveCount(0);
+  });
+});

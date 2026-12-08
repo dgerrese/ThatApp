@@ -1,10 +1,13 @@
 import "./that-button";
 import "./that-dialog-blocks";
+import "./that-estimate";
 
-import { ApiError } from "../api";
+import { ApiError, listEstimates } from "../api";
 import { fieldFigure, roundedSeconds } from "../duration";
-import type { Rounding, StopChoice } from "../types";
+import { estimateFor } from "../estimate";
+import type { Rounding, StopChoice, TicketEstimate } from "../types";
 import type { ThatDialogBlocks } from "./that-dialog-blocks";
+import type { ThatEstimate } from "./that-estimate";
 import {
   COMMENT_FIELD_CLASS,
   CONFIRM_BODY_CLASS,
@@ -23,12 +26,19 @@ import {
  * reading its own clock at the click, will write.
  */
 export class ThatStopDialog extends HTMLElement {
+  instanceId = 0;
   issueKey = "";
   nextIssueKey: string | undefined;
   elapsed: () => number = () => 0;
   commit: (choice: StopChoice) => Promise<void> = () => Promise.resolve();
 
   private readonly blocks = document.createElement("that-dialog-blocks") as ThatDialogBlocks;
+
+  private readonly estimate = document.createElement("that-estimate") as ThatEstimate;
+  /** Undefined until the figures first land; the bar draws nothing before then. */
+  private estimates: TicketEstimate[] | undefined;
+  /** The button whose rounding the bar shows: the primary until the other is hovered or focused. */
+  private shown: Rounding = "up";
 
   private dialog: HTMLDialogElement | undefined;
   private ran: HTMLElement | undefined;
@@ -65,6 +75,8 @@ export class ThatStopDialog extends HTMLElement {
     ran.className = "that-tnum font-mono";
     line.append(key, " ran ", ran);
 
+    this.estimate.style.margin = "0 0 16px";
+
     const label = document.createElement("label");
     label.className = "mb-4 grid gap-1.5";
     const eyebrow = document.createElement("span");
@@ -90,6 +102,13 @@ export class ThatStopDialog extends HTMLElement {
     down.addEventListener("click", () => void this.confirm("down"));
     up.addEventListener("click", () => void this.confirm("up"));
     actions.append(keep, down, up);
+    const show = (round: Rounding): void => {
+      if (round === "down" && roundedSeconds(this.elapsed(), "down") === 0) return;
+      this.shown = round;
+      this.paint();
+    };
+    for (const type of ["pointerenter", "focusin"]) down.addEventListener(type, () => show("down"));
+    for (const type of ["pointerleave", "focusout"]) down.addEventListener(type, () => show("up"));
 
     // Esc is a cancel; one arriving while a POST is out would close the dialog under it.
     dialog.addEventListener("cancel", (event) => {
@@ -97,7 +116,7 @@ export class ThatStopDialog extends HTMLElement {
     });
 
     dialog.setAttribute("aria-labelledby", heading.id);
-    dialog.append(heading, line, label, actions, this.blocks);
+    dialog.append(heading, line, this.estimate, label, actions, this.blocks);
     this.append(dialog);
     this.dialog = dialog;
     this.ran = ran;
@@ -107,6 +126,7 @@ export class ThatStopDialog extends HTMLElement {
     this.field = field;
 
     this.paint();
+    void this.readEstimates();
     this.tick = window.setInterval(() => this.paint(), 1000);
     document.addEventListener("keydown", this.holdEscapeWhileBusy);
     dialog.showModal();
@@ -155,6 +175,15 @@ export class ThatStopDialog extends HTMLElement {
     }
   }
 
+  private async readEstimates(): Promise<void> {
+    try {
+      this.estimates = await listEstimates();
+    } catch {
+      return;
+    }
+    this.paint();
+  }
+
   private paint(): void {
     const seconds = this.elapsed();
     if (this.ran) this.ran.textContent = fieldFigure(seconds);
@@ -163,6 +192,13 @@ export class ThatStopDialog extends HTMLElement {
     setIfChanged(this.down, "label", floor === 0 ? "Discard run" : `Log ${fieldFigure(floor)}`);
     setIfChanged(this.down, "variant", floor === 0 ? "danger" : "secondary");
     setIfChanged(this.up, "label", `Log ${fieldFigure(roundedSeconds(seconds, "up"))}`);
+
+    if (this.estimates) {
+      this.estimate.show(estimateFor(this.estimates, this.instanceId, this.issueKey), {
+        seconds: roundedSeconds(seconds, this.shown),
+        word: "this run",
+      });
+    }
   }
 }
 
@@ -175,12 +211,14 @@ customElements.define("that-stop-dialog", ThatStopDialog);
 /** Opens the stop dialog; a confirmed rounding runs `commit` while the dialog
  *  stays open. Resolves once the dialog closes — committed, kept running, or Esc. */
 export function confirmStop(
+  instanceId: number,
   issueKey: string,
   nextIssueKey: string | undefined,
   elapsed: () => number,
   commit: (choice: StopChoice) => Promise<void>,
 ): Promise<void> {
   const element = document.createElement("that-stop-dialog") as ThatStopDialog;
+  element.instanceId = instanceId;
   element.issueKey = issueKey;
   element.nextIssueKey = nextIssueKey;
   element.elapsed = elapsed;

@@ -116,19 +116,25 @@ async function askHowToStop(
   const { confirmStop } = await import("./components/that-stop-dialog");
 
   let outcome: "closed" | "timer-changed" = "closed";
-  await confirmStop(shown.issueKey, nextIssueKey, elapsedSeconds, async (choice) => {
-    try {
-      await commit(choice, shown);
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 409)) throw error;
-      // Without a fresh read a reopened dialog would name the same stale run,
-      // so a failed one leaves the 409 itself in the dialog, as its block.
-      await readTimer().catch(() => {
-        throw error;
-      });
-      outcome = "timer-changed";
-    }
-  });
+  await confirmStop(
+    shown.instanceId,
+    shown.issueKey,
+    nextIssueKey,
+    elapsedSeconds,
+    async (choice) => {
+      try {
+        await commit(choice, shown);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 409)) throw error;
+        // Without a fresh read a reopened dialog would name the same stale run,
+        // so a failed one leaves the 409 itself in the dialog, as its block.
+        await readTimer().catch(() => {
+          throw error;
+        });
+        outcome = "timer-changed";
+      }
+    },
+  );
 
   return outcome;
 }
