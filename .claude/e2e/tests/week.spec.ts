@@ -22,6 +22,7 @@ interface StubRow {
   instanceName: string;
   instancePosition: number;
   issueKey: string;
+  summary: string;
   url: string;
   cells: StubCell[];
   seconds: number;
@@ -108,7 +109,13 @@ function siteOf(instance: number): string {
   return instance === 2 ? "https://personal.atlassian.net" : "https://ridgeline.atlassian.net";
 }
 
-function row(issueKey: string, logged: Logged[], instance = 1, url?: string): StubRow {
+function row(
+  issueKey: string,
+  logged: Logged[],
+  instance = 1,
+  url?: string,
+  summary = `Summary of ${issueKey}`,
+): StubRow {
   const cells: StubCell[] = Array.from({ length: 7 }, () => ({ seconds: 0, pushState: null }));
   for (const entry of logged) {
     cells[entry.at] = { seconds: entry.seconds, pushState: entry.pushState };
@@ -119,6 +126,7 @@ function row(issueKey: string, logged: Logged[], instance = 1, url?: string): St
     instanceName: instance === 2 ? "Personal" : "Ridgeline",
     instancePosition: instance === 2 ? 1 : 0,
     issueKey,
+    summary,
     url: url ?? `${siteOf(instance)}/browse/${issueKey}`,
     cells,
     seconds: cells.reduce((sum, cell) => sum + cell.seconds, 0),
@@ -2281,6 +2289,7 @@ test.describe("Week's own search", () => {
   test("a row added by search survives once logged, and disappears once abandoned", async ({ page }) => {
     const entries: StubEntry[] = [];
     let nextId = 1;
+    const chosenSummaries: Record<string, string> = { "RIDGE-9001": "Draft the onboarding checklist" };
 
     function currentRows(): StubRow[] {
       const days = WEEKS[THIS_WEEK]?.days ?? [];
@@ -2298,6 +2307,8 @@ test.describe("Week's own search", () => {
           issueKey,
           list.map((each) => ({ at: days.indexOf(each.day), seconds: each.seconds, pushState: each.pushState })),
           first?.instanceId ?? 1,
+          undefined,
+          chosenSummaries[issueKey],
         );
       });
     }

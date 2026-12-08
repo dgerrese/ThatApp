@@ -376,6 +376,7 @@ const WEEK = {
       instanceName: "Ridgeline",
       instancePosition: 0,
       issueKey: "WORK-412",
+      summary: "Summary of WORK-412",
       url: "https://work.atlassian.net/browse/WORK-412",
       cells: [
         { seconds: 7200, pushState: "pushed" },

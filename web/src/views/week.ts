@@ -36,13 +36,13 @@ function ticketKey(instanceId: number, issueKey: string): string {
 }
 
 /** What a search result needs to draw an empty row — everything `syntheticRow`
- *  turns into a `WeekRow`, and nothing a real one also carries: no summary or
- *  status, the same restraint Week's own rows already keep. */
+ *  turns into a `WeekRow`. */
 interface AddedRow {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
   issueKey: string;
+  summary: string;
   url: string;
 }
 
@@ -55,6 +55,7 @@ function syntheticRow(added: AddedRow): WeekRow {
     instanceName: added.instanceName,
     instancePosition: added.instancePosition,
     issueKey: added.issueKey,
+    summary: added.summary,
     url: added.url,
     cells: Array.from({ length: 7 }, () => ({ seconds: 0, pushState: null })),
     seconds: 0,
@@ -333,6 +334,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
         instanceName: hit.instanceName,
         instancePosition: hit.instancePosition,
         issueKey: hit.key,
+        summary: hit.summary,
         url: hit.url,
       });
     }

@@ -37,6 +37,7 @@ function row(overrides: Partial<WeekRow> & { byDay?: Record<number, WeekCell> } 
     instancePosition: 0,
     issueKey: "ABC-1",
     url: "https://acme.atlassian.net/browse/ABC-1",
+    summary: "",
     cells,
     seconds: cells.reduce((sum, cell) => sum + cell.seconds, 0),
     ...rest,
@@ -258,7 +259,7 @@ test("the key links to Jira, or is plain text with no site to link to", async (t
 
 test("a cell opens the entries dialog for its own ticket and day", () => {
   const opened: EntryTicket[] = [];
-  const grid = weekGrid(rollup([row()]), noFailures(), (ticket) => {
+  const grid = weekGrid(rollup([row({ summary: "Ship the thing" })]), noFailures(), (ticket) => {
     opened.push(ticket);
   });
 
@@ -270,7 +271,7 @@ test("a cell opens the entries dialog for its own ticket and day", () => {
       instanceName: "Acme",
       instancePosition: 0,
       issueKey: "ABC-1",
-      summary: "",
+      summary: "Ship the thing",
       status: "",
       day: "2026-09-08",
     },

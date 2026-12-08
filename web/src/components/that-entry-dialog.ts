@@ -246,8 +246,7 @@ export class ThatEntryDialog extends HTMLElement {
     this.updateDayLine();
 
     // Nothing at all when there is no summary, rather than an empty line the
-    // layout still pays for: Week's rows carry keys only and open this dialog
-    // with a blank one.
+    // layout still pays for.
     if (ticket.summary !== "") {
       const subtitle = document.createElement("p");
       // Named, now that the empty line beneath the list (D6 of CB#117 task 11)
