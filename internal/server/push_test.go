@@ -226,7 +226,7 @@ func (env *pushEnv) markPushed(t *testing.T, entryID int64, worklogID string) {
 	}
 
 	ok, err := env.store.RecordWorklogMarkingPushedIfUnchanged(
-		context.Background(), entryID, worklogID, entry.UpdatedAt, entry.UpdatedAt,
+		context.Background(), entryID, worklogID, entry.Seconds, entry.UpdatedAt, entry.UpdatedAt,
 	)
 	if err != nil {
 		t.Fatalf("marking entry %d pushed: %v", entryID, err)
@@ -1044,5 +1044,27 @@ func TestPushReportsADeleteTheStoreLostAsRetryable(t *testing.T) {
 
 	if got.Status != "failed" || got.Error == nil || got.Error.Code != "delete_unrecorded" {
 		t.Fatalf("result = %+v (error %+v), want failed with delete_unrecorded", got, got.Error)
+	}
+}
+
+func TestPushRecordsPushedSeconds(t *testing.T) {
+	env := newPushEnv(t)
+	unpushed := env.createEntry(t, "RID-1", 3600, "new")
+	dirty := env.createEntry(t, "RID-2", 1800, "first go")
+	env.markPushed(t, dirty.ID, "10001")
+	env.editEntry(t, dirty.ID, 7200, "corrected")
+
+	env.push(t, unpushed.Day)
+
+	for name, id := range map[string]int64{"an unpushed entry": unpushed.ID, "a dirty entry": dirty.ID} {
+		t.Run(name, func(t *testing.T) {
+			after, err := env.store.Entry(t.Context(), id)
+			if err != nil {
+				t.Fatalf("re-reading the entry: %v", err)
+			}
+			if after.PushedSeconds != after.Seconds {
+				t.Fatalf("pushed_seconds = %d, want the %d that was sent", after.PushedSeconds, after.Seconds)
+			}
+		})
 	}
 }

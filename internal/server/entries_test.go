@@ -1203,7 +1203,7 @@ func (env *entriesEnv) markPushed(t *testing.T, entryID int64, worklogID string)
 	}
 
 	ok, err := env.store.RecordWorklogMarkingPushedIfUnchanged(
-		context.Background(), entryID, worklogID, entry.UpdatedAt, entry.UpdatedAt,
+		context.Background(), entryID, worklogID, entry.Seconds, entry.UpdatedAt, entry.UpdatedAt,
 	)
 	if err != nil {
 		t.Fatalf("marking entry %d pushed: %v", entryID, err)

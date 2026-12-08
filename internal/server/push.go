@@ -192,7 +192,7 @@ func (s *Server) pushInstanceEntries(
 		// and the entry reads dirty — so the next push updates that worklog
 		// instead of creating a second one for the same time.
 		if _, err := s.db.RecordWorklogMarkingPushedIfUnchanged(
-			context.WithoutCancel(ctx), entry.ID, worklogID, s.now().UTC(), entry.UpdatedAt,
+			context.WithoutCancel(ctx), entry.ID, worklogID, int(worklog.Seconds), s.now().UTC(), entry.UpdatedAt,
 		); err != nil {
 			result.Status = "failed"
 			result.WorklogID = worklogID

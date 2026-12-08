@@ -174,7 +174,7 @@ func markEntryPushed(t *testing.T, db *store.Store, entryID int64, worklogID str
 	}
 
 	ok, err := db.RecordWorklogMarkingPushedIfUnchanged(
-		context.Background(), entryID, worklogID, entry.UpdatedAt, entry.UpdatedAt,
+		context.Background(), entryID, worklogID, entry.Seconds, entry.UpdatedAt, entry.UpdatedAt,
 	)
 	if err != nil || !ok {
 		t.Fatalf("marking entry %d pushed: ok=%v err=%v", entryID, ok, err)
@@ -576,7 +576,7 @@ func TestFetchWeekAfterAPushReportsNothingUpdated(t *testing.T) {
 	// updated_at does not move at all.
 	pushedAt := entry.UpdatedAt.Add(time.Hour)
 	ok, err := db.RecordWorklogMarkingPushedIfUnchanged(
-		context.Background(), entry.ID, "wl-mine", pushedAt, entry.UpdatedAt)
+		context.Background(), entry.ID, "wl-mine", entry.Seconds, pushedAt, entry.UpdatedAt)
 	if err != nil || !ok {
 		t.Fatalf("recording the push: ok=%v err=%v", ok, err)
 	}
@@ -656,5 +656,56 @@ func TestFetchWeekLeavesAPendingDeleteAlone(t *testing.T) {
 	if after.Seconds != 1800 || after.Day != "2026-09-02" || pushStateOf(after) != "deleted" {
 		t.Errorf("entry = %ds on %s in state %q, want 1800s on 2026-09-02, still deleted",
 			after.Seconds, after.Day, pushStateOf(after))
+	}
+}
+
+func TestFetchRecordsPushedSeconds(t *testing.T) {
+	loc, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		t.Fatalf("loading zone: %v", err)
+	}
+
+	jiraSrv := newFetchJiraServer(t, "me-1")
+	jiraSrv.searchIssues = []string{"WORK-1"}
+	srv := jiraSrv.start()
+
+	s, db, sealer := fetchEnv(t, "Europe/Amsterdam", time.Date(2026, 9, 2, 12, 0, 0, 0, time.UTC))
+	inst := seedInstance(t, db, sealer, "Work", "", srv.URL)
+
+	clean := seedEntry(t, db, store.EntryInput{
+		InstanceID: inst.ID, IssueKey: "WORK-1", Day: "2026-09-02",
+		StartedAt: time.Date(2026, 9, 2, 9, 0, 0, 0, loc), Seconds: 1800, Comment: "old",
+	})
+	marked := markEntryPushed(t, db, clean.ID, "wl-B")
+
+	jiraSrv.worklogs["WORK-1"] = []rawWorklog{
+		{
+			id: "wl-A", accountID: "me-1",
+			started: time.Date(2026, 9, 1, 10, 0, 0, 0, loc),
+			updated: time.Date(2026, 9, 1, 10, 0, 0, 0, loc),
+			seconds: 3600,
+		},
+		{
+			id: "wl-B", accountID: "me-1",
+			started: time.Date(2026, 9, 2, 9, 0, 0, 0, loc),
+			updated: marked.UpdatedAt.Add(time.Hour),
+			seconds: 5400,
+		},
+	}
+
+	if rec := callFetchWeek(t, s, "/api/week/fetch?start=2026-08-31"); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+
+	byWorklog, err := db.EntriesWithWorklogs(context.Background(), inst.ID)
+	if err != nil {
+		t.Fatalf("reading entries: %v", err)
+	}
+	for worklog, want := range map[string]int{"wl-A": 3600, "wl-B": 5400} {
+		t.Run(worklog, func(t *testing.T) {
+			if got := byWorklog[worklog].PushedSeconds; got != want {
+				t.Fatalf("pushed_seconds = %d, want the worklog's %d", got, want)
+			}
+		})
 	}
 }
