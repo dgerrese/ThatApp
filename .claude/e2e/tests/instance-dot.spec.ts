@@ -248,7 +248,7 @@ async function focusTrail(page: Page, presses: number): Promise<string[]> {
 }
 
 const TODAY_TABS = ["button|Settings","a|Today","a|Week","button|Sort by Key","button|Sort by Summary","button|Sort by Status","button|Sort by Today","a|SHARED-12","span|Weekly standup","button|Log time against SHARED-12, 0:00 today","button|start timer","button|Unpin SHARED-12","button|Refresh","input|Search all instances"];
-const WEEK_TABS = ["button|Settings","a|Today","a|Week","button|Refresh","button|Fetch worklogs","input|Add a ticket to this week","button|Previous week","button|This week","button|Next week","a|RIDGE-1","button|RIDGE-1, Mon 7, 1h 00m, pushed, click to edit","button|RIDGE-1, Tue 8, no time logged, click to add","button|RIDGE-1, Wed 9, no time logged, click to add","button|RIDGE-1, Thu 10, no time logged, click to add"];
+const WEEK_TABS = ["button|Settings","a|Today","a|Week","button|Refresh","button|Fetch worklogs","input|Add a ticket to this week","button|Previous week","button|This week","button|Next week","a|RIDGE-1","span|Summary of RIDGE-1","button|RIDGE-1, Mon 7, 1h 00m, pushed, click to edit","button|RIDGE-1, Tue 8, no time logged, click to add","button|RIDGE-1, Wed 9, no time logged, click to add"];
 
 test("a dot is never a Tab stop", async ({ page }) => {
   await stubToday(page);

@@ -1380,11 +1380,11 @@ test("a header cell wears the drawn type, its own 9px bottom padding, and a hair
 });
 
 /**
- * CB#117 task 9, W6: a tbody row is 46px tall; a cell's trigger carries the
+ * CB#117 task 9, W6: a tbody row is 58px tall; a cell's trigger carries the
  * drawing's 9px/13px padding given back as the same negative margin; tfoot
  * carries a 12px block padding.
  */
-test("a body row is 46px, a cell's trigger carries the drawn padding, and tfoot is padded 12px", async ({
+test("a body row is 58px, a cell's trigger carries the drawn padding, and tfoot is padded 12px", async ({
   page,
 }) => {
   await openWeek(page, {
@@ -1396,7 +1396,7 @@ test("a body row is 46px, a cell's trigger carries the drawn padding, and tfoot 
   const height = await ticketRow(page, "RIDGE-1").evaluate(
     (element) => element.getBoundingClientRect().height,
   );
-  expect(Math.round(height)).toBe(46);
+  expect(Math.round(height)).toBe(58);
 
   const trigger = ticketRow(page, "RIDGE-1").locator("td").first().locator("button");
   const cell = await trigger.evaluate((element) => {
@@ -1737,6 +1737,8 @@ test("a cell takes the hover wash on keyboard focus as well as pointer hover", a
 
   await keyLink.focus();
   await page.keyboard.press("Tab");
+  await expect(ticketRow(page, "RIDGE-1").locator('[id^="that-week-summary-"]')).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(trigger).toBeFocused();
   const focused = await trigger.evaluate((element) => getComputedStyle(element).backgroundColor);
 
@@ -1804,7 +1806,7 @@ test("columns keep their drawn 10px gap, Ticket stays content-width, and a row's
 }) => {
   await openWeek(page, {
     [THIS_WEEK]: rollup(THIS_WEEK, [
-      row("RIDGE-1", [{ at: 0, seconds: 3600, pushState: "pushed" }]),
+      row("RIDGE-1", [{ at: 0, seconds: 3600, pushState: "pushed" }], 1, undefined, ""),
     ]),
   });
 
@@ -1819,6 +1821,8 @@ test("columns keep their drawn 10px gap, Ticket stays content-width, and a row's
   expect(tk.paddingRight).toBe(10);
   expect(tk.whiteSpace).toBe("nowrap");
 
+  // An empty summary, so the column is as wide as its key alone: a summary
+  // widens the Ticket column, which the drawing's width: 1% lets it.
   const tkWidth = (await tkHeader.boundingBox())?.width ?? 0;
   const dayWidth = (await dayHeader.boundingBox())?.width ?? 0;
   expect(tkWidth).toBeLessThan(dayWidth);
@@ -2813,5 +2817,163 @@ test.describe("the dialog's summary", () => {
     await expect(dialogOf(page).locator("#that-entry-dialog-summary")).toHaveCount(1);
     await expect(dialogOf(page).locator(SUMMARY)).toHaveText("Has one");
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe("the summary line", () => {
+  const LONG =
+    "Timesheet export drops the last day of the month when the month ends on a Sunday and the locale uses a week that starts on Monday";
+  const summaryIn = (page: Page, issueKey: string) =>
+    ticketRow(page, issueKey).locator('[id^="that-week-summary-"]');
+  const none: Logged[] = [];
+
+  test("the line sits beneath the key, lined up with the key text, at 13px in ink-muted", async ({
+    page,
+  }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, "Rebuild the worklog sync queue"),
+      ]),
+    });
+
+    const line = summaryIn(page, "RIDGE-1");
+    const key = ticketRow(page, "RIDGE-1").locator("th a");
+    const [lineBox, keyBox] = await Promise.all([
+      line.boundingBox(),
+      key.boundingBox(),
+    ]);
+    expect(lineBox).not.toBeNull();
+    expect(keyBox).not.toBeNull();
+    // The line's box starts at the th's content edge; its 15px of padding
+    // (dot 7px + gap 8px) brings the text to where the key's text starts.
+    const padding = await line.evaluate((element) =>
+      parseFloat(getComputedStyle(element).paddingLeft),
+    );
+    expect(
+      Math.abs((lineBox?.x ?? 0) + padding - (keyBox?.x ?? 99)),
+    ).toBeLessThanOrEqual(0.5);
+    expect(lineBox?.y ?? 0).toBeGreaterThan(
+      (keyBox?.y ?? 0) + (keyBox?.height ?? 0) - 1,
+    );
+    await expect(line).toHaveCSS("font-size", "13px");
+    const resting = await key.evaluate(
+      (element) => getComputedStyle(element).color,
+    );
+    await expect(line).toHaveCSS("color", resting);
+    const height = await ticketRow(page, "RIDGE-1").evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    expect(Math.round(height)).toBe(58);
+  });
+
+  test("a row with an empty summary keeps the two-line height and the key does not move", async ({
+    page,
+  }) => {
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({ status: 200, json: { results: [], errors: [] } }),
+    );
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, "Has a summary"),
+        row("RIDGE-2", none, 1, undefined, ""),
+      ]),
+    });
+
+    const offsets = [];
+    for (const issueKey of ["RIDGE-1", "RIDGE-2"]) {
+      const tr = ticketRow(page, issueKey);
+      const [rowBox, keyBox] = await Promise.all([
+        tr.boundingBox(),
+        tr.locator("th a").boundingBox(),
+      ]);
+      expect(Math.round(rowBox?.height ?? 0)).toBe(58);
+      offsets.push((keyBox?.y ?? 0) - (rowBox?.y ?? 0));
+    }
+    expect(
+      Math.abs((offsets[0] ?? 0) - (offsets[1] ?? 99)),
+    ).toBeLessThanOrEqual(0.5);
+  });
+
+  test("a long summary is cut with an ellipsis, and its full text opens by pointer and by keyboard", async ({
+    page,
+  }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, LONG),
+      ]),
+    });
+
+    const line = summaryIn(page, "RIDGE-1");
+    const cut = await line.evaluate((element) => ({
+      scroll: element.scrollWidth,
+      client: element.clientWidth,
+      overflow: getComputedStyle(element).textOverflow,
+    }));
+    expect(cut.scroll).toBeGreaterThan(cut.client);
+    expect(cut.client).toBeLessThanOrEqual(300);
+    expect(cut.overflow).toBe("ellipsis");
+
+    const id = await line.getAttribute("id");
+    const tooltip = page.locator(`that-tooltip[for="${id}"]`);
+    await line.hover();
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toHaveText(LONG);
+
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toBeHidden();
+    await ticketRow(page, "RIDGE-1").locator("th a").focus();
+    await page.keyboard.press("Tab");
+    await expect(line).toBeFocused();
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(
+      ticketRow(page, "RIDGE-1").locator("td button").first(),
+    ).toBeFocused();
+  });
+
+  test("a short summary opens no tooltip", async ({ page }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, "Review the Q3 capacity plan"),
+      ]),
+    });
+
+    const line = summaryIn(page, "RIDGE-1");
+    const id = await line.getAttribute("id");
+    await line.hover();
+    await expect(page.locator(`that-tooltip[for="${id}"]`)).toBeHidden();
+  });
+
+  test("the summary is plain text", async ({ page }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, "Rebuild the worklog sync queue"),
+      ]),
+    });
+
+    const line = summaryIn(page, "RIDGE-1");
+    await expect(
+      line.locator("xpath=ancestor::*[self::a or self::button]"),
+    ).toHaveCount(0);
+    await expect(line).not.toHaveAttribute("role", /.*/);
+    await line.click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(1);
+  });
+
+  test("pinned and zero-time rows draw their line too", async ({ page }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row(
+          "RIDGE-1",
+          [{ at: 0, seconds: 0, pushState: "pushed" }],
+          1,
+          undefined,
+          "Nothing logged yet",
+        ),
+      ]),
+    });
+
+    await expect(summaryIn(page, "RIDGE-1")).toHaveText("Nothing logged yet");
   });
 });

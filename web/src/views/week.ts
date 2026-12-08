@@ -18,7 +18,7 @@ import { enableRowArrowKeys } from "../table-keys";
 import { toast } from "../toast";
 import { toolbarButton } from "../toolbar-button";
 import type { IssueHit, WeekRollup, WeekRow } from "../types";
-import { failuresIn, noFailures, weekGrid } from "../week-grid";
+import { failuresIn, noFailures, ticketKey, weekGrid } from "../week-grid";
 import type { Failures } from "../week-grid";
 import { weekLabel } from "../week-label";
 
@@ -27,12 +27,6 @@ import { weekLabel } from "../week-label";
  *  rather than by which read produced them. */
 function failuresKey(value: Failures): string {
   return `${[...value.cells].sort().join(",")}|${[...value.days].sort().join(",")}`;
-}
-
-/** Identifies a row the way the server's own sort and this view's merge both
- *  do: by instance and issue key, the pair `rollup.rows` is keyed on. */
-function ticketKey(instanceId: number, issueKey: string): string {
-  return `${String(instanceId)}:${issueKey}`;
 }
 
 /** What a search result needs to draw an empty row — everything `syntheticRow`

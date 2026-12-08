@@ -316,7 +316,7 @@ test.describe("the content region owns the scroll, not the page", () => {
 
     await page.getByRole("link", { name: "Week", exact: true }).click();
     await expect(page).toHaveURL(/\/week$/);
-    await expect(page.getByText("WORK-1039")).toBeAttached();
+    await expect(page.getByText("WORK-1039", { exact: true })).toBeAttached();
     expect(await content(page).evaluate((element) => element.scrollTop)).toBe(0);
 
     await content(page).evaluate((element) => {
@@ -377,7 +377,7 @@ test.describe("the content region owns the scroll, not the page", () => {
 
     await page.getByRole("link", { name: "Week", exact: true }).click();
     await expect(page).toHaveURL(/\/week$/);
-    await expect(page.getByText("WORK-1039")).toBeAttached();
+    await expect(page.getByText("WORK-1039", { exact: true })).toBeAttached();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
