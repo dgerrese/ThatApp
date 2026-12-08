@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 
 import { paintEstimate } from "./estimate-bar.ts";
@@ -71,4 +72,23 @@ void test("a second paint keeps the same wrapper", () => {
   el.querySelector('[tabindex="0"]')?.setAttribute("data-probe", "x");
   paintEstimate(el, figures(8 * H, 2 * H, H));
   assert.equal(el.querySelector('[tabindex="0"]')?.getAttribute("data-probe"), "x");
+});
+
+void test("a consumer's classes on the host survive painting", () => {
+  const el = host();
+  el.className = "mt-4 consumer";
+  paintEstimate(el, null);
+  paintEstimate(el, figures(8 * H, H, 0));
+  assert.equal(el.classList.contains("consumer"), true);
+  assert.equal(el.classList.contains("mt-4"), true);
+  assert.equal(el.classList.contains("est-host"), true);
+});
+
+void test("the part colours are scoped to the bar's own elements", () => {
+  const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+  const selectors = [...css.matchAll(/^([^{}\n]*\[data-part="[a-z]+"\])\s*[,{]/gm)].map(
+    (m) => m[1],
+  );
+  assert.equal(selectors.length, 6);
+  for (const selector of selectors) assert.match(selector ?? "", /^\.est-(seg|swatch)\[/);
 });

@@ -446,13 +446,16 @@ that-toasts:not(:defined) {
 .est-seg + .est-seg {
   box-shadow: inset 1px 0 0 var(--color-raised);
 }
-[data-part="jira"] {
+.est-seg[data-part="jira"],
+.est-swatch[data-part="jira"] {
   background: color-mix(in oklab, var(--color-ink-muted) 35%, transparent);
 }
-[data-part="unpushed"] {
+.est-seg[data-part="unpushed"],
+.est-swatch[data-part="unpushed"] {
   background: color-mix(in oklab, var(--color-pending) 55%, transparent);
 }
-[data-part="this"] {
+.est-seg[data-part="this"],
+.est-swatch[data-part="this"] {
   background: color-mix(in oklab, var(--color-ink-muted) 85%, transparent);
 }
 .est-outline {

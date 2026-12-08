@@ -2,7 +2,7 @@ import { dialogBarLabel, dialogBarLayout, estimateLine } from "./estimate.ts";
 import { totalFigure } from "./format.ts";
 import type { TicketEstimate } from "./types.ts";
 
-const HOST_CLASS = "est-host flex flex-col gap-1.5 mt-2.5";
+const HOST_CLASSES = ["est-host", "flex", "flex-col", "gap-1.5", "mt-2.5"];
 let nextId = 0;
 
 function el(
@@ -25,7 +25,7 @@ export function paintEstimate(
   figures: TicketEstimate | null,
   third?: { seconds: number; word: string },
 ): void {
-  host.className = HOST_CLASS;
+  host.classList.add(...HOST_CLASSES);
   if (figures === null || figures.estimateSeconds === null) {
     delete host.dataset["bar"];
     host.replaceChildren(
