@@ -2,9 +2,12 @@ package store
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"testing"
 )
+
+func intPtr(n int) *int { return &n }
 
 func TestCacheIssuesUpserts(t *testing.T) {
 	cases := []struct {
@@ -26,6 +29,32 @@ func TestCacheIssuesUpserts(t *testing.T) {
 			name:   "the same key in two instances is two rows",
 			writes: [][]CachedIssue{{{InstanceID: 1, IssueKey: "AB-1", Summary: "Mine"}, {InstanceID: 2, IssueKey: "AB-1", Summary: "Theirs"}}},
 			want:   []CachedIssue{{InstanceID: 1, IssueKey: "AB-1", Summary: "Mine"}, {InstanceID: 2, IssueKey: "AB-1", Summary: "Theirs"}},
+		},
+		{
+			name:   "estimates stored",
+			writes: [][]CachedIssue{{{InstanceID: 1, IssueKey: "AB-1", Summary: "First", OriginalEstimateSeconds: intPtr(28800), TimeSpentSeconds: intPtr(3600)}}},
+			want:   []CachedIssue{{InstanceID: 1, IssueKey: "AB-1", Summary: "First", OriginalEstimateSeconds: intPtr(28800), TimeSpentSeconds: intPtr(3600)}},
+		},
+		{
+			name: "a re-read without an estimate clears it",
+			writes: [][]CachedIssue{
+				{{InstanceID: 1, IssueKey: "AB-1", Summary: "First", OriginalEstimateSeconds: intPtr(28800), TimeSpentSeconds: intPtr(3600)}},
+				{{InstanceID: 1, IssueKey: "AB-1", Summary: "First", TimeSpentSeconds: intPtr(0)}},
+			},
+			want: []CachedIssue{{InstanceID: 1, IssueKey: "AB-1", Summary: "First", TimeSpentSeconds: intPtr(0)}},
+		},
+		{
+			name: "a writer that did not read them leaves them",
+			writes: [][]CachedIssue{
+				{{InstanceID: 1, IssueKey: "AB-1", Summary: "First", OriginalEstimateSeconds: intPtr(28800), TimeSpentSeconds: intPtr(3600)}},
+				{{InstanceID: 1, IssueKey: "AB-1", Summary: "Renamed"}},
+			},
+			want: []CachedIssue{{InstanceID: 1, IssueKey: "AB-1", Summary: "Renamed", OriginalEstimateSeconds: intPtr(28800), TimeSpentSeconds: intPtr(3600)}},
+		},
+		{
+			name:   "a summary-only insert reads as never read",
+			writes: [][]CachedIssue{{{InstanceID: 1, IssueKey: "AB-1", Summary: "First"}}},
+			want:   []CachedIssue{{InstanceID: 1, IssueKey: "AB-1", Summary: "First"}},
 		},
 		{
 			name:   "an empty write is a no-op",
@@ -62,7 +91,7 @@ func TestCacheIssuesUpserts(t *testing.T) {
 			byKey := func(x, y CachedIssue) int { return int(x.InstanceID - y.InstanceID) }
 			slices.SortFunc(got, byKey)
 			slices.SortFunc(want, byKey)
-			if !slices.Equal(got, want) {
+			if !slices.EqualFunc(got, want, func(x, y CachedIssue) bool { return reflect.DeepEqual(x, y) }) {
 				t.Errorf("CachedIssues() = %v, want %v", got, want)
 			}
 		})

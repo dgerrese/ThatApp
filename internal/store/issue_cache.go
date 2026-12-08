@@ -11,6 +11,10 @@ type CachedIssue struct {
 	InstanceID int64
 	IssueKey   string
 	Summary    string
+	// Nil means the writer never read the figures; a writer that did not read
+	// them leaves the stored pair alone.
+	OriginalEstimateSeconds *int
+	TimeSpentSeconds        *int
 }
 
 // CacheIssues upserts every issue in one transaction, so a failed write leaves
@@ -30,11 +34,17 @@ func (s *Store) CacheIssues(ctx context.Context, issues []CachedIssue) error {
 	updatedAt := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
 	for _, issue := range issues {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO issue_cache (instance_id, issue_key, summary, updated_at)
-			 VALUES (?, ?, ?, ?)
+			`INSERT INTO issue_cache
+			   (instance_id, issue_key, summary, original_estimate_seconds, time_spent_seconds, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(instance_id, issue_key)
-			 DO UPDATE SET summary = excluded.summary, updated_at = excluded.updated_at`,
-			issue.InstanceID, issue.IssueKey, issue.Summary, updatedAt,
+			 DO UPDATE SET summary = excluded.summary, updated_at = excluded.updated_at,
+			   original_estimate_seconds = CASE WHEN excluded.time_spent_seconds IS NULL
+			     THEN issue_cache.original_estimate_seconds ELSE excluded.original_estimate_seconds END,
+			   time_spent_seconds = CASE WHEN excluded.time_spent_seconds IS NULL
+			     THEN issue_cache.time_spent_seconds ELSE excluded.time_spent_seconds END`,
+			issue.InstanceID, issue.IssueKey, issue.Summary,
+			issue.OriginalEstimateSeconds, issue.TimeSpentSeconds, updatedAt,
 		); err != nil {
 			return fmt.Errorf("caching %q on instance %d: %w", issue.IssueKey, issue.InstanceID, err)
 		}
@@ -49,7 +59,8 @@ func (s *Store) CacheIssues(ctx context.Context, issues []CachedIssue) error {
 // CachedIssues returns every cached issue; the slice is empty, never nil.
 func (s *Store) CachedIssues(ctx context.Context) ([]CachedIssue, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT instance_id, issue_key, summary FROM issue_cache`)
+		`SELECT instance_id, issue_key, summary, original_estimate_seconds, time_spent_seconds
+		 FROM issue_cache`)
 	if err != nil {
 		return nil, fmt.Errorf("querying cached issues: %w", err)
 	}
@@ -58,7 +69,8 @@ func (s *Store) CachedIssues(ctx context.Context) ([]CachedIssue, error) {
 	issues := []CachedIssue{}
 	for rows.Next() {
 		var issue CachedIssue
-		if err := rows.Scan(&issue.InstanceID, &issue.IssueKey, &issue.Summary); err != nil {
+		if err := rows.Scan(&issue.InstanceID, &issue.IssueKey, &issue.Summary,
+			&issue.OriginalEstimateSeconds, &issue.TimeSpentSeconds); err != nil {
 			return nil, fmt.Errorf("scanning cached issue: %w", err)
 		}
 		issues = append(issues, issue)

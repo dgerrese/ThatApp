@@ -98,8 +98,10 @@ func (s *Server) issuesForInstance(ctx context.Context, inst store.Instance) ins
 func (s *Server) cacheIssues(ctx context.Context, instanceID int64, issues []jira.Issue) {
 	cached := make([]store.CachedIssue, 0, len(issues))
 	for _, issue := range issues {
+		spent := issue.TimeSpentSeconds
 		cached = append(cached, store.CachedIssue{
 			InstanceID: instanceID, IssueKey: issue.Key, Summary: issue.Summary,
+			OriginalEstimateSeconds: issue.OriginalEstimateSeconds, TimeSpentSeconds: &spent,
 		})
 	}
 
