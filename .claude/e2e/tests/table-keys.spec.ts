@@ -444,6 +444,7 @@ test.describe("with the weekend hidden", () => {
   test("Down from Friday focuses the next row's Friday", async ({ page }) => {
     await gotoWeek(page, [weekRow("RIDGE-1"), weekRow("RIDGE-2")]);
 
+    await expect(weekDayCell(page, "RIDGE-1", 5)).toHaveCount(0);
     await weekDayCell(page, "RIDGE-1", 4).focus();
     await page.keyboard.press("ArrowDown");
     await expect(weekDayCell(page, "RIDGE-2", 4)).toBeFocused();

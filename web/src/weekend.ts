@@ -17,6 +17,6 @@ export function setWeekendHidden(hidden: boolean): void {
       localStorage.removeItem(STORAGE_KEY);
     }
   } catch {
-    // The choice still applies for this page; all that is lost is persistence.
+    // Without storage the press has no effect: the view re-reads storage, so the weekend stays shown.
   }
 }

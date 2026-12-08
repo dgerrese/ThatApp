@@ -3322,7 +3322,6 @@ test.describe("the weekend toggle", () => {
     await expect(alert).toBeVisible();
 
     await toggle.click();
-    await page.waitForTimeout(200);
     await expect(alert).toBeVisible();
     await expect(page.locator("tbody tr")).toHaveCount(0);
   });

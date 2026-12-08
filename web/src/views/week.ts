@@ -615,6 +615,10 @@ function weekControls(rollup: WeekRollup): HTMLElement[] {
   ];
 }
 
+const CONTROL_BASE =
+  "inline-flex h-9 cursor-pointer items-center justify-center rounded-sm text-base " +
+  "font-bold text-ink-muted hover:bg-hover hover:text-ink";
+
 let weekButtonSequence = 0;
 
 interface WeekendToggle {
@@ -632,9 +636,7 @@ interface WeekendToggle {
 function weekendToggle(onPress: () => void): WeekendToggle {
   const button = document.createElement("button");
   button.type = "button";
-  button.className =
-    "inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm p-0 text-base " +
-    "font-bold text-ink-muted hover:bg-hover hover:text-ink aria-disabled:cursor-not-allowed";
+  button.className = `${CONTROL_BASE} w-9 p-0 aria-disabled:cursor-not-allowed`;
   button.setAttribute("aria-label", "Hide weekend");
   button.id = `that-week-control-${String(++weekButtonSequence)}`;
   button.addEventListener("click", onPress);
@@ -685,9 +687,7 @@ function weekButton(control: {
 }): HTMLElement[] {
   const button = document.createElement("button");
   button.type = "button";
-  button.className =
-    "inline-flex h-9 cursor-pointer items-center justify-center rounded-sm text-base " +
-    `font-bold text-ink-muted hover:bg-hover hover:text-ink ${control.mark === undefined ? "px-3" : "w-9 p-0"}`;
+  button.className = `${CONTROL_BASE} ${control.mark === undefined ? "px-3" : "w-9 p-0"}`;
 
   button.addEventListener("click", () => {
     void navigate(control.path);

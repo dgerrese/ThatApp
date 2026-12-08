@@ -34,6 +34,7 @@ export interface GridOptions {
   hideWeekend?: boolean;
 }
 
+/** "Time" includes a zero-second pending delete and a push failure, so no weekend mark is ever hidden. */
 export function weekendHasTime(rollup: WeekRollup, failures: Failures): boolean {
   return [5, 6].some(
     (i) =>
