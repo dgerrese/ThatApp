@@ -378,8 +378,8 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
           const dialog = openEntryDialog(root, ticket);
           // A lookup landing under the open dialog repaints the grid, so the
           // native focus return would find its opener detached.
-          // Capture, not bubble: it must run before the dialog's own close
-          // listener removes the dialog, or the opener check sees the wrong state.
+          // `close` does not bubble and `dialog` is the host element, so only a
+          // capture listener sees the inner dialog's close.
           dialog.addEventListener(
             "close",
             () => {
