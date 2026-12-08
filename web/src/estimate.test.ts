@@ -12,7 +12,8 @@ import {
 } from "./estimate.ts";
 import type { Entry, TicketEstimate } from "./types.ts";
 
-const near = (got: number, want: number) => assert.ok(Math.abs(got - want) < 1e-9, `${got} != ${want}`);
+const near = (got: number, want: number) =>
+  assert.ok(Math.abs(got - want) < 1e-9, `${got} != ${want}`);
 
 function entry(pushState: Entry["pushState"], seconds: number): Entry {
   return {
@@ -30,7 +31,13 @@ function entry(pushState: Entry["pushState"], seconds: number): Entry {
 }
 
 test("estimateFor finds a ticket by instance and key, else null", () => {
-  const a: TicketEstimate = { instanceId: 1, issueKey: "A-1", estimateSeconds: null, inJiraSeconds: 0, notPushedSeconds: 0 };
+  const a: TicketEstimate = {
+    instanceId: 1,
+    issueKey: "A-1",
+    estimateSeconds: null,
+    inJiraSeconds: 0,
+    notPushedSeconds: 0,
+  };
   const b: TicketEstimate = { ...a, instanceId: 2 };
   assert.equal(estimateFor([a, b], 2, "A-1")?.instanceId, 2);
   assert.equal(estimateFor([a, b], 3, "A-1"), null);
@@ -38,7 +45,13 @@ test("estimateFor finds a ticket by instance and key, else null", () => {
 });
 
 test("withoutEntry takes an entry out of the part it sits in", async (t) => {
-  const base: TicketEstimate = { instanceId: 1, issueKey: "A-1", estimateSeconds: 28800, inJiraSeconds: 3600, notPushedSeconds: 1800 };
+  const base: TicketEstimate = {
+    instanceId: 1,
+    issueKey: "A-1",
+    estimateSeconds: 28800,
+    inJiraSeconds: 3600,
+    notPushedSeconds: 1800,
+  };
   const cases: [string, Entry, number, number][] = [
     ["unpushed", entry("unpushed", 900), 3600, 900],
     ["pushed", entry("pushed", 900), 2700, 1800],
@@ -59,11 +72,27 @@ test("withoutEntry takes an entry out of the part it sits in", async (t) => {
 test("dialogBarLayout", async (t) => {
   type Seg = [string, number, number];
   const cases: [string, [number, number, number, number], Seg[], number, number, number][] = [
-    ["under", [28800, 16200, 3600, 1800], [["jira", 0, 0.5625], ["unpushed", 0.5625, 0.6875], ["this", 0.6875, 0.75]], 1, 0, 7200],
+    [
+      "under",
+      [28800, 16200, 3600, 1800],
+      [
+        ["jira", 0, 0.5625],
+        ["unpushed", 0.5625, 0.6875],
+        ["this", 0.6875, 0.75],
+      ],
+      1,
+      0,
+      7200,
+    ],
     [
       "this entry crossing it",
       [28800, 16200, 3600, 10800],
-      [["jira", 0, 16200 / 30600], ["unpushed", 16200 / 30600, 19800 / 30600], ["this", 19800 / 30600, 28800 / 30600], ["this", 28800 / 30600, 1]],
+      [
+        ["jira", 0, 16200 / 30600],
+        ["unpushed", 16200 / 30600, 19800 / 30600],
+        ["this", 19800 / 30600, 28800 / 30600],
+        ["this", 28800 / 30600, 1],
+      ],
       28800 / 30600,
       1800,
       0,
@@ -71,7 +100,11 @@ test("dialogBarLayout", async (t) => {
     [
       "not pushed crossing it",
       [28800, 25200, 7200, 0],
-      [["jira", 0, 25200 / 32400], ["unpushed", 25200 / 32400, 28800 / 32400], ["unpushed", 28800 / 32400, 1]],
+      [
+        ["jira", 0, 25200 / 32400],
+        ["unpushed", 25200 / 32400, 28800 / 32400],
+        ["unpushed", 28800 / 32400, 1],
+      ],
       28800 / 32400,
       3600,
       0,
@@ -79,12 +112,28 @@ test("dialogBarLayout", async (t) => {
     [
       "Jira already past it",
       [28800, 32400, 3600, 1800],
-      [["jira", 0, 28800 / 37800], ["jira", 28800 / 37800, 32400 / 37800], ["unpushed", 32400 / 37800, 36000 / 37800], ["this", 36000 / 37800, 1]],
+      [
+        ["jira", 0, 28800 / 37800],
+        ["jira", 28800 / 37800, 32400 / 37800],
+        ["unpushed", 32400 / 37800, 36000 / 37800],
+        ["this", 36000 / 37800, 1],
+      ],
       28800 / 37800,
       9000,
       0,
     ],
-    ["exactly at it", [28800, 16200, 3600, 9000], [["jira", 0, 0.5625], ["unpushed", 0.5625, 0.6875], ["this", 0.6875, 1]], 1, 0, 0],
+    [
+      "exactly at it",
+      [28800, 16200, 3600, 9000],
+      [
+        ["jira", 0, 0.5625],
+        ["unpushed", 0.5625, 0.6875],
+        ["this", 0.6875, 1],
+      ],
+      1,
+      0,
+      0,
+    ],
     ["zero estimate and nothing", [0, 0, 0, 0], [], 1, 0, 0],
     ["zero estimate", [0, 0, 0, 900], [["this", 0, 1]], 0, 900, 0],
   ];
@@ -122,11 +171,25 @@ test("rowBarLayout", async (t) => {
 });
 
 test("the words", () => {
-  assert.deepEqual(estimateLine(28800, 34200), { over: true, figure: "1h 30m", estimate: "8h 00m" });
-  assert.deepEqual(estimateLine(28800, 21600), { over: false, figure: "2h 00m", estimate: "8h 00m" });
-  assert.equal(rowBarWords(28800, 34200).tooltip, "9h 30m logged · 1h 30m over the 8h 00m estimate");
+  assert.deepEqual(estimateLine(28800, 34200), {
+    over: true,
+    figure: "1h 30m",
+    estimate: "8h 00m",
+  });
+  assert.deepEqual(estimateLine(28800, 21600), {
+    over: false,
+    figure: "2h 00m",
+    estimate: "8h 00m",
+  });
+  assert.equal(
+    rowBarWords(28800, 34200).tooltip,
+    "9h 30m logged · 1h 30m over the 8h 00m estimate",
+  );
   assert.equal(rowBarWords(28800, 34200).label, "9h 30m logged, 1h 30m over the 8h 00m estimate.");
-  assert.equal(rowBarWords(28800, 21600).tooltip, "6h 00m logged · 2h 00m left of the 8h 00m estimate");
+  assert.equal(
+    rowBarWords(28800, 21600).tooltip,
+    "6h 00m logged · 2h 00m left of the 8h 00m estimate",
+  );
   assert.equal(
     dialogBarLabel(16200, 3600, { seconds: 1800, word: "this entry" }),
     "Time logged: 4h 30m in Jira, 1h 00m not pushed, 0h 30m this entry.",

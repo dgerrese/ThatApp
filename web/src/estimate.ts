@@ -8,7 +8,11 @@ export interface BarSegment {
 }
 
 /** Null means Jira was never read for the ticket. */
-export function estimateFor(list: readonly TicketEstimate[], instanceId: number, issueKey: string): TicketEstimate | null {
+export function estimateFor(
+  list: readonly TicketEstimate[],
+  instanceId: number,
+  issueKey: string,
+): TicketEstimate | null {
   return list.find((t) => t.instanceId === instanceId && t.issueKey === issueKey) ?? null;
 }
 
@@ -38,7 +42,11 @@ export function dialogBarLayout(
 
   const segments: BarSegment[] = [];
   let start = 0;
-  for (const [part, seconds] of [["jira", jira], ["unpushed", unpushed], ["this", thisEntry]] as const) {
+  for (const [part, seconds] of [
+    ["jira", jira],
+    ["unpushed", unpushed],
+    ["this", thisEntry],
+  ] as const) {
     const end = start + seconds;
     if (seconds > 0) {
       const cuts = start < estimate && estimate < end ? [start, estimate, end] : [start, end];
@@ -57,7 +65,10 @@ export function dialogBarLayout(
   };
 }
 
-export function rowBarLayout(estimate: number, logged: number): { loggedTo: number; overFrom: number; overTo: number } {
+export function rowBarLayout(
+  estimate: number,
+  logged: number,
+): { loggedTo: number; overFrom: number; overTo: number } {
   const scale = Math.max(estimate, logged);
   if (scale === 0) {
     return { loggedTo: 0, overFrom: 0, overTo: 0 };
@@ -67,8 +78,15 @@ export function rowBarLayout(estimate: number, logged: number): { loggedTo: numb
   return { loggedTo: within, overFrom: within, overTo: logged / scale };
 }
 
-export function estimateLine(estimate: number, total: number): { over: boolean; figure: string; estimate: string } {
-  return { over: total > estimate, figure: totalFigure(Math.abs(estimate - total)), estimate: totalFigure(estimate) };
+export function estimateLine(
+  estimate: number,
+  total: number,
+): { over: boolean; figure: string; estimate: string } {
+  return {
+    over: total > estimate,
+    figure: totalFigure(Math.abs(estimate - total)),
+    estimate: totalFigure(estimate),
+  };
 }
 
 export function rowBarWords(estimate: number, logged: number): { tooltip: string; label: string } {
@@ -79,7 +97,11 @@ export function rowBarWords(estimate: number, logged: number): { tooltip: string
   return { tooltip: `${head} · ${rest}`, label: `${head}, ${rest}.` };
 }
 
-export function dialogBarLabel(jira: number, unpushed: number, third?: { seconds: number; word: string }): string {
+export function dialogBarLabel(
+  jira: number,
+  unpushed: number,
+  third?: { seconds: number; word: string },
+): string {
   const parts = [`${totalFigure(jira)} in Jira`, `${totalFigure(unpushed)} not pushed`];
   if (third !== undefined) {
     parts.push(`${totalFigure(third.seconds)} ${third.word}`);
