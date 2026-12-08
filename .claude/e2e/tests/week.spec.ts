@@ -3092,6 +3092,9 @@ test.describe("the summary line", () => {
       ]),
     });
 
+    // The empty answer repaints the grid; reading a box before it lands reads a detached row.
+    await expect(summaryIn(page, "RIDGE-2")).toHaveText("");
+
     const offsets = [];
     for (const issueKey of ["RIDGE-1", "RIDGE-2"]) {
       const tr = ticketRow(page, issueKey);
