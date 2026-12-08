@@ -4,7 +4,7 @@ import { Window } from "happy-dom";
 
 import type { EntryTicket } from "./components/that-entry-dialog.ts";
 import type { WeekCell, WeekDay, WeekRollup, WeekRow } from "./types.ts";
-import { failuresIn, noFailures, weekGrid } from "./week-grid.ts";
+import { failuresIn, noFailures, weekGrid, weekendHasTime } from "./week-grid.ts";
 
 // The renderer builds through the global `document`, which node lacks. node --test
 // runs every file in its own process, so this global reaches no other suite.
@@ -391,7 +391,7 @@ test("a row whose lookup is running reads Loading…, and only that row", () => 
     rollup([row({ issueKey: "ABC-1" }), row({ issueKey: "ABC-2" })]),
     noFailures(),
     noop,
-    new Set(["1:ABC-1"]),
+    { loading: new Set(["1:ABC-1"]) },
   );
   assert.equal(summaryOf(grid, 0).textContent, "Loading…");
   assert.equal(summaryOf(grid, 1).textContent, "");
@@ -414,10 +414,114 @@ test("a loading row's cell still opens the dialog with its real, empty summary",
     (ticket) => {
       opened.push(ticket);
     },
-    new Set(["1:ABC-1"]),
+    { loading: new Set(["1:ABC-1"]) },
   );
 
   cellButton(grid, 0, 1).click();
 
   assert.equal(opened[0]?.summary, "");
+});
+
+const HOUR: WeekCell = { seconds: 3600, pushState: "pushed" };
+
+function headTexts(grid: HTMLElement): string[] {
+  return [...grid.querySelectorAll("thead th")].map((th) => th.textContent);
+}
+
+function withFailureDays(...days: string[]) {
+  const failures = noFailures();
+  for (const day of days) failures.days.add(day);
+
+  return failures;
+}
+
+for (const [name, build, failures, expected] of [
+  ["nothing on the weekend", () => rollup([row({ byDay: { 0: HOUR } })]), noFailures(), false],
+  ["a Saturday cell with time", () => rollup([row({ byDay: { 5: HOUR } })]), noFailures(), true],
+  [
+    "a Sunday cell holding only a pending delete",
+    () => rollup([row({ byDay: { 6: { seconds: 0, pushState: "deleted" } } })]),
+    noFailures(),
+    true,
+  ],
+  [
+    "a Sunday day total that is unpushed with empty cells",
+    () => rollup([row()], { 6: { pushState: "unpushed" } }),
+    noFailures(),
+    true,
+  ],
+  ["a failure on Saturday", () => rollup([row()]), withFailureDays("2026-09-12"), true],
+  ["a failure on a weekday only", () => rollup([row()]), withFailureDays("2026-09-08"), false],
+] as const) {
+  test(`weekendHasTime: ${name} is ${String(expected)}`, () => {
+    assert.equal(weekendHasTime(build(), failures), expected);
+  });
+}
+
+test("hidden, the weekend's header cells, row cells and day totals are gone", () => {
+  const grid = weekGrid(rollup([row({ byDay: { 0: HOUR } })]), noFailures(), noop, {
+    hideWeekend: true,
+  });
+  assert.deepEqual(headTexts(grid), [
+    "Ticket",
+    "Mon 7",
+    "Tue 8",
+    "Wed 9",
+    "Thu 10",
+    "Fri 11",
+    "Total",
+  ]);
+  assert.equal(grid.querySelectorAll("tbody tr")[0]?.querySelectorAll("td").length, 6);
+  assert.equal(footCells(grid).length, 6);
+});
+
+test("a week holding weekend time shows it whatever the choice", () => {
+  const grid = weekGrid(rollup([row({ byDay: { 5: HOUR } })]), noFailures(), noop, {
+    hideWeekend: true,
+  });
+  const heads = headTexts(grid);
+  assert.equal(heads.includes("Sat 12"), true);
+  assert.equal(heads.includes("Sun 13"), true);
+  assert.equal(grid.querySelectorAll("tbody tr")[0]?.querySelectorAll("td").length, 8);
+});
+
+test("row and week totals are the same hidden and shown", () => {
+  const rows = (): WeekRow[] => [
+    row({ issueKey: "ABC-1", byDay: { 0: HOUR, 4: { seconds: 1800, pushState: "pushed" } } }),
+    row({ issueKey: "ABC-2", byDay: { 2: { seconds: 7200, pushState: "pushed" } } }),
+  ];
+  const totals = (hideWeekend: boolean): (string | null | undefined)[] => {
+    const grid = weekGrid(rollup(rows()), noFailures(), noop, { hideWeekend });
+
+    return [
+      ...[...grid.querySelectorAll("tbody tr")].map(
+        (tr) => tr.querySelector("td:last-child")?.textContent,
+      ),
+      footCells(grid).at(-1)?.textContent,
+    ];
+  };
+  assert.deepEqual(totals(true), ["1h 30m", "2h 00m", "3h 30m"]);
+  assert.deepEqual(totals(false), totals(true));
+});
+
+test("a hidden weekend's Friday cell still opens Friday", () => {
+  const opened: EntryTicket[] = [];
+  const grid = weekGrid(
+    rollup([row()]),
+    noFailures(),
+    (ticket) => {
+      opened.push(ticket);
+    },
+    { hideWeekend: true },
+  );
+  cellButton(grid, 0, 4).click();
+  assert.equal(opened[0]?.day, "2026-09-11");
+});
+
+test("hidden, the totals are the server's figures, not a sum of the visible cells", () => {
+  const grid = weekGrid(rollup([row({ byDay: { 0: HOUR }, seconds: 7200 })]), noFailures(), noop, {
+    hideWeekend: true,
+  });
+  assert.equal(grid.querySelector("tbody td:last-child")?.textContent, "2h 00m");
+  assert.equal(footCells(grid).at(-1)?.textContent, "2h 00m");
 });

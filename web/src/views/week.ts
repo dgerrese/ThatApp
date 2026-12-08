@@ -395,7 +395,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
             );
           }
         },
-        new Set(inFlight.keys()),
+        { loading: new Set(inFlight.keys()) },
       ),
     );
   }

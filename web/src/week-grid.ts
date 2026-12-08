@@ -16,11 +16,31 @@ export function weekGrid(
   rollup: WeekRollup,
   failures: Failures,
   openEntry: (ticket: EntryTicket) => void,
-  loading: ReadonlySet<string> = new Set(),
+  options: GridOptions = {},
 ): HTMLElement {
   return rollup.rows.length === 0
     ? emptyWeek()
-    : gridCard(gridTable(rollup, failures, openEntry, loading));
+    : gridCard(
+        gridTable(rollup, failures, openEntry, {
+          ...options,
+          hideWeekend: options.hideWeekend === true && !weekendHasTime(rollup, failures),
+        }),
+      );
+}
+
+export interface GridOptions {
+  loading?: ReadonlySet<string>;
+  /** The owner's choice; the grid ignores it when the weekend holds time. */
+  hideWeekend?: boolean;
+}
+
+export function weekendHasTime(rollup: WeekRollup, failures: Failures): boolean {
+  return [5, 6].some(
+    (i) =>
+      rollup.rows.some((row) => row.cells[i]?.pushState !== null) ||
+      rollup.days[i]?.pushState !== null ||
+      failures.days.has(rollup.days[i]?.day ?? ""),
+  );
 }
 
 /** Identifies a row the way the server's own sort and Week's merge both do:
@@ -149,7 +169,7 @@ function gridTable(
   rollup: WeekRollup,
   failures: Failures,
   openEntry: (ticket: EntryTicket) => void,
-  loading: ReadonlySet<string>,
+  { loading = new Set(), hideWeekend = false }: GridOptions,
 ): HTMLTableElement {
   const table = document.createElement("table");
   // that-tnum on the table, so every figure under it is tabular — figures that
@@ -169,7 +189,8 @@ function gridTable(
   // its own to land on.
   headRow.className = "text-ink-muted text-xs font-bold tracking-[0.06em] uppercase";
   headRow.append(tkHeadCell("Ticket"));
-  rollup.days.forEach((day, index) => {
+  const shown = hideWeekend ? 5 : 7;
+  rollup.days.slice(0, shown).forEach((day, index) => {
     headRow.append(headCell(dayHeading(day.day, index)));
   });
   headRow.append(headCell("Total"));
@@ -206,7 +227,7 @@ function gridTable(
     if (tooltip) ticket.append(tooltip);
     tr.append(ticket);
 
-    row.cells.forEach((cell, index) => {
+    row.cells.slice(0, shown).forEach((cell, index) => {
       const day = rollup.days[index]?.day ?? "";
       const failed = failures.cells.has(cellKey(row.instanceId, row.issueKey, day));
       tr.append(ticketCell(row, index, day, cell, failed, openEntry));
@@ -226,7 +247,7 @@ function gridTable(
   // footer says which days still hold time Jira has not got. It is still a
   // sum — of every row's cell for that day — so it stays inert like the row
   // and week totals rather than becoming a control.
-  rollup.days.forEach((day, index) => {
+  rollup.days.slice(0, shown).forEach((day, index) => {
     footRow.append(dayTotal(day, failures.days.has(day.day), index === 0));
   });
   footRow.append(totalCell(rollup.seconds, true));
