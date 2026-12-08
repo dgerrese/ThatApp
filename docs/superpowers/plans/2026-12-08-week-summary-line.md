@@ -135,7 +135,8 @@ Expected: PASS.
 - **"a long summary is cut with an ellipsis, and its full text opens by pointer and by keyboard"**: use a summary of about 120 characters. `scrollWidth > clientWidth` on the line, and its width is no more than 300px. Hover it: the `that-tooltip[for=id]` is visible with the full text. Park the pointer at (0,0), focus the key link, press `Tab`: the line is focused and the tooltip is visible. Press `Tab` again: Monday's cell button is focused.
 - **"a short summary opens no tooltip"**: hover "Review the Q3 capacity plan": its tooltip stays hidden (`when-cut`).
 - **"the summary is plain text"**: the line has no `a` or `button` ancestor below the `th`, and no `role`. Clicking it opens no `dialog[open]` and no new page (`page.context().pages()` keeps length 1).
-- **"the day columns keep their width"**: Monday's `td` is the same width with and without the summary line. Compare one stub drawn with all summaries `""` (search routed empty) against the same stub with summaries.
+- No width test for the day columns. The Ticket column is content-width (`w-[1%]`, nowrap, as the drawing's `.grid th.tk { width: 1% }`), so a 300px line widens it and the day columns share what is left. The ticket says "the day columns keep their width"; Task 4 measures them against option A instead, and reports what it finds.
+- **"pinned and zero-time rows draw their line too"**: a stub row with all cells empty (`seconds: 0`, as a pinned row with nothing logged arrives) shows its summary.
 
 The existing Tab-order test near line 1739 goes from the key link with one `Tab` to the Monday trigger. It now needs two presses, key → summary → Monday. Update it, and assert the summary is focused in between.
 
@@ -148,7 +149,7 @@ The existing cell and key-link tests must still pass unchanged.
 
 - [ ] **Step 7: Run the e2e**
 
-Run: `make test-e2e E2E_ARGS='tests/week.spec.ts tests/table-keys.spec.ts'`
+Run: `make test-e2e E2E_ARGS='tests/week.spec.ts tests/table-keys.spec.ts'`, then `make test-e2e`. The new Tab stop and row height can reach specs beyond these two.
 Expected: PASS in `firefox` and `chromium`.
 
 - [ ] **Step 8: Mutations.** Run each one, confirm the named test fails, then restore the code:
@@ -194,6 +195,8 @@ git commit -m "feat(week): rows draw the summary beneath the key (#30)"
 - **"a lookup that lands after a failed re-read leaves the alert"**: gate the search. Once the line reads `Loading…`, make the next `/api/week` answer 500 and press Refresh. Wait for the alert. Release the gate. The alert is still shown and no `tbody tr` is drawn.
 - **"a lookup that answers after the dialog closed adds nothing and throws nothing"** (kept from #29): keep it. Its meaning is now "a dialog opened mid-lookup and closed before the landing", and its gate already holds the lookup.
 - **"a second summary does not stack on the first"** (kept from #29): unchanged.
+- In the existing "a row added by search survives once logged, and disappears once abandoned" test, assert that the added row's grid line reads "Draft the onboarding checklist" before anything is logged.
+- **"leaving Week mid-lookup throws nothing"**: gate the search, wait for `Loading…`, navigate to Today through the rail, release the gate. No `pageerror` fires.
 - **"a row added by search with an empty summary is looked up too"**: route search so that `q=ridge` returns a hit with `summary: ""`, and `q=RIDGE-9001` returns the hit with "Draft the onboarding checklist". Add it to the week. The new row reads `Loading…`, then the summary.
 
 - [ ] **Step 3: Run them and watch them fail**
@@ -266,7 +269,7 @@ git commit -m "docs: Week draws the summary beneath the key (#30)"
 
 **Files:** none committed.
 
-- [ ] **Step 1: Compare the build with option A.** Bring up the dev stack (`make up`, port 8091, read it from `.env`). Open the mockup through the companion frame, as in Task 3 Step 3, but substitute the mockup file. In a throwaway spec, stub `/api/week` with option A's four rows (keys, instances, cells and summaries as drawn) and measure both pages. Compare and report each line, with the value from each side:
+- [ ] **Step 1: Compare the build with option A.** Use a throwaway spec run with `make test-e2e E2E_ARGS=<spec>`, against the e2e app (no dev stack needed). Open the mockup through the companion frame, as in Task 3 Step 3, but substitute the mockup file. In a throwaway spec, stub `/api/week` with option A's four rows (keys, instances, cells and summaries as drawn) and measure both pages. Compare and report each line, with the value from each side:
   - body row height (58)
   - summary font size (13px) and colour (ink-muted, both themes)
   - summary left edge minus key text left edge (0)
