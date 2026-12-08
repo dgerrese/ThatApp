@@ -14,14 +14,20 @@ func TestTicketEstimates(t *testing.T) {
 	pushedAt := time.Date(2026, 9, 9, 10, 0, 0, 0, time.UTC)
 	later := pushedAt.Add(time.Hour)
 	unpushed := store.Entry{InstanceID: 1, IssueKey: "NW-1", Seconds: 1800, UpdatedAt: pushedAt}
-	clean := store.Entry{InstanceID: 1, IssueKey: "NW-1", Seconds: 3600, WorklogID: "1",
-		PushedSeconds: 3600, PushedAt: &pushedAt, UpdatedAt: pushedAt}
-	dirty := store.Entry{InstanceID: 1, IssueKey: "NW-1", Seconds: 2700, WorklogID: "2",
-		PushedSeconds: 1800, PushedAt: &pushedAt, UpdatedAt: later}
+	clean := store.Entry{
+		InstanceID: 1, IssueKey: "NW-1", Seconds: 3600, WorklogID: "1",
+		PushedSeconds: 3600, PushedAt: &pushedAt, UpdatedAt: pushedAt,
+	}
+	dirty := store.Entry{
+		InstanceID: 1, IssueKey: "NW-1", Seconds: 2700, WorklogID: "2",
+		PushedSeconds: 1800, PushedAt: &pushedAt, UpdatedAt: later,
+	}
 	midPush := dirty
 	midPush.PushedAt = nil
-	pendingDelete := store.Entry{InstanceID: 1, IssueKey: "NW-1", Seconds: 1800, WorklogID: "3",
-		PushedSeconds: 1800, PushedAt: &pushedAt, UpdatedAt: pushedAt, DeletedAt: &later}
+	pendingDelete := store.Entry{
+		InstanceID: 1, IssueKey: "NW-1", Seconds: 1800, WorklogID: "3",
+		PushedSeconds: 1800, PushedAt: &pushedAt, UpdatedAt: pushedAt, DeletedAt: &later,
+	}
 	stale := dirty
 	stale.PushedSeconds = 20000
 	otherInstance := unpushed
@@ -47,8 +53,10 @@ func TestTicketEstimates(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			est, spent := 28800, 10800
-			got := ticketEstimates([]store.CachedIssue{{InstanceID: 1, IssueKey: "NW-1",
-				OriginalEstimateSeconds: &est, TimeSpentSeconds: &spent}}, tc.entries)
+			got := ticketEstimates([]store.CachedIssue{{
+				InstanceID: 1, IssueKey: "NW-1",
+				OriginalEstimateSeconds: &est, TimeSpentSeconds: &spent,
+			}}, tc.entries)
 			if len(got) != 1 {
 				t.Fatalf("got %d items, want 1", len(got))
 			}
@@ -62,7 +70,8 @@ func TestTicketEstimates(t *testing.T) {
 	t.Run("never-read row is absent", func(t *testing.T) {
 		est := 100
 		got := ticketEstimates([]store.CachedIssue{
-			{InstanceID: 1, IssueKey: "NW-1", OriginalEstimateSeconds: &est}}, nil)
+			{InstanceID: 1, IssueKey: "NW-1", OriginalEstimateSeconds: &est},
+		}, nil)
 		if len(got) != 0 {
 			t.Fatalf("got %d items, want 0", len(got))
 		}
@@ -71,7 +80,8 @@ func TestTicketEstimates(t *testing.T) {
 	t.Run("read row without an estimate keeps a nil estimate", func(t *testing.T) {
 		spent := 60
 		got := ticketEstimates([]store.CachedIssue{
-			{InstanceID: 1, IssueKey: "NW-1", TimeSpentSeconds: &spent}}, nil)
+			{InstanceID: 1, IssueKey: "NW-1", TimeSpentSeconds: &spent},
+		}, nil)
 		if len(got) != 1 || got[0].EstimateSeconds != nil {
 			t.Fatalf("got %+v, want one item with nil estimate", got)
 		}
