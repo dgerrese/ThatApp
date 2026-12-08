@@ -46,13 +46,27 @@ func TestSearchAssignedSendsBoundedJQLAndNamedFields(t *testing.T) {
 	}
 	// Omitting fields, or naming the wrong ones, makes Jira return ids only and
 	// every summary would render blank.
-	for _, field := range []string{"summary", "status"} {
+	for _, field := range []string{"summary", "status", "timetracking"} {
 		if !slices.Contains(got.Fields, field) {
 			t.Errorf("fields = %v, missing %q", got.Fields, field)
 		}
 	}
 	if got.MaxResults <= 0 {
 		t.Errorf("maxResults = %d, want a positive page size", got.MaxResults)
+	}
+}
+
+func TestSearchAssignedReadsTimeTracking(t *testing.T) {
+	client := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"issues":[{"key":"A-1","fields":{"summary":"s","status":{"name":"n"},` +
+			`"timetracking":{"originalEstimateSeconds":28800,"timeSpentSeconds":16200}}}]}`))
+	})
+	issues, err := client.SearchAssigned(context.Background())
+	if err != nil {
+		t.Fatalf("SearchAssigned: %v", err)
+	}
+	if est := issues[0].OriginalEstimateSeconds; est == nil || *est != 28800 || issues[0].TimeSpentSeconds != 16200 {
+		t.Errorf("estimate = %v, spent = %d, want 28800 and 16200", est, issues[0].TimeSpentSeconds)
 	}
 }
 
@@ -161,7 +175,8 @@ func TestSearchTextSendsAPrefixMatchOnSummary(t *testing.T) {
 			t.Errorf("decoding the request: %v", err)
 		}
 		_, _ = w.Write([]byte(`{"issues":[{"key":"SHARED-40","fields":{` +
-			`"summary":"Vendor security review","status":{"name":"To Do"}}}]}`))
+			`"summary":"Vendor security review","status":{"name":"To Do"},` +
+			`"timetracking":{"originalEstimateSeconds":28800,"timeSpentSeconds":16200}}}]}`))
 	})
 
 	issues, err := client.SearchText(context.Background(), "security", 10)
@@ -175,11 +190,14 @@ func TestSearchTextSendsAPrefixMatchOnSummary(t *testing.T) {
 	if got.MaxResults != 10 {
 		t.Errorf("maxResults = %d, want 10", got.MaxResults)
 	}
-	if len(got.Fields) != 2 || got.Fields[0] != "summary" || got.Fields[1] != "status" {
-		t.Errorf("fields = %v, want [summary status]", got.Fields)
+	if !slices.Equal(got.Fields, []string{"summary", "status", "timetracking"}) {
+		t.Errorf("fields = %v, want [summary status timetracking]", got.Fields)
 	}
 	if len(issues) != 1 || issues[0].Key != "SHARED-40" {
 		t.Errorf("issues = %v, want one SHARED-40", issues)
+	}
+	if est := issues[0].OriginalEstimateSeconds; est == nil || *est != 28800 || issues[0].TimeSpentSeconds != 16200 {
+		t.Errorf("estimate = %v, spent = %d, want 28800 and 16200", est, issues[0].TimeSpentSeconds)
 	}
 	if issues[0].Status != "To Do" {
 		t.Errorf("Status = %q, want To Do; the picker endpoint was rejected for lacking this",
