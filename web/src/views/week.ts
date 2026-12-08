@@ -346,8 +346,9 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   }
 
   /** The same row and column in the grid now on screen, for an opener the
-   *  repaint has replaced. A detached node keeps its old parents, so its
-   *  position can still be read. */
+   *  repaint has replaced, or the row's last day when that column has left.
+   *  A detached node keeps its old parents, so its position can still be
+   *  read. */
   function refocusCell(opener: Element | null): void {
     const cell = opener?.closest("td");
     const tr = cell?.closest("tr");
@@ -355,8 +356,11 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
 
     const rowIndex = [...(tr.parentElement?.children ?? [])].indexOf(tr);
     const cellIndex = [...tr.children].indexOf(cell);
-    const target = grid.querySelectorAll("tbody tr")[rowIndex]?.children[cellIndex];
-    target?.querySelector("button")?.focus();
+    const next = grid.querySelectorAll("tbody tr")[rowIndex];
+    (
+      next?.children[cellIndex]?.querySelector("button") ??
+      next?.querySelector("td:nth-last-child(2) button")
+    )?.focus();
   }
 
   const weekend = weekendToggle(() => {

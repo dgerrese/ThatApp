@@ -3336,4 +3336,49 @@ test.describe("the weekend toggle", () => {
     await expect(dialog).toContainText("RIDGE-1");
     await expect(dialog.locator("#that-entry-dialog-day")).toHaveText("Friday 11 September");
   });
+
+  test("a Saturday cell whose weekend leaves under the dialog returns focus to the row's Friday", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem("weekend", "hidden"));
+    const days = WEEKS[THIS_WEEK]?.days ?? [];
+    const saturday = entry(1, "RIDGE-1", days[5] ?? THIS_WEEK, 3600, "unpushed");
+    let entries = [saturday];
+    const withSaturday = rollup(THIS_WEEK, [
+      row("RIDGE-1", [
+        { at: 0, seconds: 3600, pushState: "pushed" },
+        { at: 5, seconds: 3600, pushState: "unpushed" },
+      ]),
+    ]);
+    const mondayOnly = rollup(THIS_WEEK, [row("RIDGE-1", [{ at: 0, seconds: 3600, pushState: "pushed" }])]);
+
+    await page.route("**/api/week**", (route) =>
+      route.fulfill({ status: 200, json: entries.length > 0 ? withSaturday : mondayOnly }),
+    );
+    await page.route("**/api/entries**", (route) => {
+      if (route.request().method() === "DELETE") {
+        entries = [];
+
+        return route.fulfill({ status: 204, body: "" });
+      }
+
+      return route.fulfill({ status: 200, json: { today: THIS_WEEK, entries } });
+    });
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({ status: 200, json: { results: [], errors: [] } }),
+    );
+    await page.goto("/week");
+
+    await expect(page.locator("thead")).toContainText("Sat 12");
+    await ticketRow(page, "RIDGE-1").locator("td").nth(5).locator("button").click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Delete the 09:00 entry" }).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.locator("thead")).not.toContainText("Sat 12");
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(ticketRow(page, "RIDGE-1").locator("td").nth(4).locator("button")).toBeFocused();
+  });
 });
