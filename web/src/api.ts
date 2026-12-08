@@ -16,6 +16,7 @@ import type {
   StartTimerResponse,
   StopChoice,
   StopTimerResponse,
+  TicketEstimate,
   TimerStateResponse,
   VersionStatus,
   WeekFetchResponse,
@@ -118,6 +119,10 @@ export function deleteInstance(id: number): Promise<void> {
 
 export function testInstance(id: number): Promise<ConnectionTest> {
   return request<ConnectionTest>(`/api/instances/${id}/test`, { method: "POST" });
+}
+
+export async function listEstimates(): Promise<TicketEstimate[]> {
+  return (await request<{ estimates: TicketEstimate[] }>("/api/estimates")).estimates;
 }
 
 export function listIssues(): Promise<Cached<IssuesResponse>> {
