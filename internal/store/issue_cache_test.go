@@ -14,18 +14,18 @@ func TestCacheIssuesUpserts(t *testing.T) {
 	}{
 		{
 			name:   "one issue round-trips",
-			writes: [][]CachedIssue{{{1, "AB-1", "First"}}},
-			want:   []CachedIssue{{1, "AB-1", "First"}},
+			writes: [][]CachedIssue{{{InstanceID: 1, IssueKey: "AB-1", Summary: "First"}}},
+			want:   []CachedIssue{{InstanceID: 1, IssueKey: "AB-1", Summary: "First"}},
 		},
 		{
 			name:   "a rename overwrites",
-			writes: [][]CachedIssue{{{1, "AB-1", "First"}}, {{1, "AB-1", "Renamed"}}},
-			want:   []CachedIssue{{1, "AB-1", "Renamed"}},
+			writes: [][]CachedIssue{{{InstanceID: 1, IssueKey: "AB-1", Summary: "First"}}, {{InstanceID: 1, IssueKey: "AB-1", Summary: "Renamed"}}},
+			want:   []CachedIssue{{InstanceID: 1, IssueKey: "AB-1", Summary: "Renamed"}},
 		},
 		{
 			name:   "the same key in two instances is two rows",
-			writes: [][]CachedIssue{{{1, "AB-1", "Mine"}, {2, "AB-1", "Theirs"}}},
-			want:   []CachedIssue{{1, "AB-1", "Mine"}, {2, "AB-1", "Theirs"}},
+			writes: [][]CachedIssue{{{InstanceID: 1, IssueKey: "AB-1", Summary: "Mine"}, {InstanceID: 2, IssueKey: "AB-1", Summary: "Theirs"}}},
+			want:   []CachedIssue{{InstanceID: 1, IssueKey: "AB-1", Summary: "Mine"}, {InstanceID: 2, IssueKey: "AB-1", Summary: "Theirs"}},
 		},
 		{
 			name:   "an empty write is a no-op",

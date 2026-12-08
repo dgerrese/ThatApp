@@ -299,9 +299,9 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // What paintWeek last built from, kept so the add-to-week control can
   // repaint immediately without a read of its own — choosing a result logs
   // nothing and calls no endpoint, so there is nothing for it to await.
-  const lookups = new AbortController();
   let lastRollup: WeekRollup | null = null;
   let lastMarked: Failures = noFailures();
+  const lookups = new AbortController();
 
   /** `rollup.rows` merged with whatever search has added — see `mergeRows`.
    *  Both a genuine read and the add-to-week control need this same object,

@@ -55,8 +55,9 @@ Ticket: https://github.com/dgerrese/ThatApp/issues/29. Two readings this plan ta
    one. Pinned in Task 1 (`TestCacheIssuesUpserts`, "a rename overwrites").
 2. **The lookup answers after the dialog closed, or after Week was left.** No error is thrown, and
    no summary line appears on a dialog opened later. Pinned in Task 5: `showSummary` is a no-op on a
-   disconnected element, the lookup is aborted on teardown, and an e2e closes the dialog before a
-   delayed search answers and asserts there was no page error.
+   disconnected element, and an e2e closes the dialog before a delayed search answers and asserts
+   there was no page error. The lookup is also aborted on teardown, but no test covers that abort: a
+   dropped late answer is already harmless, which the late-close e2e pins.
 3. **A cache write fails while Jira answered.** The issue list, the search or the refresh still
    answers 200 with its data. The failure is logged, as `SetPinCache`'s is. This is not tested,
    because no seam can break one table's writes cheaply. The reviewer checks it by reading.

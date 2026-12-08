@@ -615,3 +615,18 @@ func TestRefreshFillsTheIssueCache(t *testing.T) {
 		t.Errorf("week summary = %q, want %q", got, "Renamed standup")
 	}
 }
+
+func TestCreatePinFillsTheIssueCache(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	jiraSrv := jiraIssueServer(t, "Weekly standup", "In Progress", http.StatusOK)
+	inst := seedInstance(t, db, sealer, "Work", "https://work.atlassian.net", jiraSrv.URL)
+
+	rec := postPin(t, srv, `{"instanceId":`+strconv.FormatInt(inst.ID, 10)+`,"issueKey":"SHARED-12"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want %d; body %s", rec.Code, http.StatusCreated, rec.Body.String())
+	}
+
+	if got := weekSummaryOf(t, srv, db, inst.ID, "SHARED-12"); got != "Weekly standup" {
+		t.Errorf("week summary = %q, want %q", got, "Weekly standup")
+	}
+}

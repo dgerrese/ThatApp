@@ -267,5 +267,7 @@ func (s *Server) handleCreatePin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.cacheIssues(r.Context(), inst.ID, []jira.Issue{*issue})
+
 	writeJSON(w, http.StatusCreated, pinDTOFrom(*pin, *inst, position))
 }
