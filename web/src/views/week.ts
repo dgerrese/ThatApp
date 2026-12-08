@@ -339,6 +339,20 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     );
   }
 
+  /** The same row and column in the grid now on screen, for an opener the
+   *  repaint has replaced. A detached node keeps its old parents, so its
+   *  position can still be read. */
+  function refocusCell(opener: Element | null): void {
+    const cell = opener?.closest("td");
+    const tr = cell?.closest("tr");
+    if (!cell || !tr) return;
+
+    const rowIndex = [...(tr.parentElement?.children ?? [])].indexOf(tr);
+    const cellIndex = [...tr.children].indexOf(cell);
+    const target = grid.querySelectorAll("tbody tr")[rowIndex]?.children[cellIndex];
+    target?.querySelector("button")?.focus();
+  }
+
   function repaint(rollup: WeekRollup, marked: Failures): void {
     const painting = paintingFor(rollup);
     paintWeek(painting, marked);
@@ -360,7 +374,18 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
         painting,
         marked,
         (ticket) => {
+          const opener = document.activeElement;
           const dialog = openEntryDialog(root, ticket);
+          // A lookup landing under the open dialog repaints the grid, so the
+          // native focus return would find its opener detached.
+          dialog.addEventListener(
+            "close",
+            () => {
+              if (opener?.isConnected !== false) return;
+              refocusCell(opener);
+            },
+            { capture: true },
+          );
           if (ticket.summary === "") {
             void inFlight.get(ticketKey(ticket.instanceId, ticket.issueKey))?.then(
               (summary) => dialog.showSummary(summary),

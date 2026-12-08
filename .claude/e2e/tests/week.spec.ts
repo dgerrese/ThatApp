@@ -2715,6 +2715,7 @@ test.describe("the summary lookup", () => {
   /** Holds every search until `release()`, counting the requests it saw. */
   async function gateSearch(page: Page, summary = "Gated summary") {
     const queries: string[] = [];
+    const released = { count: 0 };
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -2722,13 +2723,14 @@ test.describe("the summary lookup", () => {
     await page.route("**/api/issues/search**", async (route) => {
       queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
       await gate;
+      released.count += 1;
       await route.fulfill({
         status: 200,
         json: { results: [searchHit("RIDGE-1", summary)], errors: [] },
-      });
+      }).catch(() => {});
     });
 
-    return { queries, release: () => release() };
+    return { queries, released, release: () => release() };
   }
 
   test("a row with a summary costs no search", async ({ page }) => {
@@ -2861,6 +2863,23 @@ test.describe("the summary lookup", () => {
     expect(queries.filter((q) => q === "RIDGE-1")).toHaveLength(1);
   });
 
+  test("a lookup that lands under an open dialog leaves focus on the row's cell when it closes", async ({
+    page,
+  }) => {
+    const search = await gateSearch(page, "Landed");
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await ticketRow(page, "RIDGE-1").locator("td").nth(0).locator("button").click();
+    await expect(dialogOf(page)).toBeVisible();
+
+    search.release();
+    await expect(dialogOf(page).locator(SUMMARY)).toHaveText("Landed");
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Landed");
+    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await expect(dialogOf(page)).toHaveCount(0);
+
+    await expect(ticketRow(page, "RIDGE-1").locator("td").nth(0).locator("button")).toBeFocused();
+  });
+
   for (const [name, fulfil] of [
     ["fails", { status: 500, json: { code: "internal", message: "boom" } }],
     ["finds nothing", { status: 200, json: { results: [], errors: [] } }],
@@ -2975,7 +2994,8 @@ test.describe("the summary lookup", () => {
     await page.getByRole("link", { name: "Today", exact: true }).click();
     await expect(page).toHaveURL(/\/today$/);
     search.release();
-    await page.waitForTimeout(300);
+    await expect.poll(() => search.released.count).toBe(1);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
 
     expect(errors).toEqual([]);
   });
