@@ -2362,10 +2362,15 @@ test.describe("Week's own search", () => {
       route.fulfill({
         status: 200,
         json: {
-          results: [
-            searchHit("RIDGE-9001", "Draft the onboarding checklist"),
-            searchHit("RIDGE-9002", "Refresh the runbook diagrams"),
-          ],
+          // An exact-key lookup finds nothing, so a summary in a dialog can only
+          // be the one the hit carried, never a late lookup's.
+          results:
+            new URL(route.request().url()).searchParams.get("q") !== "ridge"
+              ? []
+              : [
+                  searchHit("RIDGE-9001", "Draft the onboarding checklist"),
+                  searchHit("RIDGE-9002", "Refresh the runbook diagrams"),
+                ],
           errors: [],
         },
       }),
@@ -2402,6 +2407,11 @@ test.describe("Week's own search", () => {
     await ticketRow(page, "RIDGE-9001").locator("td").nth(2).locator("button").click();
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toBeVisible();
+    // Before anything is logged, the row exists only in the view's own
+    // memory: the summary comes from the hit that added it.
+    await expect(dialog.locator("#that-entry-dialog-day + #that-entry-dialog-summary")).toHaveText(
+      "Draft the onboarding checklist",
+    );
     await dialog.getByLabel("Duration").fill("60");
     await dialog.getByLabel("Duration").press("Enter");
     await dialog.getByRole("button", { name: "Add entry" }).click();
@@ -2421,6 +2431,10 @@ test.describe("Week's own search", () => {
     // the assertion that tells the two apart.
     await ticketRow(page, "RIDGE-9001").locator("td").nth(2).locator("button").click();
     await expect(dialog).toBeVisible();
+    // Logged now, so the rollup carries the row and its cached summary.
+    await expect(dialog.locator("#that-entry-dialog-day + #that-entry-dialog-summary")).toHaveText(
+      "Draft the onboarding checklist",
+    );
     await dialog.getByRole("button", { name: "Delete the 09:00 entry" }).click();
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await dialog.getByRole("button", { name: "Close" }).click();
@@ -2671,5 +2685,133 @@ test.describe("Week's own search", () => {
     await page.getByRole("link", { name: "Week", exact: true }).click();
     await expect(page.getByText("Nothing logged this week.")).toBeVisible();
     await expect(page.locator("tbody tr", { hasText: "RIDGE-9001" })).toHaveCount(0);
+  });
+});
+
+test.describe("the dialog's summary", () => {
+  const SUMMARY = "#that-entry-dialog-day + #that-entry-dialog-summary";
+  const dialogOf = (page: Page) => page.locator("dialog[open]");
+
+  async function openRow(page: Page, rows: StubRow[]): Promise<void> {
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, rows) });
+    await ticketRow(page, "RIDGE-1").locator("td").nth(0).locator("button").click();
+    await expect(dialogOf(page)).toBeVisible();
+  }
+
+  const logged: Logged[] = [{ at: 0, seconds: 3600, pushState: "pushed" }];
+
+  test("a row's summary shows beneath the day line, and costs no search", async ({ page }) => {
+    const searches: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/issues/search")) searches.push(request.url());
+    });
+
+    await openRow(page, [row("RIDGE-1", logged, 1, undefined, "Fix the login")]);
+
+    await expect(dialogOf(page).locator(SUMMARY)).toHaveText("Fix the login");
+    expect(searches).toHaveLength(0);
+  });
+
+  test("a row with no cached summary is looked up, matched on instance and key", async ({ page }) => {
+    const queries: string[] = [];
+    await page.route("**/api/issues/search**", (route) => {
+      queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+
+      return route.fulfill({
+        status: 200,
+        json: {
+          results: [
+            { ...searchHit("RIDGE-1", "Wrong instance"), instanceId: 2, instanceName: "Personal", instancePosition: 1 },
+            searchHit("RIDGE-1", "<b>Right</b> one"),
+          ],
+          errors: [],
+        },
+      });
+    });
+
+    await openRow(page, [row("RIDGE-1", logged, 1, undefined, "")]);
+
+    await expect(dialogOf(page).locator(SUMMARY)).toHaveText("<b>Right</b> one");
+    expect(queries).toEqual(["RIDGE-1"]);
+  });
+
+  for (const [name, fulfil] of [
+    ["fails", { status: 500, json: { code: "internal", message: "boom" } }],
+    ["finds nothing", { status: 200, json: { results: [], errors: [] } }],
+  ] as const) {
+    test(`a lookup that ${name} leaves the summary blank and the dialog usable`, async ({ page }) => {
+      const searched = page.waitForRequest("**/api/issues/search**");
+      await page.route("**/api/issues/search**", (route) => route.fulfill(fulfil));
+      let posted = 0;
+      page.on("request", (request) => {
+        if (request.method() === "POST" && request.url().endsWith("/api/entries")) posted += 1;
+      });
+
+      await openRow(page, [row("RIDGE-1", logged, 1, undefined, "")]);
+      await searched;
+
+      const dialog = dialogOf(page);
+      await expect(dialog.locator("#that-entry-dialog-summary")).toHaveCount(0);
+      await dialog.getByLabel("Duration").fill("60");
+      await dialog.getByLabel("Duration").press("Enter");
+      await dialog.getByRole("button", { name: "Add entry" }).click();
+      await expect.poll(() => posted).toBe(1);
+    });
+  }
+
+  test("a second summary does not stack on the first", async ({ page }) => {
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({ status: 200, json: { results: [], errors: [] } }),
+    );
+    await openRow(page, [row("RIDGE-1", logged, 1, undefined, "")]);
+
+    await page.locator("that-entry-dialog").evaluate((el) => {
+      const dialog = el as HTMLElement & { showSummary(summary: string): void };
+      dialog.showSummary("First");
+      dialog.showSummary("Second");
+    });
+
+    await expect(dialogOf(page).locator("#that-entry-dialog-summary")).toHaveText("First");
+  });
+
+  test("a lookup that answers after the dialog closed adds nothing and throws nothing", async ({ page }) => {
+    const errors: Error[] = [];
+    page.on("pageerror", (error) => errors.push(error));
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let answered = false;
+    await page.route("**/api/issues/search**", async (route) => {
+      await gate;
+      answered = true;
+      await route.fulfill({
+        status: 200,
+        json: { results: [searchHit("RIDGE-1", "Too late")], errors: [] },
+      });
+    });
+
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", logged, 1, undefined, ""),
+        row("RIDGE-2", logged, 1, undefined, "Has one"),
+      ]),
+    });
+    await ticketRow(page, "RIDGE-1").locator("td").nth(0).locator("button").click();
+    const gone = await page.locator("that-entry-dialog").elementHandle();
+    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await expect(dialogOf(page)).toHaveCount(0);
+
+    release();
+    await expect.poll(() => answered).toBe(true);
+    // The answer reached a dialog that is no longer on the page: nothing was added to it.
+    await expect
+      .poll(() => gone?.evaluate((el) => el.querySelector("#that-entry-dialog-summary") === null))
+      .toBe(true);
+
+    await ticketRow(page, "RIDGE-2").locator("td").nth(0).locator("button").click();
+    await expect(dialogOf(page).locator("#that-entry-dialog-summary")).toHaveCount(1);
+    await expect(dialogOf(page).locator(SUMMARY)).toHaveText("Has one");
+    expect(errors).toEqual([]);
   });
 });

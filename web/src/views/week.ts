@@ -2,7 +2,7 @@ import "../components/that-alert";
 import "../components/that-issue-search";
 
 import { alertFor, messageOf } from "../alert";
-import { createPin, fetchWeek, getWeek } from "../api";
+import { createPin, fetchWeek, getWeek, lookUpIssue } from "../api";
 import { openEntryDialog } from "../components/that-entry-dialog";
 import type { IssueSearchConfig, ThatIssueSearch } from "../components/that-issue-search";
 import { announceEntriesChanged, onEntriesChanged } from "../entries-changed";
@@ -299,6 +299,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // What paintWeek last built from, kept so the add-to-week control can
   // repaint immediately without a read of its own — choosing a result logs
   // nothing and calls no endpoint, so there is nothing for it to await.
+  const lookups = new AbortController();
   let lastRollup: WeekRollup | null = null;
   let lastMarked: Failures = noFailures();
 
@@ -318,7 +319,15 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     controls.replaceChildren(...weekControls(painting));
     grid.replaceChildren(
       weekGrid(painting, marked, (ticket) => {
-        openEntryDialog(root, ticket);
+        const dialog = openEntryDialog(root, ticket);
+        if (ticket.summary === "") {
+          void lookUpIssue(ticket.instanceId, ticket.issueKey, lookups.signal).then(
+            (hit) => {
+              if (hit) dialog.showSummary(hit.summary);
+            },
+            () => {},
+          );
+        }
       }),
     );
   }
@@ -457,6 +466,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   let mounted = true;
   registerTeardown(() => {
     mounted = false;
+    lookups.abort();
     stopPushListening();
     stopEntriesListening();
   });

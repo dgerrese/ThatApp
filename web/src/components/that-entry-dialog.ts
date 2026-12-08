@@ -77,6 +77,17 @@ const STRUCK = ["text-ink-muted", "line-through", "decoration-ink-faint"];
  *  identity row both wear it, so the two lines read as one register. */
 const SUBLINE_CLASS = "text-ink-muted mt-[5px] text-base leading-[1.35] [overflow-wrap:anywhere]";
 
+// Named, now that the empty line beneath the list (D6 of CB#117 task 11) is a
+// second <p> in the sheet: a bare "p" locator would resolve either one.
+function summaryLine(summary: string): HTMLElement {
+  const line = document.createElement("p");
+  line.id = "that-entry-dialog-summary";
+  line.className = SUBLINE_CLASS;
+  line.textContent = summary;
+
+  return line;
+}
+
 /**
  * One ticket's logged time for today: what is already down, and the single form
  * that adds to it or edits it.
@@ -247,18 +258,17 @@ export class ThatEntryDialog extends HTMLElement {
 
     // Nothing at all when there is no summary, rather than an empty line the
     // layout still pays for.
-    if (ticket.summary !== "") {
-      const subtitle = document.createElement("p");
-      // Named, now that the empty line beneath the list (D6 of CB#117 task 11)
-      // is a second <p> in the sheet: a bare "p" locator would resolve either
-      // one.
-      subtitle.id = "that-entry-dialog-summary";
-      subtitle.className = SUBLINE_CLASS;
-      subtitle.textContent = ticket.summary;
-      header.append(subtitle);
-    }
+    if (ticket.summary !== "") header.append(summaryLine(ticket.summary));
 
     return header;
+  }
+
+  /** Puts the summary line beneath the day line. A no-op for "", when one is
+   *  already shown, or once the dialog is gone. */
+  showSummary(summary: string): void {
+    if (summary === "" || !this.isConnected || !this.dayLine) return;
+    if (this.querySelector("#that-entry-dialog-summary")) return;
+    this.dayLine.after(summaryLine(summary));
   }
 
   /**
@@ -849,8 +859,10 @@ customElements.define("that-entry-dialog", ThatEntryDialog);
  * Opens the dialog for one ticket, appended to `host` — the view's own root,
  * never the row that asked for it.
  */
-export function openEntryDialog(host: HTMLElement, ticket: EntryTicket): void {
+export function openEntryDialog(host: HTMLElement, ticket: EntryTicket): ThatEntryDialog {
   const element = document.createElement("that-entry-dialog") as ThatEntryDialog;
   element.ticket = ticket;
   host.append(element);
+
+  return element;
 }

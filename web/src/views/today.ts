@@ -9,7 +9,7 @@ import { alignKeyColumn } from "../key-column";
 import { moveIntoStack, placeInStacks, showsTwoStacks, type Stack } from "../card-stacks";
 
 import { alertFor, messageOf } from "../alert";
-import { createPin, deletePin, listEntries, listIssues, listPins, searchIssues } from "../api";
+import { createPin, deletePin, listEntries, listIssues, listPins, lookUpIssue } from "../api";
 import type { EntryTicket } from "../components/that-entry-dialog";
 import { openEntryDialog } from "../components/that-entry-dialog";
 import type { IssueSearchConfig, ThatIssueSearch } from "../components/that-issue-search";
@@ -791,10 +791,7 @@ function renderOffListSection(regions: Regions): void {
 async function fetchOffListInfo(regions: Regions, issue: OffListIssue, id: string): Promise<void> {
   let resolved: OffListInfo | null;
   try {
-    const { results } = await searchIssues(issue.issueKey, regions.offListSignal);
-    const hit = results.find(
-      (candidate) => candidate.instanceId === issue.instanceId && candidate.key === issue.issueKey,
-    );
+    const hit = await lookUpIssue(issue.instanceId, issue.issueKey, regions.offListSignal);
     resolved = hit ? { summary: hit.summary, status: hit.status, url: hit.url } : null;
   } catch (error) {
     // Teardown, not a failure to report — the view this would repaint is
