@@ -18,9 +18,10 @@ import { enableRowArrowKeys } from "../table-keys";
 import { toast } from "../toast";
 import { toolbarButton } from "../toolbar-button";
 import type { IssueHit, WeekRollup, WeekRow } from "../types";
-import { failuresIn, noFailures, ticketKey, weekGrid } from "../week-grid";
+import { failuresIn, noFailures, ticketKey, weekGrid, weekendHasTime } from "../week-grid";
 import type { Failures } from "../week-grid";
 import { weekLabel } from "../week-label";
+import { setWeekendHidden, weekendHidden } from "../weekend";
 
 /** A stable string for a `Failures` value, independent of `Set` iteration
  *  order — what lets `show` tell two reads' failure sets apart by value
@@ -225,6 +226,11 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
 
   const controls = document.createElement("div");
   controls.className = "flex items-center gap-1";
+  // paintWeek replaces what is in here on every paint; the weekend toggle stays
+  // outside it so a press never detaches the control that holds focus.
+  const nav = document.createElement("span");
+  nav.className = "contents";
+  controls.append(nav);
 
   // Pushes controls to the far end of the header — the prototype's own `.sp`,
   // a bare flex-1 spacer beside the label, the rule and the two buttons.
@@ -353,6 +359,13 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     target?.querySelector("button")?.focus();
   }
 
+  const weekend = weekendToggle(() => {
+    if (weekend.button.getAttribute("aria-disabled") === "true") return;
+    if (lastRollup === null || painted === null) return;
+    setWeekendHidden(!weekendHidden());
+    repaint(lastRollup, lastMarked);
+  });
+
   function repaint(rollup: WeekRollup, marked: Failures): void {
     const painting = paintingFor(rollup);
     paintWeek(painting, marked);
@@ -368,7 +381,10 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
       if (row.summary === "" && !summaries.has(key) && !inFlight.has(key)) lookUpSummary(row);
     }
     label.textContent = periodLabel(painting);
-    controls.replaceChildren(...weekControls(painting));
+    nav.replaceChildren(...weekControls(painting));
+    const hidden = weekendHidden();
+    paintWeekendToggle(weekend, hidden, weekendHasTime(painting, marked));
+    if (!weekend.button.isConnected) controls.append(weekend.button, weekend.tooltip);
     grid.replaceChildren(
       weekGrid(
         painting,
@@ -395,7 +411,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
             );
           }
         },
-        { loading: new Set(inFlight.keys()) },
+        { loading: new Set(inFlight.keys()), hideWeekend: hidden },
       ),
     );
   }
@@ -447,9 +463,9 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
       // /week?start=<not a Monday> is a reachable address the server rejects on
       // purpose — so offer the one destination that needs no response to name.
       // A later failure keeps whatever week is already on screen.
-      if (controls.childElementCount === 0) {
+      if (nav.childElementCount === 0) {
         label.textContent = "Week";
-        controls.append(...weekButton({ label: "This week", path: "/week" }));
+        nav.append(...weekButton({ label: "This week", path: "/week" }));
       }
       // The grid no longer shows what `painted` describes, so the next read —
       // a plain retry naming the same week is the ordinary case — must not
@@ -596,6 +612,51 @@ function weekControls(rollup: WeekRollup): HTMLElement[] {
 }
 
 let weekButtonSequence = 0;
+
+interface WeekendToggle {
+  button: HTMLButtonElement;
+  mark: HTMLElement;
+  tooltip: HTMLElement;
+}
+
+/**
+ * Built once per view and appended outside `paintWeek`'s replaced span: a
+ * press repaints the grid, and rebuilding the button would drop its focus.
+ * `aria-disabled` rather than `disabled` keeps it focusable, so its tooltip can
+ * say why it will not move.
+ */
+function weekendToggle(onPress: () => void): WeekendToggle {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className =
+    "inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm p-0 text-base " +
+    "font-bold text-ink-muted hover:bg-hover hover:text-ink aria-disabled:cursor-not-allowed";
+  button.setAttribute("aria-label", "Hide weekend");
+  button.id = `that-week-control-${String(++weekButtonSequence)}`;
+  button.addEventListener("click", onPress);
+
+  const mark = document.createElement("span");
+  mark.innerHTML = iconMarkup("weekend");
+  button.append(mark);
+
+  const tooltip = document.createElement("that-tooltip");
+  tooltip.setAttribute("for", button.id);
+  tooltip.setAttribute("anchor", "end");
+
+  return { button, mark, tooltip };
+}
+
+function paintWeekendToggle(toggle: WeekendToggle, hidden: boolean, forced: boolean): void {
+  toggle.button.setAttribute("aria-pressed", String(hidden));
+  if (forced) toggle.button.setAttribute("aria-disabled", "true");
+  else toggle.button.removeAttribute("aria-disabled");
+  toggle.mark.classList.toggle("opacity-45", forced);
+  toggle.tooltip.textContent = forced
+    ? "weekend has time this week"
+    : hidden
+      ? "show weekend"
+      : "hide weekend";
+}
 
 /**
  * The neighbouring starts come off the response; nothing here adds seven days.
