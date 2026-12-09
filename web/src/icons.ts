@@ -32,6 +32,7 @@ export const ICON_NAMES = [
   "undo",
   "add-to-week",
   "search",
+  "filter",
   "play",
   "stop",
   "info",
@@ -61,6 +62,8 @@ const PATHS: Record<IconName, string> = {
   // than as a short stroke: at 18px a subtle one reads as a rendering artefact.
   "pin-off":
     '<path d="M8.6 3.5h6.8M13.8 3.5v5.3l2.7 3.2a1 1 0 0 1-.77 1.64h-3.4M10.2 5.4v3.4l-2.7 3.2a1 1 0 0 0 .77 1.64h3.2M12 13.64V20.5M4.2 4.2 19.8 19.8"/>',
+  // The drawing's funnel (today-filter-menu-v3), verbatim.
+  filter: '<path d="M4 5.5h16l-6.2 7.3v5.4l-3.6 1.8v-7.2Z"/>',
   sortable: '<path d="M8 10.5 12 6.5l4 4M8 13.5l4 4 4-4"/>',
   // An arc rather than a closed ring, with the arrowhead standing in for the
   // missing quarter: a full circle reads as a spinner, which promises motion
