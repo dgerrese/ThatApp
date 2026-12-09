@@ -8,7 +8,8 @@ import { serialDebounce } from "./tools/serial-debounce.mjs";
 import { writeReadyMarkerOnce } from "./tools/ready-marker.mjs";
 
 const watch = process.argv.includes("--watch");
-const readyFile = watch ? process.argv[process.argv.indexOf("--ready-file") + 1] : undefined;
+const readyFileIndex = process.argv.indexOf("--ready-file");
+const readyFile = watch && readyFileIndex !== -1 ? process.argv[readyFileIndex + 1] : undefined;
 
 // The installed binary, not npx: npm 11's `npx --no` still falls back to the
 // registry, so a missing package must be an ENOENT here instead of a download.
