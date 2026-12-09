@@ -118,6 +118,7 @@ export class ThatTicketDetails extends HTMLElement {
 customElements.define("that-ticket-details", ThatTicketDetails);
 
 export function openTicketDetails(t: DetailsTicket): void {
+  if (document.querySelector("that-ticket-details") !== null) return;
   const host = new ThatTicketDetails();
   host.ticket = t;
   document.body.append(host);

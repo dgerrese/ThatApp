@@ -274,6 +274,18 @@ async function openWith(page: Page, descriptionHtml: string): Promise<Locator> {
 
 const LONG = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} of a long description.</p>`).join("");
 
+test("two clicks before the chunk arrives open one modal", async ({ page }) => {
+  await detailsRoute(page, "NW-812", ok("NW-812"));
+  await page.goto("/today");
+  await key(page, "NW-812").evaluate((a) => {
+    a.click();
+    a.click();
+  });
+  await expect(modal(page, "NW-812")).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.locator("that-ticket-details")).toHaveCount(1);
+});
+
 test("the layout toggle switches, and the choice is remembered", async ({ page }) => {
   const m = await openWith(page, "<p>Body</p>");
   const toggle = m.getByRole("button", { name: "show details beside" });
