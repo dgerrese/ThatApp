@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"sort"
 	"time"
@@ -158,6 +159,7 @@ func (s *Server) pushInstanceEntries(
 		}
 
 		worklogID := entry.WorklogID
+		delta := int(worklog.Seconds)
 		var err error
 		if state == "dirty" {
 			err = client.UpdateWorklog(ctx, entry.WorklogID, worklog)
@@ -167,6 +169,8 @@ func (s *Server) pushInstanceEntries(
 			// asking them to go to Jira and unstick it by hand.
 			if errors.Is(err, jira.ErrNotFound) {
 				worklogID, err = client.CreateWorklog(ctx, worklog)
+			} else {
+				delta -= entry.PushedSeconds
 			}
 		} else {
 			worklogID, err = client.CreateWorklog(ctx, worklog)
@@ -192,7 +196,7 @@ func (s *Server) pushInstanceEntries(
 		// and the entry reads dirty — so the next push updates that worklog
 		// instead of creating a second one for the same time.
 		if _, err := s.db.RecordWorklogMarkingPushedIfUnchanged(
-			context.WithoutCancel(ctx), entry.ID, worklogID, s.now().UTC(), entry.UpdatedAt,
+			context.WithoutCancel(ctx), entry.ID, worklogID, int(worklog.Seconds), s.now().UTC(), entry.UpdatedAt,
 		); err != nil {
 			result.Status = "failed"
 			result.WorklogID = worklogID
@@ -204,6 +208,8 @@ func (s *Server) pushInstanceEntries(
 			results = append(results, result)
 			continue
 		}
+
+		s.adjustCachedTimeSpent(ctx, entry, delta)
 
 		result.Status = "pushed"
 		result.WorklogID = worklogID
@@ -222,12 +228,19 @@ func (s *Server) deleteWorklogThenEntry(
 ) pushResultDTO {
 	result.WorklogID = entry.WorklogID
 
-	if err := client.DeleteWorklog(ctx, entry.IssueKey, entry.WorklogID); err != nil &&
-		!errors.Is(err, jira.ErrNotFound) {
+	err := client.DeleteWorklog(ctx, entry.IssueKey, entry.WorklogID)
+	deletedAlready := errors.Is(err, jira.ErrNotFound)
+	if err != nil && !deletedAlready {
 		result.Status = "failed"
 		result.Error = instanceErrorBody(err)
 
 		return result
+	}
+
+	// Adjusted here, before the row goes: a failed DeleteEntry below is retried,
+	// and the retry's 404 would otherwise leave this worklog's time in the figure.
+	if !deletedAlready {
+		s.adjustCachedTimeSpent(ctx, entry, -entry.PushedSeconds)
 	}
 
 	// WithoutCancel for the reason the worklog record above gives. Not
@@ -247,4 +260,15 @@ func (s *Server) deleteWorklogThenEntry(
 	result.Status = "deleted"
 
 	return result
+}
+
+// adjustCachedTimeSpent keeps the cached figure in step with what a push just
+// changed in Jira. A failure is logged and swallowed, as cacheIssues does: the
+// worklog is already settled and the next read of the issue corrects the figure.
+func (s *Server) adjustCachedTimeSpent(ctx context.Context, entry store.Entry, deltaSeconds int) {
+	if err := s.db.AdjustCachedTimeSpent(
+		context.WithoutCancel(ctx), entry.InstanceID, entry.IssueKey, deltaSeconds,
+	); err != nil {
+		log.Printf("adjusting cached time spent of %s on instance %d: %v", entry.IssueKey, entry.InstanceID, err)
+	}
 }

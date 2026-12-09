@@ -171,7 +171,8 @@ func jiraIssueHandler(t *testing.T, summary, status string, code int) http.Handl
 			return
 		}
 		_, _ = w.Write([]byte(`{"key":"SHARED-12","fields":{"summary":"` + summary +
-			`","status":{"name":"` + status + `"}}}`))
+			`","status":{"name":"` + status + `"},` +
+			`"timetracking":{"originalEstimateSeconds":28800,"timeSpentSeconds":3600}}}`))
 	}
 }
 
@@ -614,6 +615,7 @@ func TestRefreshFillsTheIssueCache(t *testing.T) {
 	if got := weekSummaryOf(t, srv, db, inst.ID, "SHARED-12"); got != "Renamed standup" {
 		t.Errorf("week summary = %q, want %q", got, "Renamed standup")
 	}
+	requireCachedFigures(t, db, inst.ID, "SHARED-12")
 }
 
 func TestCreatePinFillsTheIssueCache(t *testing.T) {
@@ -629,4 +631,5 @@ func TestCreatePinFillsTheIssueCache(t *testing.T) {
 	if got := weekSummaryOf(t, srv, db, inst.ID, "SHARED-12"); got != "Weekly standup" {
 		t.Errorf("week summary = %q, want %q", got, "Weekly standup")
 	}
+	requireCachedFigures(t, db, inst.ID, "SHARED-12")
 }

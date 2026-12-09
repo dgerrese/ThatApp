@@ -36,7 +36,8 @@ func jiraSearchServer(t *testing.T, keyPrefix string, status int, delay time.Dur
 			return
 		}
 		_, _ = w.Write([]byte(`{"issues":[{"key":"` + keyPrefix + `-1","fields":{` +
-			`"summary":"First thing","status":{"name":"In Progress"}}}]}`))
+			`"summary":"First thing","status":{"name":"In Progress"},` +
+			`"timetracking":{"originalEstimateSeconds":28800,"timeSpentSeconds":3600}}}]}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -245,6 +246,36 @@ func weekSummaryOf(t *testing.T, srv *Server, db *store.Store, instanceID int64,
 	return rows[0].Summary
 }
 
+// cachedFiguresOf reads the estimate and time spent the issue cache holds for key.
+func cachedFiguresOf(t *testing.T, db *store.Store, instanceID int64, key string) (estimate, spent int) {
+	t.Helper()
+
+	cached, err := db.CachedIssues(context.Background())
+	if err != nil {
+		t.Fatalf("reading the issue cache: %v", err)
+	}
+	for _, c := range cached {
+		if c.InstanceID == instanceID && c.IssueKey == key {
+			if c.OriginalEstimateSeconds == nil || c.TimeSpentSeconds == nil {
+				t.Fatalf("%s cached without figures: %+v", key, c)
+			}
+
+			return *c.OriginalEstimateSeconds, *c.TimeSpentSeconds
+		}
+	}
+	t.Fatalf("%s is not in the issue cache", key)
+
+	return 0, 0
+}
+
+func requireCachedFigures(t *testing.T, db *store.Store, instanceID int64, key string) {
+	t.Helper()
+
+	if est, spent := cachedFiguresOf(t, db, instanceID, key); est != 28800 || spent != 3600 {
+		t.Errorf("cached estimate/spent = %d/%d, want 28800/3600", est, spent)
+	}
+}
+
 func TestGetIssuesFillsTheIssueCache(t *testing.T) {
 	srv, db, sealer := newServerWithStore(t)
 	jiraSrv := jiraSearchServer(t, "WORK", http.StatusOK, 0)
@@ -255,4 +286,5 @@ func TestGetIssuesFillsTheIssueCache(t *testing.T) {
 	if got := weekSummaryOf(t, srv, db, inst.ID, "WORK-1"); got != "First thing" {
 		t.Errorf("week summary = %q, want %q", got, "First thing")
 	}
+	requireCachedFigures(t, db, inst.ID, "WORK-1")
 }

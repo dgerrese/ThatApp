@@ -19,9 +19,9 @@ import (
 // Jira, which stays true however the entry changes afterwards. PushedAt is the
 // claim that what Jira holds is current, which any edit since falsifies.
 //
-// Three methods write them, each keeping the pair consistent with UpdatedAt
-// rather than just filling them in: RecordWorklogMarkingPushedIfUnchanged
-// always records the worklog and moves PushedAt only if the entry has not been
+// Three methods write them. Each keeps the pair consistent with UpdatedAt rather
+// than just filling them in, and each sets PushedSeconds, the duration Jira holds,
+// to what it sent or read. RecordWorklogMarkingPushedIfUnchanged always records the worklog and moves PushedAt only if the entry has not been
 // edited since the push read it, so an edit landing mid-push leaves the row
 // dirty against a worklog it still names. CreateFetchedEntry writes both at
 // insert time, so a fetched entry reads clean from the instant it exists —
@@ -44,9 +44,11 @@ type Entry struct {
 	Comment    string
 	WorklogID  string
 	PushedAt   *time.Time
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	DeletedAt  *time.Time
+	// PushedSeconds is the duration Jira holds for the worklog, 0 until one exists.
+	PushedSeconds int
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeletedAt     *time.Time
 }
 
 // EntryInput carries the fields a caller supplies when logging time. Day and
@@ -66,27 +68,29 @@ type EntryInput struct {
 // time.Time, which arrives as a full timestamp — "2026-08-21T00:00:00Z" for a
 // local date of "2026-08-21". The cast hands back the text as stored.
 const entryColumns = `id, instance_id, issue_key, CAST(day AS TEXT) AS day, started_at, seconds,
-	comment, worklog_id, pushed_at, created_at, updated_at, deleted_at`
+	comment, worklog_id, pushed_at, pushed_seconds, created_at, updated_at, deleted_at`
 
 func scanEntry(row scanner) (*Entry, error) {
 	var (
-		entry     Entry
-		comment   sql.NullString
-		worklogID sql.NullString
-		pushedAt  sql.NullString
-		deletedAt sql.NullString
-		startedAt string
-		createdAt string
-		updatedAt string
+		entry      Entry
+		comment    sql.NullString
+		worklogID  sql.NullString
+		pushedAt   sql.NullString
+		pushedSecs sql.NullInt64
+		deletedAt  sql.NullString
+		startedAt  string
+		createdAt  string
+		updatedAt  string
 	)
 	if err := row.Scan(
 		&entry.ID, &entry.InstanceID, &entry.IssueKey, &entry.Day, &startedAt, &entry.Seconds,
-		&comment, &worklogID, &pushedAt, &createdAt, &updatedAt, &deletedAt,
+		&comment, &worklogID, &pushedAt, &pushedSecs, &createdAt, &updatedAt, &deletedAt,
 	); err != nil {
 		return nil, err
 	}
 	entry.Comment = comment.String
 	entry.WorklogID = worklogID.String
+	entry.PushedSeconds = int(pushedSecs.Int64)
 
 	for _, field := range []struct {
 		column string
@@ -264,12 +268,12 @@ func (s *Store) DeleteEntry(ctx context.Context, id int64) error {
 //
 // A false return is not an error: it is the guard doing its job.
 func (s *Store) RecordWorklogMarkingPushedIfUnchanged(
-	ctx context.Context, id int64, worklogID string, pushedAt, expected time.Time,
+	ctx context.Context, id int64, worklogID string, pushedSeconds int, pushedAt, expected time.Time,
 ) (bool, error) {
 	result, err := s.db.ExecContext(ctx,
-		`UPDATE time_entries SET worklog_id = ?, pushed_at = ?
+		`UPDATE time_entries SET worklog_id = ?, pushed_seconds = ?, pushed_at = ?
 		  WHERE id = ? AND updated_at = ?`,
-		worklogID,
+		worklogID, pushedSeconds,
 		pushedAt.UTC().Truncate(time.Second).Format(time.RFC3339),
 		id,
 		expected.UTC().Truncate(time.Second).Format(time.RFC3339),
@@ -292,7 +296,8 @@ func (s *Store) RecordWorklogMarkingPushedIfUnchanged(
 	// between the two leaves the same state the guard produces: a worklog id
 	// with no mark, which reads dirty.
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE time_entries SET worklog_id = ? WHERE id = ?`, worklogID, id,
+		`UPDATE time_entries SET worklog_id = ?, pushed_seconds = ? WHERE id = ?`,
+		worklogID, pushedSeconds, id,
 	); err != nil {
 		return false, fmt.Errorf(
 			"recording worklog %s for entry %d after an edit landed: %w", worklogID, id, err)
@@ -345,10 +350,10 @@ func (s *Store) CreateFetchedEntry(
 	result, err := s.db.ExecContext(ctx,
 		`INSERT INTO time_entries
 		        (instance_id, issue_key, day, started_at, seconds, comment,
-		         worklog_id, pushed_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		         worklog_id, pushed_at, pushed_seconds, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.InstanceID, in.IssueKey, in.Day, startedAt.Format(time.RFC3339), in.Seconds,
-		nullable(in.Comment), worklogID, stamp.Format(time.RFC3339),
+		nullable(in.Comment), worklogID, stamp.Format(time.RFC3339), in.Seconds,
 		stamp.Format(time.RFC3339), stamp.Format(time.RFC3339),
 	)
 	if err != nil {
@@ -363,7 +368,8 @@ func (s *Store) CreateFetchedEntry(
 	return &Entry{
 		ID: id, InstanceID: in.InstanceID, IssueKey: in.IssueKey, Day: in.Day,
 		StartedAt: startedAt, Seconds: in.Seconds, Comment: in.Comment,
-		WorklogID: worklogID, PushedAt: &stamp, CreatedAt: stamp, UpdatedAt: stamp,
+		WorklogID: worklogID, PushedAt: &stamp, PushedSeconds: in.Seconds,
+		CreatedAt: stamp, UpdatedAt: stamp,
 	}, nil
 }
 
@@ -395,10 +401,10 @@ func (s *Store) OverwriteEntryFromWorklogIfUnchanged(
 	result, err := s.db.ExecContext(ctx,
 		`UPDATE time_entries
 		    SET day = ?, started_at = ?, seconds = ?, comment = ?,
-		        pushed_at = ?, updated_at = ?
+		        pushed_at = ?, pushed_seconds = ?, updated_at = ?
 		  WHERE id = ? AND updated_at = ?`,
 		day, startedAt.UTC().Truncate(time.Second).Format(time.RFC3339), seconds,
-		nullable(comment), stamp.Format(time.RFC3339), stamp.Format(time.RFC3339), id,
+		nullable(comment), stamp.Format(time.RFC3339), seconds, stamp.Format(time.RFC3339), id,
 		expected.UTC().Truncate(time.Second).Format(time.RFC3339),
 	)
 	if err != nil {

@@ -23,6 +23,9 @@ type Issue struct {
 	Key     string
 	Summary string
 	Status  string
+	// nil means Jira holds no original estimate; a pointer to 0 is an estimate of zero.
+	OriginalEstimateSeconds *int
+	TimeSpentSeconds        int
 }
 
 type searchRequest struct {
@@ -32,15 +35,35 @@ type searchRequest struct {
 	NextPageToken string   `json:"nextPageToken,omitempty"`
 }
 
+// issueFieldNames is what every read asks for; naming fields is not optional,
+// since with none named the search endpoint returns ids only.
+var issueFieldNames = []string{"summary", "status", "timetracking"}
+
+type issueFields struct {
+	Summary string `json:"summary"`
+	Status  struct {
+		Name string `json:"name"`
+	} `json:"status"`
+	TimeTracking struct {
+		OriginalEstimateSeconds *int `json:"originalEstimateSeconds"`
+		TimeSpentSeconds        int  `json:"timeSpentSeconds"`
+	} `json:"timetracking"`
+}
+
+func issueFrom(key string, f issueFields) Issue {
+	return Issue{
+		Key:                     key,
+		Summary:                 f.Summary,
+		Status:                  f.Status.Name,
+		OriginalEstimateSeconds: f.TimeTracking.OriginalEstimateSeconds,
+		TimeSpentSeconds:        f.TimeTracking.TimeSpentSeconds,
+	}
+}
+
 type searchResponse struct {
 	Issues []struct {
-		Key    string `json:"key"`
-		Fields struct {
-			Summary string `json:"summary"`
-			Status  struct {
-				Name string `json:"name"`
-			} `json:"status"`
-		} `json:"fields"`
+		Key    string      `json:"key"`
+		Fields issueFields `json:"fields"`
 	} `json:"issues"`
 	// Absent on the last page, which is how the end of the results is signalled.
 	NextPageToken string `json:"nextPageToken"`
@@ -54,10 +77,8 @@ func (c *Client) SearchAssigned(ctx context.Context) ([]Issue, error) {
 
 	for range maxSearchPages {
 		body := searchRequest{
-			JQL: assignedJQL,
-			// Naming fields is not optional: with none named the endpoint returns
-			// ids only and every summary would render blank.
-			Fields:        []string{"summary", "status"},
+			JQL:           assignedJQL,
+			Fields:        issueFieldNames,
 			MaxResults:    searchPageSize,
 			NextPageToken: token,
 		}
@@ -68,11 +89,7 @@ func (c *Client) SearchAssigned(ctx context.Context) ([]Issue, error) {
 		}
 
 		for _, raw := range resp.Issues {
-			issues = append(issues, Issue{
-				Key:     raw.Key,
-				Summary: raw.Fields.Summary,
-				Status:  raw.Fields.Status.Name,
-			})
+			issues = append(issues, issueFrom(raw.Key, raw.Fields))
 		}
 
 		if resp.NextPageToken == "" {
@@ -124,7 +141,7 @@ func (c *Client) SearchText(ctx context.Context, query string, limit int) ([]Iss
 
 	body := searchRequest{
 		JQL:        jql,
-		Fields:     []string{"summary", "status"},
+		Fields:     issueFieldNames,
 		MaxResults: limit,
 	}
 
@@ -135,11 +152,7 @@ func (c *Client) SearchText(ctx context.Context, query string, limit int) ([]Iss
 
 	issues := []Issue{}
 	for _, raw := range resp.Issues {
-		issues = append(issues, Issue{
-			Key:     raw.Key,
-			Summary: raw.Fields.Summary,
-			Status:  raw.Fields.Status.Name,
-		})
+		issues = append(issues, issueFrom(raw.Key, raw.Fields))
 	}
 
 	return issues, nil

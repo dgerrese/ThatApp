@@ -540,7 +540,7 @@ func TestWeekCellStateIsTheWorstOfItsEntries(t *testing.T) {
 		StartedAt: time.Date(2026, 9, 7, 9, 0, 0, 0, time.UTC), Seconds: 600,
 	})
 	if _, err := db.RecordWorklogMarkingPushedIfUnchanged(
-		context.Background(), pushed.ID, "w-1", time.Now().UTC(), pushed.UpdatedAt,
+		context.Background(), pushed.ID, "w-1", pushed.Seconds, time.Now().UTC(), pushed.UpdatedAt,
 	); err != nil {
 		t.Fatalf("marking entry pushed: %v", err)
 	}
@@ -575,7 +575,7 @@ func TestWeekLeavesPendingDeletesOutOfItsTotals(t *testing.T) {
 			StartedAt: time.Date(2026, 9, 7, hour, 0, 0, 0, time.UTC), Seconds: seconds,
 		})
 		if _, err := db.RecordWorklogMarkingPushedIfUnchanged(
-			ctx, entry.ID, "w-"+strconv.FormatInt(entry.ID, 10), time.Now().UTC(), entry.UpdatedAt,
+			ctx, entry.ID, "w-"+strconv.FormatInt(entry.ID, 10), entry.Seconds, time.Now().UTC(), entry.UpdatedAt,
 		); err != nil {
 			t.Fatalf("marking entry pushed: %v", err)
 		}

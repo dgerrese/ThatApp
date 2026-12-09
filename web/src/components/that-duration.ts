@@ -30,6 +30,14 @@ export class ThatDuration extends HTMLElement {
     return this.committed;
   }
 
+  /** What Save would post now: the typed figure if readable, else the committed one. */
+  get pendingSeconds(): number {
+    const input = this.input;
+    if (!input || input.value === fieldFigure(this.committed)) return this.committed;
+
+    return secondsFromTyped(input.value) ?? this.committed;
+  }
+
   set seconds(value: number) {
     this.committed = Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
     this.showCommitted();
@@ -146,6 +154,7 @@ export class ThatDuration extends HTMLElement {
         ? exactSecondsFromTyped(input.value)
         : null;
     this.seconds = steppedSeconds(typed ?? this.committed, direction);
+    this.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   private commitTyped(): void {

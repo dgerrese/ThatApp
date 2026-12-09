@@ -353,13 +353,59 @@ func TestWorklogIDIsUniquePerInstance(t *testing.T) {
 	// Two unpushed entries are fine: both carry a NULL worklog_id, and the
 	// index is partial so NULLs do not collide.
 	if _, err := s.RecordWorklogMarkingPushedIfUnchanged(
-		t.Context(), first.ID, "10001", time.Now().UTC(), first.UpdatedAt); err != nil {
+		t.Context(), first.ID, "10001", first.Seconds, time.Now().UTC(), first.UpdatedAt); err != nil {
 		t.Fatalf("marking the first entry: %v", err)
 	}
 
 	_, err = s.RecordWorklogMarkingPushedIfUnchanged(
-		t.Context(), second.ID, "10001", time.Now().UTC(), second.UpdatedAt)
+		t.Context(), second.ID, "10001", second.Seconds, time.Now().UTC(), second.UpdatedAt)
 	if err == nil {
 		t.Fatal("a second entry claimed the same worklog; want the store to refuse it")
+	}
+}
+
+func TestPushedSecondsBackfill(t *testing.T) {
+	path := seedPreMigrationDB(t, "https://example.atlassian.net")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatalf("opening the seed database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	// Open once so every migration before pushed_seconds is applied, then put
+	// the database back to just before it.
+	pre, err := Open(path)
+	if err != nil {
+		t.Fatalf("migrating: %v", err)
+	}
+	_ = pre.Close()
+	for _, stmt := range []string{
+		`ALTER TABLE time_entries DROP COLUMN pushed_seconds`,
+		`DELETE FROM schema_migrations WHERE version = '2026-12-08_110000_pushed_seconds.sql'`,
+		`UPDATE time_entries SET seconds = 900, worklog_id = 'w-1' WHERE id = 1`,
+		`INSERT INTO time_entries
+		   (instance_id, issue_key, day, started_at, seconds, created_at, updated_at)
+		 VALUES (1, 'AB-2', '2026-08-07', '2026-08-07T10:00:00Z', 600,
+		         '2026-08-07T10:00:00Z', '2026-08-07T10:00:00Z')`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("rewinding: %v", err)
+		}
+	}
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("migrating: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	for id, want := range map[int]sql.NullInt64{1: {Int64: 900, Valid: true}, 2: {}} {
+		var got sql.NullInt64
+		if err := s.db.QueryRow(`SELECT pushed_seconds FROM time_entries WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatalf("reading entry %d: %v", id, err)
+		}
+		if got != want {
+			t.Errorf("entry %d pushed_seconds = %+v, want %+v", id, got, want)
+		}
 	}
 }

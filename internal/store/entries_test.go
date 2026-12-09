@@ -711,7 +711,7 @@ func TestRecordWorklogMarkingPushedIfUnchanged(t *testing.T) {
 			}
 
 			marked, err := s.RecordWorklogMarkingPushedIfUnchanged(
-				ctx, entry.ID, "10001", time.Now().UTC(), read)
+				ctx, entry.ID, "10001", entry.Seconds, time.Now().UTC(), read)
 			if err != nil {
 				t.Fatalf("marking pushed: %v", err)
 			}
@@ -847,5 +847,92 @@ func TestDeletedAtOnAMissingEntryIsErrNoRows(t *testing.T) {
 	}
 	if _, err := s.RestoreEntry(ctx, 404); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("RestoreEntry(404) = %v, want sql.ErrNoRows", err)
+	}
+}
+
+func TestRecordWorklogWritesPushedSeconds(t *testing.T) {
+	tests := []struct {
+		name       string
+		editBefore bool
+		wantSecs   int
+		wantPushed bool
+	}{
+		{name: "unchanged", wantSecs: 3600, wantPushed: true},
+		{name: "an edit landed: pushed_seconds is what was sent", editBefore: true, wantSecs: 2700},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			s := openTestStore(t)
+			inst := createTestInstance(t, s)
+			entry, err := s.CreateEntry(ctx, EntryInput{
+				InstanceID: inst.ID, IssueKey: "RID-1", Day: "2026-09-08",
+				StartedAt: time.Date(2026, 9, 8, 9, 0, 0, 0, time.UTC), Seconds: 3600,
+			})
+			if err != nil {
+				t.Fatalf("creating an entry: %v", err)
+			}
+			read := entry.UpdatedAt
+
+			if test.editBefore {
+				time.Sleep(1100 * time.Millisecond)
+				if _, err := s.UpdateEntry(ctx, entry.ID, 2700, ""); err != nil {
+					t.Fatalf("editing the entry: %v", err)
+				}
+			}
+
+			if _, err := s.RecordWorklogMarkingPushedIfUnchanged(
+				ctx, entry.ID, "10001", 3600, time.Now().UTC(), read); err != nil {
+				t.Fatalf("recording the worklog: %v", err)
+			}
+
+			after, err := s.Entry(ctx, entry.ID)
+			if err != nil {
+				t.Fatalf("re-reading the entry: %v", err)
+			}
+			if after.PushedSeconds != 3600 {
+				t.Errorf("pushed_seconds = %d, want the 3600 that was sent", after.PushedSeconds)
+			}
+			if after.Seconds != test.wantSecs {
+				t.Errorf("seconds = %d, want %d", after.Seconds, test.wantSecs)
+			}
+			if (after.PushedAt != nil) != test.wantPushed {
+				t.Errorf("pushed_at set = %v, want %v", after.PushedAt != nil, test.wantPushed)
+			}
+		})
+	}
+}
+
+func TestFetchWritersRecordPushedSeconds(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+	inst := createTestInstance(t, s)
+
+	entry, err := s.CreateFetchedEntry(ctx, EntryInput{
+		InstanceID: inst.ID, IssueKey: "RID-1", Day: "2026-09-01",
+		StartedAt: time.Date(2026, 9, 1, 7, 0, 0, 0, time.UTC), Seconds: 600,
+	}, "10001", time.Date(2026, 9, 8, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("creating a fetched entry: %v", err)
+	}
+	read, err := s.Entry(ctx, entry.ID)
+	if err != nil {
+		t.Fatalf("re-reading: %v", err)
+	}
+	if read.PushedSeconds != 600 {
+		t.Errorf("after CreateFetchedEntry pushed_seconds = %d, want 600", read.PushedSeconds)
+	}
+
+	if _, err := s.OverwriteEntryFromWorklogIfUnchanged(ctx, entry.ID, entry.UpdatedAt, "2026-09-01",
+		entry.StartedAt, 1200, "", time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("overwriting: %v", err)
+	}
+	read, err = s.Entry(ctx, entry.ID)
+	if err != nil {
+		t.Fatalf("re-reading: %v", err)
+	}
+	if read.PushedSeconds != 1200 {
+		t.Errorf("after the overwrite pushed_seconds = %d, want 1200", read.PushedSeconds)
 	}
 }

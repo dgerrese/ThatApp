@@ -1,6 +1,7 @@
 import "../components/that-alert";
 import "../components/that-button";
 import "../components/that-card";
+import "../components/that-estimate-mini";
 import "../components/that-issue-search";
 import "../components/that-table";
 import "../components/that-ticket-row";
@@ -9,13 +10,22 @@ import { alignKeyColumn } from "../key-column";
 import { moveIntoStack, placeInStacks, showsTwoStacks, type Stack } from "../card-stacks";
 
 import { alertFor, messageOf } from "../alert";
-import { createPin, deletePin, listEntries, listIssues, listPins, lookUpIssue } from "../api";
+import {
+  createPin,
+  deletePin,
+  listEntries,
+  listEstimates,
+  listIssues,
+  listPins,
+  lookUpIssue,
+} from "../api";
 import type { EntryTicket } from "../components/that-entry-dialog";
 import { openEntryDialog } from "../components/that-entry-dialog";
 import type { IssueSearchConfig, ThatIssueSearch } from "../components/that-issue-search";
 import type { ThatTable } from "../components/that-table";
 import { LOG_TIME, PIN, UNPIN } from "../components/that-ticket-row";
 import { onEntriesChanged } from "../entries-changed";
+import { estimateFor } from "../estimate";
 import { clockTime, totalFigure } from "../format";
 import { paintInstanceDot } from "../instance-hue";
 import { openSettings } from "../open-settings";
@@ -29,7 +39,14 @@ import { enableRowArrowKeys } from "../table-keys";
 import { currentTimer, elapsedSeconds, onTimerChanged } from "../timer-state";
 import { toast } from "../toast";
 import { toolbarButton } from "../toolbar-button";
-import type { Entry, InstanceIssues, IssueHit, IssuesResponse, Pin } from "../types";
+import type {
+  Entry,
+  InstanceIssues,
+  TicketEstimate,
+  IssueHit,
+  IssuesResponse,
+  Pin,
+} from "../types";
 
 /**
  * What an off-list row needs beyond what `Entry` already carries. Resolved
@@ -125,6 +142,10 @@ interface Regions {
   totals: Map<string, number>;
   /** Bumped per totals refresh, so a slow read cannot overwrite a newer one. */
   totalsEpoch: number;
+  /** The store's estimate figures, one per ticket the store has read. */
+  estimates: TicketEstimate[];
+  /** Bumped per estimates refresh, as totalsEpoch is for totals. */
+  estimatesEpoch: number;
 }
 
 /** Named so each section can point its own label at its heading, and so the
@@ -351,6 +372,8 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     assignedSettled: false,
     totals: new Map(),
     totalsEpoch: 0,
+    estimates: [],
+    estimatesEpoch: 0,
   };
   // A container query fires no event, so the results grid's own column count
   // is watched instead. A frame later: moving cards inside the callback would
@@ -426,6 +449,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // the next view mounts — so the detached wake-up cannot happen at all.
   const stopListening = onEntriesChanged((entries) => {
     void refreshTotals(regions, entries);
+    void refreshEstimates(regions);
   });
   registerTeardown(stopListening);
 
@@ -450,6 +474,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // must not wait on a fan-out that may be slow or failing.
   void refreshPins(regions);
   void refreshTotals(regions);
+  void refreshEstimates(regions);
   await refreshResults(regions);
 }
 
@@ -504,6 +529,40 @@ function paintTotals(regions: Regions): void {
   }
 
   paintInstanceTallies(regions);
+  paintEstimates(regions);
+}
+
+/** A failure keeps the last figures on screen, as refreshTotals does for totals. */
+async function refreshEstimates(regions: Regions): Promise<void> {
+  const mine = ++regions.estimatesEpoch;
+  let estimates: TicketEstimate[];
+  try {
+    estimates = await listEstimates();
+  } catch {
+    return;
+  }
+  if (mine !== regions.estimatesEpoch) return;
+
+  regions.estimates = estimates;
+  paintEstimates(regions);
+}
+
+/** Sets each row's estimate and the time logged against it; a ticket with no figure, or no estimate, loses its bar. */
+function paintEstimates(regions: Regions): void {
+  for (const row of document.querySelectorAll("that-ticket-row")) {
+    const figures = estimateFor(
+      regions.estimates,
+      Number(row.getAttribute("instance-id") ?? "0"),
+      row.getAttribute("key") ?? "",
+    );
+    if (figures === null || figures.estimateSeconds === null) {
+      row.removeAttribute("estimate");
+      row.removeAttribute("logged");
+      continue;
+    }
+    row.setAttribute("estimate", String(figures.estimateSeconds));
+    row.setAttribute("logged", String(figures.inJiraSeconds + figures.notPushedSeconds));
+  }
 }
 
 /**
@@ -1055,6 +1114,7 @@ async function refreshEverything(regions: Regions, options?: { restack?: boolean
       refreshResults(regions, options),
       refreshPins(regions, { refresh: true }),
     ]);
+    void refreshEstimates(regions);
   } finally {
     regions.refresh.removeAttribute("disabled");
   }

@@ -92,10 +92,11 @@ because it marks a primary action's stale consequence, not an independent state.
 
 **Primary** carries the wordmark, Push, links and focus rings — identity, never state.
 **Running** is the live timer and its stop control, and nothing else. **Not pushed** marks an entry
-still local. **Failed** marks one Jira rejected, and an unreachable instance. **Dirty** marks an
-entry pushed to Jira and then edited locally, where Jira's copy is stale. It renders as a hollow
-ring, never filled, so shape carries the distinction alongside hue and it cannot be mistaken for
-a primary action.
+still local. **Failed** marks one Jira rejected, an unreachable instance, and time past a ticket's
+original estimate (#27). It is one meaning: a figure the user is about to send that Jira's own plan
+refuses. **Dirty** marks an entry pushed to Jira and then edited locally, where Jira's copy is
+stale. It renders as a hollow ring, never filled, so shape carries the distinction alongside hue
+and it cannot be mistaken for a primary action.
 
 **Deleted at next push** shares Dirty's hue and token: a pending delete is time Jira holds and Jira
 is now wrong about, which is Dirty's reason for its hue (CB#280). Its shape is Dirty's ring with a
@@ -370,6 +371,54 @@ Two rules carry over from `that-confirm`, which already proves the pattern:
   UA's `dialog { margin: auto }`, so a dialog lands top-left in Firefox and Chromium without it.
 
 The interaction itself — what the dialog contains and how entries are exposed — is CB#7's.
+
+## The estimate bar
+
+#27 puts a bar and one line in the entry dialog and the stop dialog, and a small bar on Today's and
+Week's rows, so the user sees whether time they log takes a ticket past its **original** estimate
+(never Jira's remaining estimate, which anyone can edit and which the app's own pushes lower).
+
+**The dialog bar** has three parts in a fixed order, each on the `--color-edge` track:
+
+| Part | Fill |
+| --- | --- |
+| Time in Jira | `--color-ink-muted` at 35% |
+| Time not pushed | `--color-pending` at 55% |
+| This entry (the stop dialog says "this run") | `--color-ink-muted` at 85% |
+
+The bar is 9px tall and fully rounded. A 1px `--color-raised` hairline separates adjacent parts.
+Its scale is the larger of the estimate and the total, so the bar never overflows. It moves live
+with the duration.
+
+Past the estimate every part keeps its own fill. One 2px `--color-failed` outline surrounds all of
+the excess, drawn outside the bar (15px tall, 3px above it): square at the estimate, rounded at the
+bar's end. The hairline between adjacent parts continues inside it. (The ticket's wording was "no
+line between the parts inside it"; the build differs, and that is open with the owner.) A 2px
+`--color-ink` mark, 19px tall, shows where the estimate ends, and appears only when the total passes
+it.
+
+One line sits under the bar: "2h 00m left of the 8h 00m estimate", or "2h 30m over the 8h 00m
+estimate" with the whole excess phrase bold in `--color-failed`. The header keeps its own figure.
+The legend is a tooltip below the bar, shown on hover and on keyboard focus only: three swatched
+figures, "4h 30m in Jira · 1h 00m not pushed · 0h 30m this entry". The bar is focusable, and its
+accessible name carries the same three figures: "Time logged: 4h 30m in Jira, 1h 00m not pushed,
+0h 30m this entry." Two states draw no bar, only the line: "No original estimate in Jira." and, for
+a ticket the app has never read, "No estimate read from Jira yet." A dialog with no summary line puts
+the bar beneath the header's last line.
+
+**The row bar** has three parts on the same track: logged time (`--color-ink-muted` at 55%) up to
+the estimate, the remaining estimate as the empty `--color-edge` track, and the excess as a
+**filled** `--color-failed` segment. It is 4px tall. Today draws it beneath the summary at 160px;
+Week draws it beneath the row total at 72px, right-aligned with the figure. Hover or focus shows
+"9h 30m logged · 1h 30m over the 8h 00m estimate", and the accessible name says the same. A ticket
+with no estimate, or never read, has no bar. Rows fill the excess where the dialog outlines it; the owner chose
+the filled excess.
+
+The owner rejected, in turn: the whole bar turning red; a red underline under the bar; fine and
+bold stripes on the excess; an outline around each excess part; two outline weights; two reds;
+a red figure or a red outline around the key in a row; the row bar under Today's figure (too much
+space); Week's row bar beneath the summary (in the mockup review); and a bar shown only near the estimate or in its own
+column.
 
 ## Measured contrast
 

@@ -280,3 +280,12 @@ export type VersionStatus = {
   latest: { version: string; url: string } | null;
   error: string;
 };
+
+/** One ticket's original estimate against the time logged on it. Null estimate: Jira holds none. */
+export interface TicketEstimate {
+  instanceId: number;
+  issueKey: string;
+  estimateSeconds: number | null;
+  inJiraSeconds: number;
+  notPushedSeconds: number;
+}

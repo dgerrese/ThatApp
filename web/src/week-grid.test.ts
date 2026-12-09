@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 
 import type { EntryTicket } from "./components/that-entry-dialog.ts";
-import type { WeekCell, WeekDay, WeekRollup, WeekRow } from "./types.ts";
-import { failuresIn, noFailures, weekGrid, weekendHasTime } from "./week-grid.ts";
+import type { TicketEstimate, WeekCell, WeekDay, WeekRollup, WeekRow } from "./types.ts";
+import { failuresIn, noFailures, ticketKey, weekGrid, weekendHasTime } from "./week-grid.ts";
 
 // The renderer builds through the global `document`, which node lacks. node --test
 // runs every file in its own process, so this global reaches no other suite.
@@ -524,4 +524,39 @@ test("hidden, the totals are the server's figures, not a sum of the visible cell
   });
   assert.equal(grid.querySelector("tbody td:last-child")?.textContent, "2h 00m");
   assert.equal(footCells(grid).at(-1)?.textContent, "2h 00m");
+});
+
+function figures(key: string, estimate: number | null): TicketEstimate {
+  return {
+    instanceId: 1,
+    issueKey: key,
+    estimateSeconds: estimate,
+    inJiraSeconds: 7200,
+    notPushedSeconds: 1800,
+  };
+}
+
+test("a row's total cell carries the small bar for its own ticket, and nothing else does", () => {
+  const estimates = new Map([
+    [ticketKey(1, "ABC-1"), figures("ABC-1", 36000)],
+    [ticketKey(1, "ABC-2"), figures("ABC-2", null)],
+  ]);
+  const grid = weekGrid(
+    rollup([row(), row({ issueKey: "ABC-2" }), row({ issueKey: "ABC-3" })]),
+    noFailures(),
+    noop,
+    { estimates },
+  );
+  const minis = [...grid.querySelectorAll("tbody tr")].map((tr) =>
+    tr.querySelectorAll("td:last-child that-estimate-mini"),
+  );
+
+  assert.equal(minis[0]?.length, 1);
+  const mini = minis[0]?.[0];
+  assert.equal(mini?.getAttribute("estimate"), "36000");
+  assert.equal(mini?.getAttribute("logged"), "9000");
+  assert.equal(mini?.getAttribute("anchor"), "end");
+  assert.equal(minis[1]?.length, 0, "a ticket with no estimate drew a bar");
+  assert.equal(minis[2]?.length, 0, "a never-read ticket drew a bar");
+  assert.equal(grid.querySelectorAll("that-estimate-mini").length, 1, "the footer drew a bar");
 });

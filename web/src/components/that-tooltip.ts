@@ -121,7 +121,9 @@ export class ThatTooltip extends HTMLElement {
     const left =
       this.getAttribute("anchor") === "end"
         ? box.right - this.offsetWidth
-        : box.left + box.width / 2 - this.offsetWidth / 2;
+        : this.getAttribute("anchor") === "start"
+          ? box.left
+          : box.left + box.width / 2 - this.offsetWidth / 2;
 
     // Above by default — the drawing's .tip — falling back below when there
     // is not enough room, the drawing's own .tip.below (prototype line 144).

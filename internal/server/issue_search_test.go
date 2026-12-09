@@ -144,7 +144,8 @@ func jiraSearchAndIssueServer(t *testing.T, issueStatus int) *httptest.Server {
 				return
 			}
 			_, _ = w.Write([]byte(`{"key":"WORK-1","fields":{"summary":"Exact hit",` +
-				`"status":{"name":"To Do"}}}`))
+				`"status":{"name":"To Do"},` +
+				`"timetracking":{"originalEstimateSeconds":28800,"timeSpentSeconds":3600}}}`))
 		case r.URL.Path == "/rest/api/3/search/jql":
 			_, _ = w.Write([]byte(`{"issues":[{"key":"WORK-1","fields":{` +
 				`"summary":"Text hit","status":{"name":"To Do"}}}]}`))
@@ -261,4 +262,5 @@ func TestSearchFillsTheIssueCache(t *testing.T) {
 	if got := weekSummaryOf(t, srv, db, inst.ID, "WORK-1"); got != "Exact hit" {
 		t.Errorf("week summary = %q, want %q", got, "Exact hit")
 	}
+	requireCachedFigures(t, db, inst.ID, "WORK-1")
 }
