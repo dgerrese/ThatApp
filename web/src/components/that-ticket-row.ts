@@ -440,15 +440,15 @@ export class ThatTicketRow extends HTMLElement {
    * stay dotless (a per-instance card, whose heading already carries the dot).
    */
   private detailsTicket(): DetailsTicket {
+    const { instanceId, instanceName, issueKey, summary } = this.ticket();
     const position = this.position("instance-position") ?? this.position("details-position");
-    const summary = this.getAttribute("summary") ?? "";
 
     return {
-      instanceId: Number(this.getAttribute("instance-id") ?? "0"),
-      issueKey: this.getAttribute("key") ?? "",
-      instanceName: this.getAttribute("instance-name") ?? "",
+      instanceId,
+      instanceName,
+      issueKey,
+      summary,
       ...(position === undefined ? {} : { instancePosition: position }),
-      ...(summary === "" ? {} : { summary }),
     };
   }
 
