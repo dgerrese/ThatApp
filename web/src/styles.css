@@ -521,6 +521,7 @@ that-toasts:not(:defined) {
   align-items: center;
   gap: 4px 10px;
   font-size: 13px;
+  line-height: normal;
   color: var(--color-ink-muted);
 }
 .est-line b {
