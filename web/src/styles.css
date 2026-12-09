@@ -631,9 +631,3 @@ dd > that-estimate {
   max-width: 100%;
   height: auto;
 }
-.that-rich strong {
-  font-weight: 700;
-}
-.that-rich em {
-  font-style: italic;
-}

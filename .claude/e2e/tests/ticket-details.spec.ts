@@ -356,6 +356,14 @@ test("the modal stops at the window's height", async ({ page }) => {
   expect(await scroller.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
 });
 
+test("strong is bold and em is italic without rules of their own", async ({ page }) => {
+  const m = await openWith(page, "<p><strong>s</strong><em>e</em></p>");
+  const style = (sel: string, prop: "fontWeight" | "fontStyle") =>
+    m.locator(sel).evaluate((e, p) => getComputedStyle(e)[p], prop);
+  expect(await style(".that-rich strong", "fontWeight")).toBe("700");
+  expect(await style(".that-rich em", "fontStyle")).toBe("italic");
+});
+
 test("code blocks keep their line breaks", async ({ page }) => {
   const m = await openWith(page, "<pre><code>a\nb</code></pre>");
   const pre = m.locator(".that-rich pre");
