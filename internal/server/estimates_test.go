@@ -89,7 +89,7 @@ func TestTicketEstimates(t *testing.T) {
 }
 
 func TestGetEstimates(t *testing.T) {
-	srv, db, _ := serverInZone(t, "UTC", time.Date(2026, 9, 9, 12, 0, 0, 0, time.UTC))
+	srv, db, inst := serverInZone(t, "UTC", time.Date(2026, 9, 9, 12, 0, 0, 0, time.UTC))
 
 	get := func() string {
 		rec := callWeek(t, srv, "/api/estimates")
@@ -106,8 +106,12 @@ func TestGetEstimates(t *testing.T) {
 
 	spent, est := 16200, 28800
 	cacheSummaries(t, db,
-		store.CachedIssue{InstanceID: 1, IssueKey: "NW-812", TimeSpentSeconds: &spent, OriginalEstimateSeconds: &est},
-		store.CachedIssue{InstanceID: 1, IssueKey: "NW-9", TimeSpentSeconds: &spent})
+		store.CachedIssue{InstanceID: inst.ID, IssueKey: "NW-812", TimeSpentSeconds: &spent, OriginalEstimateSeconds: &est},
+		store.CachedIssue{InstanceID: inst.ID, IssueKey: "NW-9", TimeSpentSeconds: &spent})
+	seedEntry(t, db, store.EntryInput{
+		InstanceID: inst.ID, IssueKey: "NW-812", Day: "2026-09-09",
+		StartedAt: time.Date(2026, 9, 9, 9, 0, 0, 0, time.UTC), Seconds: 1800,
+	})
 
 	var got struct {
 		Estimates []map[string]any `json:"estimates"`
@@ -120,8 +124,8 @@ func TestGetEstimates(t *testing.T) {
 	}
 	first, second := got.Estimates[0], got.Estimates[1]
 	if first["issueKey"] != "NW-812" || first["estimateSeconds"] != float64(28800) ||
-		first["inJiraSeconds"] != float64(16200) || first["notPushedSeconds"] != float64(0) ||
-		first["instanceId"] != float64(1) {
+		first["inJiraSeconds"] != float64(16200) || first["notPushedSeconds"] != float64(1800) ||
+		first["instanceId"] != float64(inst.ID) {
 		t.Fatalf("first item: %v", first)
 	}
 	if v, ok := second["estimateSeconds"]; !ok || v != nil {
