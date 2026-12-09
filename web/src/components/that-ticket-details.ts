@@ -2,10 +2,11 @@ import "./that-alert";
 import "./that-button";
 import "./that-tooltip";
 import { messageOf } from "../alert";
-import { getIssueDetails, listEstimates } from "../api";
+import { getIssueComments, getIssueDetails, listEstimates } from "../api";
 import { detailsLayout, setDetailsLayout } from "../details-layout";
 import { estimateFor } from "../estimate";
 import { renderedDescription } from "../rendered-html";
+import { appendPage, paintComments, type CommentsState } from "../ticket-comments";
 import { paintBody, paintHeader, type DetailsState } from "../ticket-details";
 import type { DetailsTicket, IssueDetails, TicketEstimate } from "../types";
 import { ThatEstimate } from "./that-estimate";
@@ -17,6 +18,9 @@ export class ThatTicketDetails extends HTMLElement {
   private dialog = document.createElement("dialog");
   private head = document.createElement("div");
   private controller: AbortController | undefined;
+  private commentsController: AbortController | undefined;
+  private commentsSection = document.createElement("section");
+  private comments: CommentsState = { kind: "loading" };
   private state: DetailsState = { kind: "loading" };
   private layout = detailsLayout();
   private toggleButton: HTMLElement | null = null;
@@ -33,6 +37,7 @@ export class ThatTicketDetails extends HTMLElement {
     this.paint(null);
     this.dialog.addEventListener("close", () => {
       this.controller?.abort();
+      this.commentsController?.abort();
       this.remove();
       // An opener that is gone (a search hit's key once the panel closed) leaves focus on the body; it must not be lost.
       if (document.activeElement === document.body) {
@@ -50,15 +55,21 @@ export class ThatTicketDetails extends HTMLElement {
     paintHeader(this.head, ticket, details, () => {
       this.dialog.close();
     });
-    const painted = paintBody(this.dialog, this.state, this.layout, {
-      retry: () => void this.load(),
-      toggle: () => {
-        this.layout = this.layout === "above" ? "beside" : "above";
-        setDetailsLayout(this.layout);
-        this.paintLoaded();
-        this.toggleButton?.focus();
+    const painted = paintBody(
+      this.dialog,
+      this.state,
+      this.layout,
+      {
+        retry: () => void this.load(),
+        toggle: () => {
+          this.layout = this.layout === "above" ? "beside" : "above";
+          setDetailsLayout(this.layout);
+          this.paintLoaded();
+          this.toggleButton?.focus();
+        },
       },
-    });
+      this.commentsSection,
+    );
     const { host } = painted;
     this.toggleButton = painted.toggle;
     // A repaint replaces the focused control; the close button is the stable place to land.
@@ -72,7 +83,56 @@ export class ThatTicketDetails extends HTMLElement {
   }
 
   private paintLoaded(): ThatEstimate | null {
-    return this.paint(this.state.kind === "loaded" ? this.state.details : null);
+    const host = this.paint(this.state.kind === "loaded" ? this.state.details : null);
+    this.paintComments();
+
+    return host;
+  }
+
+  private paintComments(): void {
+    const ticket = this.ticket;
+    if (ticket === undefined || this.state.kind !== "loaded") return;
+    paintComments(
+      this.commentsSection,
+      this.comments,
+      { instanceId: ticket.instanceId, siteUrl: this.state.details.siteUrl, now: new Date() },
+      { retry: () => void this.loadComments(0), more: () => void this.loadMore() },
+    );
+  }
+
+  private loadMore(): Promise<void> {
+    if (this.comments.kind !== "loaded" || this.comments.more === "loading")
+      return Promise.resolve();
+
+    return this.loadComments(this.comments.comments.length);
+  }
+
+  /** Comments run on their own controller: paging or Retry never reloads the details or moves the scroll. */
+  private async loadComments(startAt: number): Promise<void> {
+    const ticket = this.ticket;
+    if (ticket === undefined) return;
+    this.commentsController?.abort();
+    const { signal } = (this.commentsController = new AbortController());
+    const shown = this.comments.kind === "loaded" ? this.comments : null;
+    if (startAt > 0 && shown !== null) {
+      this.comments = { ...shown, more: "loading" };
+    } else {
+      this.comments = { kind: "loading" };
+    }
+    this.paintComments();
+    try {
+      const page = await getIssueComments(ticket.instanceId, ticket.issueKey, startAt, signal);
+      if (signal.aborted) return;
+      const next = appendPage(startAt > 0 && shown !== null ? shown.comments : [], page);
+      this.comments = { kind: "loaded", ...next, more: "idle" };
+    } catch (error) {
+      if (signal.aborted) return;
+      this.comments =
+        startAt > 0 && shown !== null
+          ? { ...shown, more: { failed: messageOf(error) } }
+          : { kind: "failed", message: messageOf(error) };
+    }
+    this.paintComments();
   }
 
   private async load(): Promise<void> {
@@ -82,6 +142,8 @@ export class ThatTicketDetails extends HTMLElement {
 
     this.state = { kind: "loading" };
     this.figures = undefined;
+    this.comments = { kind: "loading" };
+    void this.loadComments(0);
     this.paint(null);
     try {
       const details = await getIssueDetails(ticket.instanceId, ticket.issueKey, signal);

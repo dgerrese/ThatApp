@@ -103,11 +103,64 @@ function cancelled(page: Page): string[] {
   return urls;
 }
 
+const PEOPLE = [
+  { accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Mark Jansen" },
+  { accountId: "acct-sanne", displayName: "Sanne de Vries" },
+  { accountId: "acct-omar", displayName: "Omar Haddad" },
+  { accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Mark Jansen" },
+  { accountId: "acct-li", displayName: "Li Wei" },
+];
+const NOW = Date.parse("2026-12-09T12:00:00Z");
+
+/** Comment n of a thread: n hours before a fixed instant, so a higher n is newer. Times are never asserted: the real clock decides their words. */
+const cmt = (n: number, over: Record<string, unknown> = {}) => ({
+  id: String(10000 + n),
+  author: PEOPLE[n % PEOPLE.length],
+  created: new Date(NOW - (100 - n) * 3600_000).toISOString(),
+  bodyHtml: `<p>Comment ${n}</p>`,
+  ...over,
+});
+/** Newest first, as Jira's page is. */
+const thread = (from: number, to: number) =>
+  Array.from({ length: from - to + 1 }, (_, i) => cmt(from - i));
+const pageOf = (startAt: number, total: number, comments: unknown[]): Answer => ({
+  status: 200,
+  json: { startAt, total, comments },
+});
+
+/** Each request takes the next answer, the last repeats. Returns the startAt of every request. */
+async function commentsRoute(page: Page, key: string, ...answers: Answer[]): Promise<number[]> {
+  const starts: number[] = [];
+  await page.route(`**/api/issues/1/${key}/comments**`, async (route) => {
+    const answer = answers[Math.min(starts.length, answers.length - 1)];
+    starts.push(Number(new URL(route.request().url()).searchParams.get("startAt") ?? "0"));
+    if (answer === undefined) throw new Error("no answer");
+    await answer.hold?.promise;
+    await route.fulfill({ status: answer.status, json: answer.json });
+  });
+
+  return starts;
+}
+
+async function openWithComments(page: Page, ...answers: Answer[]): Promise<{ m: Locator; starts: number[] }> {
+  await detailsRoute(page, "NW-812", ok("NW-812", { descriptionHtml: LONG_HTML }));
+  const starts = await commentsRoute(page, "NW-812", ...answers);
+  await page.goto("/today");
+  await key(page, "NW-812").click();
+
+  return { m: modal(page, "NW-812"), starts };
+}
+
+const LONG_HTML = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} of a long description.</p>`).join("");
+
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (error) => {
     throw error;
   });
   await stubToday(page);
+  await page.route("**/api/issues/1/*/comments**", (route) =>
+    route.fulfill({ status: 200, json: { startAt: 0, total: 0, comments: [] } }),
+  );
 });
 
 const modal = (page: Page, key: string): Locator =>
@@ -815,4 +868,142 @@ test("the stop dialog's key opens the modal above it, and Escape closes only the
   await expect(m).toHaveCount(0);
   await expect(stop).toHaveAttribute("open", "");
   await expect(k).toBeFocused();
+});
+
+const ITEMS = "[data-comment-id]";
+const heading = (m: Locator): Locator => m.locator("h3", { hasText: "Comments" });
+const older = (m: Locator): Locator => m.locator("[data-older]");
+
+test("the latest 10 comments, newest first, with the count and the older button", async ({ page }) => {
+  const { m, starts } = await openWithComments(page, pageOf(0, 14, thread(14, 5)));
+  await expect(heading(m)).toHaveText("Comments 10 of 14");
+  await expect(m.locator(ITEMS)).toHaveCount(10);
+  await expect(m.locator(ITEMS).first()).toHaveAttribute("data-comment-id", "10014");
+  await expect(m.locator(ITEMS).last()).toHaveAttribute("data-comment-id", "10005");
+  await expect(older(m)).toHaveText("Show 4 older comments");
+  expect(starts).toEqual([0]);
+});
+
+test("Show older appends the next page in place", async ({ page }) => {
+  // Page 2 repeats comment 5, as a comment posted in between would make it.
+  const { m, starts } = await openWithComments(
+    page,
+    pageOf(0, 14, thread(14, 5)),
+    pageOf(10, 14, thread(5, 1)),
+  );
+  const scroller = m.locator("[data-details-body]");
+  await expect(older(m)).toBeVisible();
+  await scroller.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  const before = await scroller.evaluate((e) => e.scrollTop);
+  expect(before).toBeGreaterThan(0);
+  await older(m).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(m.locator(ITEMS)).toHaveCount(14);
+  await expect(m.locator('[data-comment-id="10005"]')).toHaveCount(1);
+  await expect(heading(m)).toHaveText("Comments 14");
+  await expect(older(m)).toHaveCount(0);
+  await expect(m.locator('[data-comment-id="10004"]')).toBeFocused();
+  expect(starts).toEqual([0, 10]);
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBeGreaterThanOrEqual(before);
+});
+
+test("with 25 comments the button stays focused and reads Show 10, then Show 5", async ({ page }) => {
+  const { m, starts } = await openWithComments(
+    page,
+    pageOf(0, 25, thread(25, 16)),
+    pageOf(10, 25, thread(15, 6)),
+    pageOf(20, 25, thread(5, 1)),
+  );
+  await expect(older(m)).toHaveText("Show 10 older comments");
+  await older(m).focus();
+  await page.keyboard.press("Enter");
+  await expect(m.locator(ITEMS)).toHaveCount(20);
+  await expect(older(m)).toHaveText("Show 5 older comments");
+  await expect(older(m)).toBeFocused();
+  expect(starts).toEqual([0, 10]);
+});
+
+test("a comments failure says what failed, keeps the modal working, and Retry loads them without reloading the details", async ({
+  page,
+}) => {
+  const detailCalls: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/issues/1/NW-812")) detailCalls.push(r.url());
+  });
+  const { m } = await openWithComments(
+    page,
+    { status: 502, json: { code: "instance_unreachable", message: "Jira did not answer" } },
+    pageOf(0, 3, thread(3, 1)),
+  );
+  await expect(m).toContainText("Could not read the comments: Jira did not answer");
+  await expect(m).toContainText("Paragraph 0 of a long description.");
+  await expect(m.locator("that-estimate [data-line]")).toBeVisible();
+  await m.getByRole("button", { name: "show details beside" }).click();
+  await expect(m).toHaveAttribute("data-layout", "beside");
+  await m.getByRole("button", { name: "show details above" }).click();
+
+  const scroller = m.locator("[data-details-body]");
+  await scroller.evaluate((e) => e.scrollTo(0, 300));
+  const before = await scroller.evaluate((e) => e.scrollTop);
+  // dispatched, not clicked: a click would scroll the button into view and hide a scroll jump
+  await m.locator("that-button").dispatchEvent("click");
+  await expect(m.locator(ITEMS)).toHaveCount(3);
+  expect(detailCalls).toHaveLength(1);
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBe(before);
+});
+
+test("a later page failure keeps the shown comments and retries that page", async ({ page }) => {
+  const { m, starts } = await openWithComments(
+    page,
+    pageOf(0, 14, thread(14, 5)),
+    { status: 502, json: { code: "instance_unreachable", message: "down" } },
+    pageOf(10, 14, thread(4, 1)),
+  );
+  await older(m).click();
+  await expect(m).toContainText("Could not read the comments: down");
+  await expect(m.locator(ITEMS)).toHaveCount(10);
+  await expect(older(m)).toHaveCount(0);
+  await expect(m.getByRole("button", { name: "Retry" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(m.locator(ITEMS)).toHaveCount(14);
+  expect(starts).toEqual([0, 10, 10]);
+});
+
+test("a page that adds nothing ends the paging", async ({ page }) => {
+  const { m } = await openWithComments(page, pageOf(0, 14, thread(14, 5)), pageOf(10, 14, []));
+  await older(m).click();
+  await expect(older(m)).toHaveCount(0);
+  await expect(heading(m)).toHaveText("Comments 10");
+  await expect(m.locator(ITEMS)).toHaveCount(10);
+});
+
+test("closing while the comments load cancels them", async ({ page }) => {
+  const hold = gate();
+  const aborted = cancelled(page);
+  const { m } = await openWithComments(page, { ...pageOf(0, 14, thread(14, 5)), hold });
+  await expect(m).toContainText("Loading comments…");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect.poll(() => aborted.some((u) => u.includes("/comments"))).toBe(true);
+  hold.release();
+  await page.waitForTimeout(300);
+});
+
+test("the comments scroll with the description, above and beside", async ({ page }) => {
+  const { m } = await openWithComments(page, pageOf(0, 14, thread(14, 5)));
+  const list = m.locator("ul", { has: page.locator(ITEMS) });
+  await expect(list).toBeVisible();
+  expect(
+    await list.evaluate((e) => e.closest(".overflow-y-auto")?.hasAttribute("data-details-body")),
+  ).toBe(true);
+
+  await m.getByRole("button", { name: "show details beside" }).click();
+  await expect(m).toHaveAttribute("data-layout", "beside");
+  expect(await list.evaluate((e) => e.closest("aside"))).toBeNull();
+  expect(
+    await list.evaluate(
+      (e) => e.closest(".overflow-y-auto")?.parentElement?.hasAttribute("data-details-body"),
+    ),
+  ).toBe(true);
 });

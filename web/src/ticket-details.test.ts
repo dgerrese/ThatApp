@@ -196,3 +196,32 @@ test("a repaint moves the description's image instead of building it again", () 
   assert.equal(dialog.querySelector("img") === first, true);
   assert.equal(first === null, false);
 });
+
+function probe(): HTMLElement {
+  const section = doc.createElement("section");
+  section.setAttribute("data-probe", "");
+
+  return section as unknown as HTMLElement;
+}
+
+test("the comments section follows the description, in the text column beside", () => {
+  const above = doc.createElement("dialog") as unknown as HTMLDialogElement;
+  const a = probe();
+  paintBody(above, loaded(), "above", noop, a);
+  assert.equal(a.previousElementSibling?.querySelector(".that-rich")?.textContent, "Body text");
+  assert.equal(a.parentElement?.hasAttribute("data-details-body"), true);
+
+  const beside = doc.createElement("dialog") as unknown as HTMLDialogElement;
+  const b = probe();
+  paintBody(beside, loaded(), "beside", noop, b);
+  assert.equal(b.closest("aside") === null, true);
+  assert.equal(b.previousElementSibling?.querySelector(".that-rich")?.textContent, "Body text");
+});
+
+test("one comments section survives a layout change", () => {
+  const dialog = doc.createElement("dialog") as unknown as HTMLDialogElement;
+  const p = probe();
+  paintBody(dialog, loaded(), "beside", noop, p);
+  paintBody(dialog, loaded(), "above", noop, p);
+  assert.equal(dialog.querySelectorAll("[data-probe]").length, 1);
+});
