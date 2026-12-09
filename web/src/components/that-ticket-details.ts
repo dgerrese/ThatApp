@@ -20,8 +20,8 @@ export class ThatTicketDetails extends HTMLElement {
   private controller: AbortController | undefined;
   private state: DetailsState = { kind: "loading" };
   private layout = detailsLayout();
-  /** undefined until the estimates are read; null when Jira was never read for the ticket. */
   private toggleButton: HTMLElement | null = null;
+  /** undefined until the estimates are read; null when Jira was never read for the ticket. */
   private figures: TicketEstimate | null | undefined;
 
   connectedCallback(): void {

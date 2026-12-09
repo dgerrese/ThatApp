@@ -622,7 +622,6 @@ dd > that-estimate {
   border-radius: 4px;
   background: var(--color-surface);
   overflow-x: auto;
-  white-space: pre;
 }
 .that-rich pre code {
   background: none;

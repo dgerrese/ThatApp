@@ -343,8 +343,9 @@ test("the description is sanitised", async ({ page }) => {
   page.on("request", (r) => {
     if (/evil\.test|jira\.example\.test\/(secure|f)/.test(r.url())) evil.push(r.url());
   });
+  // A 404 makes the probe image fail, so a surviving onerror would run.
   await page.route("**/api/instances/1/image**", (route) =>
-    route.fulfill({ status: 200, contentType: "image/png", body: PNG }),
+    route.fulfill({ status: 404, body: "" }),
   );
   await page.goto("/today");
   expect(await page.evaluate(() => typeof Element.prototype.setHTML)).toBe("function");
@@ -442,4 +443,17 @@ test("description links open in a new tab, and a relative link without a site is
   const second = modal(page, "NW-806");
   await expect(second.locator(".that-rich")).toContainText("rel-text");
   await expect(second.locator(".that-rich a")).toHaveCount(0);
+});
+
+test("opened from a Today card, the header carries the instance's dot, and the key cell none", async ({
+  page,
+}) => {
+  const m = await openWith(page, "<p>Body</p>");
+  const headerDot = m.locator("> div:first-child i");
+  await expect(headerDot).toHaveCount(1);
+  const colour = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
+  const cardDot = page.locator("section[aria-labelledby='today-instance-1'] > div > span").first();
+  expect(await colour(headerDot)).toBe(await colour(cardDot));
+  // No holder span around the key: the dot sits in the card heading, not the key cell.
+  expect(await key(page, "NW-812").evaluate((e) => e.parentElement?.localName)).toBe("td");
 });

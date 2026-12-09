@@ -423,16 +423,31 @@ export class ThatTicketRow extends HTMLElement {
     );
   }
 
-  private detailsTicket(): DetailsTicket {
-    const declared = this.getAttribute("instance-position")?.trim() ?? "";
+  /**
+   * A whole number, or undefined: null, "" and anything Number() reads as NaN or a
+   * fraction are refused. Number() would read null and "" as 0 and paint the first
+   * instance's hue on a row that never claimed one.
+   */
+  private position(attribute: string): number | undefined {
+    const declared = this.getAttribute(attribute)?.trim() ?? "";
     const position = declared === "" ? Number.NaN : Number(declared);
+
+    return Number.isInteger(position) ? position : undefined;
+  }
+
+  /**
+   * `details-position` gives the modal's header its dot where the key cell must
+   * stay dotless (a per-instance card, whose heading already carries the dot).
+   */
+  private detailsTicket(): DetailsTicket {
+    const position = this.position("instance-position") ?? this.position("details-position");
     const summary = this.getAttribute("summary") ?? "";
 
     return {
       instanceId: Number(this.getAttribute("instance-id") ?? "0"),
       issueKey: this.getAttribute("key") ?? "",
       instanceName: this.getAttribute("instance-name") ?? "",
-      ...(Number.isInteger(position) ? { instancePosition: position } : {}),
+      ...(position === undefined ? {} : { instancePosition: position }),
       ...(summary === "" ? {} : { summary }),
     };
   }
@@ -505,11 +520,8 @@ export class ThatTicketRow extends HTMLElement {
    */
   private keyContent(url: string): HTMLElement {
     const label = this.keyLabel(url);
-    const ticket = this.detailsTicket();
-    markDetailsKey(label, ticket);
-    // A whole number, or no dot at all: detailsTicket() refuses null, "" and
-    // anything Number() reads as NaN or a fraction.
-    const position = ticket.instancePosition;
+    markDetailsKey(label, this.detailsTicket());
+    const position = this.position("instance-position");
     if (position === undefined) return label;
 
     const holder = document.createElement("span");
