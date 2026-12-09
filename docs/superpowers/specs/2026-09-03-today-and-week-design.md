@@ -96,7 +96,7 @@ which is the whole thing the spacing rule exists to prevent.
     It stays open while boxes are toggled.
   - **What it combines.** Choices inside a section combine with OR, sections with AND. A section
     with nothing ticked does not narrow. A count is what ticking that box would show given the other
-    sections' choices, never its own; a choice at 0 is dimmed (opacity .5) and stays clickable.
+    sections' choices, never its own; a choice at 0 is dimmed by its colour (muted ink, never opacity) and stays clickable.
     *Logged today* means the row's figure is above zero, or its ticket has the running timer.
   - **What it leaves alone.** Pinned and the search results are never filtered. An error card never
     hides under any filter, so a filter cannot hide a failure. The "No issues assigned." and "All
@@ -128,9 +128,13 @@ which is the whole thing the spacing rule exists to prevent.
   - **Open with the owner.** (1) A stopped run that kept no time leaves "Logged today" the moment it
     stops; one that kept time stays and is judged by the entries read. (2) A stored *Logged today*
     is not applied until the entries are read, and not at all while that read fails. (3) The
-    nothing-matches line can show beside a visible error card. (4) The dimmed zero choices (opacity .5, as
-    drawn) fall below the 4.5:1 text floor: dark, label 4.76:1 and count 2.74:1; light, label 3.45:1
-    and count 2.26:1, against the panel ground.
+    nothing-matches line can show beside a visible error card. (4) **A forced difference from the drawing:** the drawing dims a
+    zero choice with opacity .5, which measured 3.45:1 (label) and 2.26:1 (count) in light and 4.76:1
+    and 2.74:1 in dark against the panel. The build and the prototype dim by colour instead: the
+    label takes muted ink like the count, and both measure 6.89:1 (light) and 6.97:1 (dark) at rest,
+    5.48:1 and 5.13:1 on the hover wash. (5) With a stored "Logged today" the load-time
+    announcement ("Showing n of m assigned issues") is made when the list really narrows once the
+    entries are read; accepted.
 
 ## Week
 

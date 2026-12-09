@@ -451,7 +451,7 @@
   .m-menu .tbtn.m-active { color: var(--ink); background: color-mix(in oklab, var(--pri) 16%, transparent); }
   .m-pop label { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-sm); font-size: 14px; cursor: pointer; }
   .m-pop label:hover { background: var(--hover); }
-  .m-pop label.m-zero { opacity: .5; }
+  .m-pop label.m-zero { color: var(--ink-muted); } /* the drawing's opacity .5 fails the 4.5:1 floor */
   .m-pop label .m-n { margin-left: auto; font-family: 'Chivo Mono', monospace; color: var(--ink-muted); font-size: 13px; }
   .m-pop .m-popfoot { border-top: 1px solid var(--edge); margin-top: 4px; padding: 6px 4px 2px; display: flex; justify-content: flex-end; }
   .m-cue { font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
