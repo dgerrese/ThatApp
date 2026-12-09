@@ -570,6 +570,67 @@ test.describe("Today's rows draw the small bar", () => {
   });
 });
 
+test.describe("Today keeps its bars while the figures are in flight", () => {
+  const refreshButton = (page: Page): Locator => page.getByRole("button", { name: "Refresh" });
+  const A = "5h 30m logged · 2h 30m left of the 8h 00m estimate";
+  const B = "7h 00m logged · 1h 00m left of the 8h 00m estimate";
+
+  /** Answers GET /api/estimates in call order; each answer waits for its gate. */
+  async function gated(page: Page, answers: Figures[][], gates: Promise<void>[]): Promise<void> {
+    let call = 0;
+    await page.route("**/api/estimates", async (route) => {
+      const mine = call++;
+      await gates[mine];
+      await route.fulfill({ status: 200, json: { estimates: answers[mine] ?? [] } });
+    });
+  }
+
+  test("a refresh redraws the rows without blanking their bars", async ({ page }) => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await stub(page, { estimates: () => [] });
+    await gated(page, [[figures(4.5 * H, H)], [figures(4.5 * H, H)]], [Promise.resolve(), held]);
+    await page.goto("/today");
+    await expect(miniTip(page, "WORK-412")).toHaveText(A);
+
+    await refreshButton(page).click();
+    await expect(refreshButton(page)).toBeEnabled();
+    await expect(miniOf(page, "WORK-412")).toHaveCount(1);
+    await expect(miniTip(page, "WORK-412")).toHaveText(A);
+    release();
+  });
+
+  test("an older answer that lands last does not overwrite a newer one", async ({ page }) => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await stub(page, { estimates: () => [] });
+    await gated(page, [[figures(4.5 * H, H)], [figures(6 * H, H)]], [held, Promise.resolve()]);
+    await page.goto("/today");
+    await expect(rowOf(page, "WORK-412")).toBeVisible();
+
+    await refreshButton(page).click();
+    await expect(miniTip(page, "WORK-412")).toHaveText(B);
+    release();
+    await page.waitForTimeout(300);
+    await expect(miniTip(page, "WORK-412")).toHaveText(B);
+  });
+
+  test("rows that arrive after the figures did still get their bars", async ({ page }) => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await stub(page, { estimates: () => [figures(4.5 * H, H)] });
+    await page.route("**/api/issues", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const landed = page.waitForResponse("**/api/estimates");
+    await page.goto("/today", { waitUntil: "commit" });
+    await landed;
+    release();
+    await expect(miniTip(page, "WORK-412")).toHaveText(A);
+  });
+});
+
 test.describe("Week's rows draw the small bar", () => {
   const START = "2026-09-07";
   const cells = (seconds: number) =>

@@ -476,7 +476,6 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   void refreshTotals(regions);
   void refreshEstimates(regions);
   await refreshResults(regions);
-  void refreshEstimates(regions);
 }
 
 /**
