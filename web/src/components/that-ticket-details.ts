@@ -114,7 +114,8 @@ export class ThatTicketDetails extends HTMLElement {
     this.commentsController?.abort();
     const { signal } = (this.commentsController = new AbortController());
     const shown = this.comments.kind === "loaded" ? this.comments : null;
-    if (startAt > 0 && shown !== null) {
+    const paging = startAt > 0 && shown !== null;
+    if (paging) {
       this.comments = { ...shown, more: "loading" };
     } else {
       this.comments = { kind: "loading" };
@@ -123,14 +124,13 @@ export class ThatTicketDetails extends HTMLElement {
     try {
       const page = await getIssueComments(ticket.instanceId, ticket.issueKey, startAt, signal);
       if (signal.aborted) return;
-      const next = appendPage(startAt > 0 && shown !== null ? shown.comments : [], page);
+      const next = appendPage(paging ? shown.comments : [], page);
       this.comments = { kind: "loaded", ...next, more: "idle" };
     } catch (error) {
       if (signal.aborted) return;
-      this.comments =
-        startAt > 0 && shown !== null
-          ? { ...shown, more: { failed: messageOf(error) } }
-          : { kind: "failed", message: messageOf(error) };
+      this.comments = paging
+        ? { ...shown, more: { failed: messageOf(error) } }
+        : { kind: "failed", message: messageOf(error) };
     }
     this.paintComments();
   }
@@ -142,7 +142,6 @@ export class ThatTicketDetails extends HTMLElement {
 
     this.state = { kind: "loading" };
     this.figures = undefined;
-    this.comments = { kind: "loading" };
     void this.loadComments(0);
     this.paint(null);
     try {

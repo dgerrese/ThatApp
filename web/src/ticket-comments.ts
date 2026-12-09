@@ -1,6 +1,6 @@
 import { alertFor } from "./alert.ts";
 import { paintAvatar } from "./avatar.ts";
-import { commentTime } from "./format.ts";
+import { clockTime, MONTHS } from "./format.ts";
 import { renderedDescription } from "./rendered-html.ts";
 import type { CommentPage, IssueComment } from "./types.ts";
 
@@ -17,6 +17,43 @@ export type CommentsState =
 const PAGE_SIZE = 10;
 const LABEL = "text-[11.5px] font-bold tracking-[0.14em] uppercase text-ink-muted";
 const MUTED = "text-sm text-ink-muted";
+
+const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "always" });
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+
+/**
+ * A comment's moment, browser-local like `clockTime`: "just now", "2 hours ago",
+ * "today, 09:05", "yesterday, 16:40", "4 Nov, 17:15", "31 Dec 2025, 09:00".
+ * Yesterday is the previous calendar date, never `now - 24h`: a DST night is
+ * 23 or 25 hours long. The month is sliced from `MONTHS` because
+ * `Intl.DateTimeFormat("en-GB")` spells September "Sept".
+ */
+export function commentTime(created: Date, now: Date): string {
+  const age = now.getTime() - created.getTime();
+  if (age < MINUTE_MS) return "just now";
+  // 4 hours is the largest limit that keeps the drawing's "3 hours ago" beside "today, 09:05".
+  if (age < 4 * HOUR_MS) {
+    return age < HOUR_MS
+      ? RELATIVE.format(-Math.floor(age / MINUTE_MS), "minute")
+      : RELATIVE.format(-Math.floor(age / HOUR_MS), "hour");
+  }
+
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+  const clock = clockTime(created);
+  if (sameDay(created, now)) return `today, ${clock}`;
+  if (sameDay(created, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) {
+    return `yesterday, ${clock}`;
+  }
+  const date = `${String(created.getDate())} ${MONTHS[created.getMonth()]?.slice(0, 3) ?? ""}`;
+
+  return created.getFullYear() === now.getFullYear()
+    ? `${date}, ${clock}`
+    : `${date} ${String(created.getFullYear())}, ${clock}`;
+}
 
 export function countLabel(shown: number, total: number): string {
   if (total === 0) return "";
@@ -158,9 +195,7 @@ export function paintComments(
       button.setAttribute("type", "button");
       button.dataset["older"] = "";
       if (state.more === "loading") button.setAttribute("aria-disabled", "true");
-      button.addEventListener("click", () => {
-        if (button.getAttribute("aria-disabled") !== "true") on.more();
-      });
+      button.addEventListener("click", on.more);
       parts.push(button);
     }
   }
