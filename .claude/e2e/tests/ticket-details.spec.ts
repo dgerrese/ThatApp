@@ -242,6 +242,20 @@ test("focus moves into the modal, Escape closes it, and focus returns to the key
   await expect(key(page, "NW-812")).toBeFocused();
 });
 
+test("the dialog's line height is 1.5 times its font size, as in the drawing", async ({ page }) => {
+  await detailsRoute(page, "NW-812", ok("NW-812"));
+  await page.goto("/today");
+  await key(page, "NW-812").click();
+  const m = modal(page, "NW-812");
+  await expect(m).toContainText("Description of NW-812");
+  const [lineHeight, fontSize] = await m.evaluate((e) => {
+    const style = getComputedStyle(e);
+
+    return [parseFloat(style.lineHeight), parseFloat(style.fontSize)];
+  });
+  expect(lineHeight / fontSize).toBeCloseTo(1.5, 5);
+});
+
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
@@ -530,6 +544,17 @@ test.describe("Week key", () => {
   });
 });
 
+test("Week: Escape closes the modal and focus returns to the Week key", async ({ page }) => {
+  await stubWeek(page);
+  await detailsRoute(page, "NW-812", ok("NW-812"));
+  await page.goto("/week");
+  await key(page, "NW-812").click();
+  await expect(modal(page, "NW-812")).toContainText("Description of NW-812");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(key(page, "NW-812")).toBeFocused();
+});
+
 test("Today middle-click on a key opens Jira, not the modal", async ({ page, context }) => {
   await page.goto("/today");
   const opened = context.waitForEvent("page");
@@ -569,6 +594,40 @@ test.describe("search key", () => {
     await expect(m).toBeVisible();
     await expect(headerDot(m)).toHaveCount(1);
     await expect(page.locator("dialog[open]")).toHaveCount(1);
+  });
+
+  test("Escape closes the modal; the search panel has closed, so focus rests on the body", async ({ page }) => {
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          results: [
+            {
+              instanceId: 1,
+              instanceName: "Ridgeline",
+              instancePosition: 1,
+              key: "SRCH-1",
+              summary: "Found it",
+              status: "To Do",
+              url: "https://jira.example.test/browse/SRCH-1",
+            },
+          ],
+          errors: [],
+        },
+      }),
+    );
+    await detailsRoute(page, "SRCH-1", ok("SRCH-1"));
+    await page.goto("/today");
+    const field = page.getByRole("textbox", { name: "Search all instances" });
+    await field.fill("srch");
+    await key(page, "SRCH-1").click();
+    await expect(modal(page, "SRCH-1")).toContainText("Description of SRCH-1");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    // The panel closed on focusout when the modal took focus, so the key is gone and nothing is
+    // left to return to: focus rests on the body.
+    await expect(key(page, "SRCH-1")).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   });
 
   test("Ctrl-click opens Jira, not the modal", async ({ page, context }) => {

@@ -13,7 +13,6 @@ import { ThatEstimate } from "./that-estimate";
 /** The modal of #14. Light DOM: the host holds one native <dialog>, opened with showModal(). */
 export class ThatTicketDetails extends HTMLElement {
   ticket: DetailsTicket | undefined;
-  opener: HTMLElement | undefined;
 
   private dialog = document.createElement("dialog");
   private head = document.createElement("div");
@@ -114,9 +113,8 @@ export class ThatTicketDetails extends HTMLElement {
 
 customElements.define("that-ticket-details", ThatTicketDetails);
 
-export function openTicketDetails(t: DetailsTicket, opener: HTMLElement): void {
+export function openTicketDetails(t: DetailsTicket): void {
   const host = new ThatTicketDetails();
   host.ticket = t;
-  host.opener = opener;
   document.body.append(host);
 }

@@ -23,9 +23,9 @@ void import("./components/that-tooltip");
 void import("./components/that-toasts");
 
 // Called once: the listeners it adds cannot be removed.
-listenForDetailsKeys(document, (t, opener) => {
+listenForDetailsKeys(document, (t) => {
   void import("./components/that-ticket-details").then((m) => {
-    m.openTicketDetails(t, opener);
+    m.openTicketDetails(t);
   });
 });
 

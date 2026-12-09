@@ -64,7 +64,11 @@ test("mailto stays, other schemes become text", () => {
 
 test("without setHTML the description is its text, with no elements", (t) => {
   const w = new Window();
-  const saved = { document: globalThis.document, DOMParser: globalThis.DOMParser, Element: globalThis.Element };
+  const saved = {
+    document: globalThis.document,
+    DOMParser: globalThis.DOMParser,
+    Element: globalThis.Element,
+  };
   Object.assign(globalThis, { document: w.document, DOMParser: w.DOMParser, Element: w.Element });
   t.after(() => Object.assign(globalThis, saved));
   const fragment = renderedDescription("<p>Hello <b>there</b></p>", 3, SITE);
