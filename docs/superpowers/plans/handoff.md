@@ -32,7 +32,44 @@ further down is history and says otherwise in places.
 > a `#<n>` here is a GitHub number, and `CB#<n>` is a closed Codeberg item, linked to its archive
 > file in `docs/archive/codeberg/` where one exists. See *Decisions taken*.
 
-### 2026-11-30 — read this first
+### 2026-12-08 — read this first
+
+Day file: [`handoff/2026-12-08.md`](handoff/2026-12-08.md). **An autopilot run, still unfinished, works
+in the worktree `../ThatApp-autopilot`** (its `.env` sets `COMPOSE_PROJECT_NAME=thatapp-autopilot` and
+`THAT_PORT=8091`), because a refinement session held this checkout.
+
+- **Week view is shipped to stacked pull requests.** None is merged:
+  - #29 → #85, base `main`.
+  - #30 → #86, base #85's branch.
+  - #31 → #88, base #86's branch.
+
+  **The merge order is forced:** #85, then #86, then #88. Retarget each one to `main` after its parent
+  merges. #29 sat in UI correctness; the owner said yes to building it as a prerequisite.
+- **#27 is in progress on `issue-27-estimate`**, stacked on #88, pushed at `b3c6f8b`, with no pull
+  request yet.
+  - Tasks 1–9 of 13 are done and reviewed.
+  - **Task 10 is uncommitted in the worktree.** A signed snapshot is at
+    `refs/eod/2026-12-08/issue-27-estimate`.
+  - Resume from the day file's #27 section and the ledger
+    `../ThatApp-autopilot/.superpowers/sdd/2026-12-08-estimate/progress.md`.
+- **Next in the run:** #14 (on #27), then #34 (on #14), #25, #28 and #33 (Today), then #38–#42
+  (Team reporting). A run starts only on the owner's word.
+- **Merge risk with PR #80:** its `openapi_test.go` fails when a registered route is not in
+  `docs/openapi.json`. #27 adds `GET /api/estimates`, and #14 and Team reporting add more routes.
+  Whichever lands after #80 adds its routes there.
+- **Owner questions are parked on the PRs:**
+  - #86: the day columns narrow when the Ticket column grows.
+  - #85, #86 and #88: readings the owner may reverse.
+- **Refinement (session thatapp-58):**
+  - A new milestone, **Hardening**, holds #53, #54, #56, #58, #59, #60, #65 and #66.
+  - All the intakes are triaged and refined. #11, #16 and #35 are at `status/todo`.
+  - **Phones are not supported**: #6 and #9 are closed, the Phone milestone is deleted, and PR #89
+    puts the rule into `CLAUDE.md`.
+  - The decisions not to reopen are in the day file.
+  - #45 and #13 stay at `status/needs-refinement`.
+- **New intake from the run: #87**, a DNS-dependent flaky test in `internal/update`. It is now refined.
+
+### 2026-11-30 — still current where not superseded above
 
 Day file: [`handoff/2026-11-30.md`](handoff/2026-11-30.md). **"Team reporting" is refined end to end:
 [#38](https://github.com/dgerrese/ThatApp/issues/38)–[#42](https://github.com/dgerrese/ThatApp/issues/42) are all at `status/todo`**, in dependency order. Each body holds its decisions; do not reopen
@@ -53,7 +90,7 @@ that line needs a `[Process]` pull request once #80 merges. New intakes: #79 (ti
 
 **The owner merged the 2026-11-20 run's #69–#71, #73, #74 and #78 on 2026-11-30.** Still waiting:
 `process-test-race-command` (#7's `CLAUDE.md` Commands line), pushed with no pull request; its change
-is not in `main`. Intakes #53–#68 still have **no milestone**.
+is not in `main`. Intakes #53–#68 were triaged into milestones on 2026-12-08 (see above).
 
 **The board on 2026-11-30 at end of day.** 26 at `status/todo`, 4 at `status/in-progress` (#8, #21,
 #22, #23), 6 at `status/needs-refinement`, 19 at `status/intake`, none blocked.
