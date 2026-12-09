@@ -32,7 +32,7 @@ test("a size renders at that size and no other", () => {
 });
 
 test("the marks the listing views need are drawn", () => {
-  for (const name of ["pin", "pin-off", "sortable", "ascending", "descending"] as const) {
+  for (const name of ["pin", "pin-off", "sortable", "ascending", "descending", "filter"] as const) {
     assert.ok(ICON_NAMES.includes(name), `${name} is in the set`);
     assert.match(iconMarkup(name), /viewBox="0 0 24 24"/);
   }

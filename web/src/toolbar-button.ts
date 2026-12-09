@@ -1,5 +1,5 @@
-import type { IconName } from "./icons";
-import { iconMarkup } from "./icons";
+import type { IconName } from "./icons.ts";
+import { iconMarkup } from "./icons.ts";
 
 /**
  * The shape a header control acts on the whole view with — Decision 12 of
@@ -16,7 +16,11 @@ import { iconMarkup } from "./icons";
  * with no state of its own, and CLAUDE.md reserves `that-*` for reusable UI
  * that carries some.
  */
-export function toolbarButton(options: { icon: IconName; label: string }): HTMLButtonElement {
+export function toolbarButton(options: {
+  icon: IconName;
+  label: string;
+  size?: number;
+}): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className =
@@ -25,7 +29,7 @@ export function toolbarButton(options: { icon: IconName; label: string }): HTMLB
     "disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent";
 
   const mark = document.createElement("span");
-  mark.innerHTML = iconMarkup(options.icon, 17);
+  mark.innerHTML = iconMarkup(options.icon, options.size ?? 17);
   const text = document.createElement("span");
   text.textContent = options.label;
 
