@@ -120,3 +120,13 @@ test("detailsTicketOf round-trips a ticket with and without position and summary
   assert.deepEqual(detailsTicketOf(el), bare);
   assert.equal(detailsTicketOf(doc.createElement("span")), null);
 });
+
+test("a second listenForDetailsKeys call on the same document adds nothing", () => {
+  const second: DetailsTicket[] = [];
+  listenForDetailsKeys(doc, (t) => second.push(t));
+  const before = opened.length;
+  const { el } = harness("span");
+  el.dispatchEvent(click({}));
+  assert.equal(opened.length - before, 1);
+  assert.equal(second.length, 0);
+});

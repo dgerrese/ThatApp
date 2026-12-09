@@ -33,10 +33,15 @@ export function isPlainClick(e: MouseEvent): boolean {
   return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 }
 
+const listening = new WeakSet<Document>();
+
+/** The listeners cannot be removed, so a second call for the same document is ignored. */
 export function listenForDetailsKeys(
   root: Document,
   open: (t: DetailsTicket, opener: HTMLElement) => void,
 ): void {
+  if (listening.has(root)) return;
+  listening.add(root);
   const markedBy = (e: Event): { el: HTMLElement; t: DetailsTicket } | null => {
     const el = e.target instanceof Element ? e.target.closest("[data-details-key]") : null;
     const t = el === null ? null : detailsTicketOf(el);

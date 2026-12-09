@@ -3,6 +3,7 @@ import { fieldFigure } from "../duration";
 import { iconMarkup } from "../icons";
 import { paintInstanceDot } from "../instance-hue";
 import { shownSeconds } from "../table-sort";
+import { markDetailsKey } from "../ticket-key";
 import { elapsedFor, isRunningTicket, onTimerChanged } from "../timer-state";
 // A type-only import is erased at compile time (verbatimModuleSyntax makes
 // that a guarantee), so describing the request with the dialog's own shape
@@ -10,6 +11,7 @@ import { elapsedFor, isRunningTicket, onTimerChanged } from "../timer-state";
 // The pin and unpin events below reuse it for the same reason: a pin event
 // names the same ticket a log-time event does.
 import type { EntryTicket } from "./that-entry-dialog";
+import type { DetailsTicket } from "../types";
 
 /** Prefixed, like every custom event this app raises — see entries-changed.ts. */
 export const LOG_TIME = "that-log-time";
@@ -421,6 +423,20 @@ export class ThatTicketRow extends HTMLElement {
     );
   }
 
+  private detailsTicket(): DetailsTicket {
+    const declared = this.getAttribute("instance-position")?.trim() ?? "";
+    const position = declared === "" ? Number.NaN : Number(declared);
+    const summary = this.getAttribute("summary") ?? "";
+
+    return {
+      instanceId: Number(this.getAttribute("instance-id") ?? "0"),
+      issueKey: this.getAttribute("key") ?? "",
+      instanceName: this.getAttribute("instance-name") ?? "",
+      ...(Number.isInteger(position) ? { instancePosition: position } : {}),
+      ...(summary === "" ? {} : { summary }),
+    };
+  }
+
   private ticket(): EntryTicket {
     return {
       instanceId: Number(this.getAttribute("instance-id") ?? "0"),
@@ -476,7 +492,7 @@ export class ThatTicketRow extends HTMLElement {
   private keyTooltip(): HTMLElement {
     const tooltip = document.createElement("that-tooltip");
     tooltip.setAttribute("for", this.keyLinkId);
-    tooltip.textContent = "open in Jira";
+    tooltip.textContent = "show details";
 
     return tooltip;
   }
@@ -489,6 +505,7 @@ export class ThatTicketRow extends HTMLElement {
    */
   private keyContent(url: string): HTMLElement {
     const label = this.keyLabel(url);
+    markDetailsKey(label, this.detailsTicket());
     // A whole number, or no dot at all. Both empties have to be caught by hand
     // before Number() sees them: it reads null *and* "" as 0, which would paint
     // the first instance's hue on a row that never claimed one. Anything else

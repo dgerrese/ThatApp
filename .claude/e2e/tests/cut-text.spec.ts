@@ -113,13 +113,13 @@ test("a Today row's key focus shows only the key's own tooltip, not the cut summ
   await page.mouse.move(0, 0);
   await page.keyboard.press("Shift+Tab");
   await expect(key).toBeFocused();
-  await expect(page.locator("that-tooltip", { hasText: "open in Jira" })).toBeVisible();
+  await expect(page.locator("that-tooltip", { hasText: "show details" })).toBeVisible();
   await expect(page.locator("that-tooltip", { hasText: longSummary })).toBeHidden();
 });
 
 // At the same viewport this file already uses (900px) where the owner saw the
 // collision: exactly one tooltip on screen, the key's own.
-test("at 900px, focusing a cut-summary row's key shows exactly one tooltip: open in Jira", async ({
+test("at 900px, focusing a cut-summary row's key shows exactly one tooltip: show details", async ({
   page,
 }) => {
   await stubIssues(page, [group(1, "Work", [issue("WORK-1", longSummary)])]);
@@ -128,7 +128,7 @@ test("at 900px, focusing a cut-summary row's key shows exactly one tooltip: open
 
   const visible = page.locator("that-tooltip:visible");
   await expect(visible).toHaveCount(1);
-  await expect(visible).toHaveText("open in Jira");
+  await expect(visible).toHaveText("show details");
 });
 
 // Task 9 (CB#143): the summary is its own tab stop now, reached by tabbing off
@@ -144,7 +144,7 @@ test("tabbing from a Today row's key link reaches the cut summary and shows its 
   const summary = page.getByText(longSummary, { exact: true }).first();
   await expect(summary).toBeFocused();
   await expect(page.locator("that-tooltip", { hasText: longSummary })).toBeVisible();
-  await expect(page.locator("that-tooltip", { hasText: "open in Jira" })).toBeHidden();
+  await expect(page.locator("that-tooltip", { hasText: "show details" })).toBeHidden();
 });
 
 test("a Today summary that is not cut shows no tooltip on hover or focus", async ({ page }) => {
@@ -231,7 +231,7 @@ test("focusing a pinned row's key link shows only the key's own tooltip, neither
   await page.mouse.move(0, 0);
   await page.keyboard.press("Shift+Tab");
   await expect(key).toBeFocused();
-  await expect(page.locator("that-tooltip", { hasText: "open in Jira" })).toBeVisible();
+  await expect(page.locator("that-tooltip", { hasText: "show details" })).toBeVisible();
   await expect(page.locator("that-tooltip", { hasText: longSummary })).toBeHidden();
   await expect(page.locator("that-tooltip", { hasText: longFailure })).toBeHidden();
 });

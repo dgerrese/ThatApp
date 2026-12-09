@@ -152,12 +152,15 @@ test("Down from the last row of one table focuses the first row of the next; Up 
   await expect(summaryOf(page, "RIDGE-2")).toBeFocused();
 });
 
-test("Down from a key onto a row with no URL focuses that row's summary", async ({ page }) => {
+// #14: a key with no URL opens the details modal, so it is a tab stop (role=button) too.
+test("Down from a key onto a row with no URL focuses that row's key, which opens the details", async ({
+  page,
+}) => {
   await gotoToday(page);
 
   await keyLinkOf(page, "RIDGE-1").focus();
   await page.keyboard.press("ArrowDown");
-  await expect(summaryOf(page, "RIDGE-2")).toBeFocused();
+  await expect(row(page, "RIDGE-2").locator("[data-details-key]")).toBeFocused();
 });
 
 // CB#236: a failure note is a second focusable in the summary cell. Moving

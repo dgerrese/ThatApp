@@ -129,7 +129,7 @@ function descriptionSection(description: DocumentFragment): HTMLElement {
   const empty = !description.textContent?.trim() && description.querySelector("img") === null;
   const rich = empty
     ? el("div", "text-sm text-ink-muted", "No description.")
-    : el("div", "that-rich", description);
+    : el("div", "that-rich", description.cloneNode(true));
 
   return el("section", "pt-4", el("h3", `${LABEL} mb-2`, "Description"), rich);
 }

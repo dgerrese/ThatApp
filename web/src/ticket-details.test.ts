@@ -178,3 +178,11 @@ test("header: Close calls back", () => {
     ?.dispatchEvent(new dom.Event("click") as unknown as Event);
   assert.equal(closed, 1);
 });
+
+test("painting the same loaded state twice shows the description both times", () => {
+  const state = loaded();
+  const dialog = doc.createElement("dialog") as unknown as HTMLDialogElement;
+  paintBody(dialog, state, "above", noop);
+  paintBody(dialog, state, "beside", noop);
+  assert.equal(text(dialog, ".that-rich"), "Body text");
+});

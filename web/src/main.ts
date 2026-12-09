@@ -2,6 +2,7 @@ import { startRail } from "./rail";
 import { startRailVersion } from "./rail-version";
 import { openSettings } from "./open-settings";
 import { startRouter } from "./router";
+import { listenForDetailsKeys } from "./ticket-key";
 
 // Before the router, and independent of it: the rail is the shell's own
 // instrument, and it must be reading the day whether or not a view renders.
@@ -20,6 +21,13 @@ void import("./components/that-tooltip");
 // CB#123: the toast host sits in the markup from first render; its behaviour
 // comes from its own chunk, like that-tooltip's.
 void import("./components/that-toasts");
+
+// Called once: the listeners it adds cannot be removed.
+listenForDetailsKeys(document, (t, opener) => {
+  void import("./components/that-ticket-details").then((m) => {
+    m.openTicketDetails(t, opener);
+  });
+});
 
 const root = document.querySelector<HTMLElement>("#view");
 if (root) {
