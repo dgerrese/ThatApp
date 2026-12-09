@@ -23,13 +23,14 @@ func TestIssueDetails(t *testing.T) {
 		wantDesc string
 		wantRep  *jira.Person
 		wantPrio string
+		wantCore bool
 	}{
-		{"a full issue", 200, full, nil, "<p>Hi</p>", &jira.Person{AccountID: "5b10ac", DisplayName: "Mark Jansen"}, "High"},
-		{"a null description", 200, `{"key":"NW-812","fields":{},"renderedFields":{"description":null}}`, nil, "", nil, ""},
-		{"no renderedFields", 200, `{"key":"NW-812","fields":{}}`, nil, "", nil, ""},
-		{"no reporter and no priority", 200, `{"key":"NW-812","fields":{"reporter":null,"priority":null},"renderedFields":{}}`, nil, "", nil, ""},
-		{"an unknown key", 404, `{}`, jira.ErrNotFound, "", nil, ""},
-		{"a permission error", 403, `{}`, jira.ErrForbidden, "", nil, ""},
+		{"a full issue", 200, full, nil, "<p>Hi</p>", &jira.Person{AccountID: "5b10ac", DisplayName: "Mark Jansen"}, "High", true},
+		{"a null description", 200, `{"key":"NW-812","fields":{},"renderedFields":{"description":null}}`, nil, "", nil, "", false},
+		{"no renderedFields", 200, `{"key":"NW-812","fields":{}}`, nil, "", nil, "", false},
+		{"no reporter and no priority", 200, `{"key":"NW-812","fields":{"reporter":null,"priority":null},"renderedFields":{}}`, nil, "", nil, "", false},
+		{"an unknown key", 404, `{}`, jira.ErrNotFound, "", nil, "", false},
+		{"a permission error", 403, `{}`, jira.ErrForbidden, "", nil, "", false},
 	}
 
 	for _, tc := range tests {
@@ -70,7 +71,7 @@ func TestIssueDetails(t *testing.T) {
 			if (got.Reporter == nil) != (tc.wantRep == nil) || (tc.wantRep != nil && *got.Reporter != *tc.wantRep) {
 				t.Errorf("reporter = %+v, want %+v", got.Reporter, tc.wantRep)
 			}
-			if tc.name == "a full issue" {
+			if tc.wantCore {
 				if got.Key != "NW-812" || got.Summary != "Fix it" || got.Status != "In Progress" {
 					t.Errorf("issue = %+v", got.Issue)
 				}

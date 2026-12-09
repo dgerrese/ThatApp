@@ -28,7 +28,7 @@ func TestImage(t *testing.T) {
 	var mode string
 	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/r":
+		case "/ex/jira/c1/rb":
 			http.Redirect(w, r, b.URL+"/img", http.StatusFound)
 			return
 		case "/ex/jira/c1/r":
@@ -74,13 +74,19 @@ func TestImage(t *testing.T) {
 	}{
 		{"png from the base, with auth", a.URL + "/ex/jira/c1/rest/api/3/attachment/content/1?redirect=false", "", nil, "PNG"},
 		{"png from another origin, no auth", b.URL + "/images/icons/emoticons/smile.png", "", nil, "PNG"},
-		{"redirect to another host", a.URL + "/r", "", jira.ErrRedirectOffHost, ""},
+		{"in scope, bare prefix child", a.URL + "/ex/jira/c1/x", "", nil, "PNG"},
+		{"another tenant on the same origin", a.URL + "/ex/jira/c2/img", "", jira.ErrImageTarget, ""},
+		{"a prefix lookalike", a.URL + "/ex/jira/c10/img", "", jira.ErrImageTarget, ""},
+		{"dot-dot escape", a.URL + "/ex/jira/c1/../c2/img", "", jira.ErrImageTarget, ""},
+		{"encoded dot-dot escape", a.URL + "/ex/jira/c1/%2e%2e/c2/img", "", jira.ErrImageTarget, ""},
+		{"a scheme that is not http", "file:///etc/passwd", "", jira.ErrImageTarget, ""},
+		{"redirect to another host", a.URL + "/ex/jira/c1/rb", "", jira.ErrRedirectOffHost, ""},
 		{"redirect on the same host", a.URL + "/ex/jira/c1/r", "", jira.ErrRedirectOffHost, ""},
-		{"html", a.URL + "/x", "html", jira.ErrNotImage, ""},
-		{"svg", a.URL + "/x", "svg", jira.ErrNotImage, ""},
-		{"too large", a.URL + "/x", "large", jira.ErrImageTooLarge, ""},
-		{"exactly the cap", a.URL + "/x", "cap", nil, "1234567890"},
-		{"not found", a.URL + "/x", "status404", jira.ErrNotFound, ""},
+		{"html", a.URL + "/ex/jira/c1/x", "html", jira.ErrNotImage, ""},
+		{"svg", a.URL + "/ex/jira/c1/x", "svg", jira.ErrNotImage, ""},
+		{"too large", a.URL + "/ex/jira/c1/x", "large", jira.ErrImageTooLarge, ""},
+		{"exactly the cap", a.URL + "/ex/jira/c1/x", "cap", nil, "1234567890"},
+		{"not found", a.URL + "/ex/jira/c1/x", "status404", jira.ErrNotFound, ""},
 	}
 
 	for _, tc := range tests {
