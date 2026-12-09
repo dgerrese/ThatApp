@@ -15,7 +15,10 @@ const details = (key: string, over: Record<string, unknown> = {}) => ({
   summary: `Summary of ${key}`,
   status: "In Review",
   priority: "High",
-  reporter: { accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Mark Jansen" },
+  reporter: {
+    accountId: "5b10ac8d82e05b22cc7d4ef5",
+    displayName: "Mark Jansen",
+  },
   descriptionHtml: `<p>Description of ${key}</p>`,
   siteUrl: "https://jira.example.test",
   url: `https://jira.example.test/browse/${key}`,
@@ -142,7 +145,10 @@ async function commentsRoute(page: Page, key: string, ...answers: Answer[]): Pro
   return starts;
 }
 
-async function openWithComments(page: Page, ...answers: Answer[]): Promise<{ m: Locator; starts: number[] }> {
+async function openWithComments(
+  page: Page,
+  ...answers: Answer[]
+): Promise<{ m: Locator; starts: number[] }> {
   await detailsRoute(page, "NW-812", ok("NW-812", { descriptionHtml: LONG_HTML }));
   const starts = await commentsRoute(page, "NW-812", ...answers);
   await page.goto("/today");
@@ -151,7 +157,10 @@ async function openWithComments(page: Page, ...answers: Answer[]): Promise<{ m: 
   return { m: modal(page, "NW-812"), starts };
 }
 
-const LONG_HTML = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} of a long description.</p>`).join("");
+const LONG_HTML = Array.from(
+  { length: 60 },
+  (_, i) => `<p>Paragraph ${i} of a long description.</p>`,
+).join("");
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (error) => {
@@ -159,7 +168,10 @@ test.beforeEach(async ({ page }) => {
   });
   await stubToday(page);
   await page.route("**/api/issues/1/*/comments**", (route) =>
-    route.fulfill({ status: 200, json: { startAt: 0, total: 0, comments: [] } }),
+    route.fulfill({
+      status: 200,
+      json: { startAt: 0, total: 0, comments: [] },
+    }),
   );
 });
 
@@ -215,7 +227,13 @@ test("failure says what failed, and Retry loads it", async ({ page }) => {
   await detailsRoute(
     page,
     "NW-812",
-    { status: 502, json: { code: "instance_unreachable", message: "Ridgeline did not answer" } },
+    {
+      status: 502,
+      json: {
+        code: "instance_unreachable",
+        message: "Ridgeline did not answer",
+      },
+    },
     ok("NW-812"),
   );
   await page.goto("/today");
@@ -259,7 +277,10 @@ test("a Retry answered after the modal closed paints nothing", async ({ page }) 
   await detailsRoute(
     page,
     "NW-812",
-    { status: 502, json: { code: "instance_unreachable", message: "no answer" } },
+    {
+      status: 502,
+      json: { code: "instance_unreachable", message: "no answer" },
+    },
     ok("NW-812", { descriptionHtml: "<p>late retry</p>" }, retryHold),
   );
   await detailsRoute(page, "NW-806", ok("NW-806"));
@@ -325,7 +346,10 @@ async function openWith(page: Page, descriptionHtml: string): Promise<Locator> {
   return m;
 }
 
-const LONG = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} of a long description.</p>`).join("");
+const LONG = Array.from(
+  { length: 60 },
+  (_, i) => `<p>Paragraph ${i} of a long description.</p>`,
+).join("");
 
 test("two clicks before the chunk arrives open one modal", async ({ page }) => {
   await detailsRoute(page, "NW-812", ok("NW-812"));
@@ -347,7 +371,9 @@ test("the layout toggle switches, and the choice is remembered", async ({ page }
   const rowBox = await row.boundingBox();
   const toggleBox = await toggle.boundingBox();
   if (rowBox === null || toggleBox === null) throw new Error("no boxes");
-  expect(Math.abs(toggleBox.x + toggleBox.width - (rowBox.x + rowBox.width))).toBeLessThanOrEqual(8);
+  expect(Math.abs(toggleBox.x + toggleBox.width - (rowBox.x + rowBox.width))).toBeLessThanOrEqual(
+    8,
+  );
 
   await toggle.click();
   const beside = m.getByRole("button", { name: "show details above" });
@@ -425,65 +451,92 @@ test("code blocks keep their line breaks", async ({ page }) => {
   expect((await pre.boundingBox())?.height).toBeGreaterThan(lineHeight * 1.5);
 });
 
-test("the description is sanitised", async ({ page }) => {
-  const evil: string[] = [];
-  page.on("request", (r) => {
-    if (/evil\.test|jira\.example\.test\/(secure|f)/.test(r.url())) evil.push(r.url());
-  });
-  // A 404 makes the probe image fail, so a surviving onerror would run.
-  await page.route("**/api/instances/1/image**", (route) =>
-    route.fulfill({ status: 404, body: "" }),
-  );
+/** Opens NW-812 with `html` as the description or as the one comment's body, and returns the modal and that rich element. */
+async function openRich(
+  page: Page,
+  target: "description" | "comment",
+  html: string,
+): Promise<{ m: Locator; rich: Locator }> {
+  if (target === "description") {
+    const m = await openWith(page, html);
+
+    return { m, rich: m.locator(".that-rich:not(.that-comment)") };
+  }
+  await detailsRoute(page, "NW-812", ok("NW-812", { descriptionHtml: "<p>d</p>" }));
+  await commentsRoute(page, "NW-812", pageOf(0, 1, [cmt(1, { bodyHtml: html })]));
   await page.goto("/today");
-  expect(await page.evaluate(() => typeof Element.prototype.setHTML)).toBe("function");
+  await key(page, "NW-812").click();
+  const m = modal(page, "NW-812");
+  await expect(m.locator(ITEMS)).toHaveCount(1);
 
-  const m = await openWith(
+  return { m, rich: m.locator("[data-comment-id] .that-comment") };
+}
+
+for (const target of ["description", "comment"] as const) {
+  test(`the ${target} is sanitised`, async ({ page }) => {
+    const evil: string[] = [];
+    page.on("request", (r) => {
+      if (/evil\.test|jira\.example\.test\/(secure|f)/.test(r.url())) evil.push(r.url());
+    });
+    // A 404 makes the probe image fail, so a surviving onerror would run.
+    await page.route("**/api/instances/1/image**", (route) =>
+      route.fulfill({ status: 404, body: "" }),
+    );
+    await page.goto("/today");
+    expect(await page.evaluate(() => typeof Element.prototype.setHTML)).toBe("function");
+
+    const { rich, m } = await openRich(
+      page,
+      target,
+      '<p id="keep">ok</p><script>window.__p="script"</script>' +
+        '<img src="/secure/attachment/10/a.png" alt="shot" onerror="window.__p=\'onerror\'">' +
+        '<a id="js" href="javascript:window.__p=\'js\'">j-link</a>' +
+        '<iframe src="https://evil.test/f"></iframe>' +
+        '<b id="b" onclick="window.__p=\'onclick\'">bold</b>' +
+        '<svg><circle r="1"></circle></svg><math><mi>x</mi></math>',
+    );
+    await rich.locator("b").click();
+    await rich.getByText("j-link").click();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { __p?: string }).__p)).toBeUndefined();
+    await expect(rich.locator("script")).toHaveCount(0);
+    await expect(rich.locator("iframe")).toHaveCount(0);
+    await expect(rich.locator("svg, math")).toHaveCount(0);
+    expect(await rich.evaluate((e) => e.querySelectorAll("[onerror],[onclick]").length)).toBe(0);
+    expect(await rich.evaluate((e) => e.innerHTML.includes("javascript:"))).toBe(false);
+    await expect(rich).toContainText("j-link");
+    // A legitimate image survives, pointing at the proxy.
+    await expect(rich.locator("img")).toHaveAttribute(
+      "src",
+      "/api/instances/1/image?src=%2Fsecure%2Fattachment%2F10%2Fa.png",
+    );
+    expect(evil).toEqual([]);
+  });
+
+  test(`data attributes do not survive the sanitiser, so a ${target} cannot open a details modal`, async ({
     page,
-    '<p id="keep">ok</p><script>window.__p="script"</script>' +
-      '<img src="/secure/attachment/10/a.png" alt="shot" onerror="window.__p=\'onerror\'">' +
-      '<a id="js" href="javascript:window.__p=\'js\'">j-link</a>' +
-      '<iframe src="https://evil.test/f"></iframe>' +
-      '<b id="b" onclick="window.__p=\'onclick\'">bold</b>' +
-      '<svg><circle r="1"></circle></svg><math><mi>x</mi></math>',
-  );
-  const rich = m.locator(".that-rich");
-  await rich.locator("b").click();
-  await rich.getByText("j-link").click();
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => (window as unknown as { __p?: string }).__p)).toBeUndefined();
-  await expect(rich.locator("script")).toHaveCount(0);
-  await expect(rich.locator("iframe")).toHaveCount(0);
-  await expect(rich.locator("svg, math")).toHaveCount(0);
-  expect(await rich.evaluate((e) => e.querySelectorAll("[onerror],[onclick]").length)).toBe(0);
-  expect(await rich.evaluate((e) => e.innerHTML.includes("javascript:"))).toBe(false);
-  await expect(rich).toContainText("j-link");
-  // A legitimate image survives, pointing at the proxy.
-  await expect(rich.locator("img")).toHaveAttribute(
-    "src",
-    "/api/instances/1/image?src=%2Fsecure%2Fattachment%2F10%2Fa.png",
-  );
-  expect(evil).toEqual([]);
-});
+  }) => {
+    const { rich, m } = await openRich(
+      page,
+      target,
+      '<span id="trap" data-details-key="X-1">x</span>',
+    );
+    await expect(rich).toContainText("x");
+    await expect(m.locator("[data-details-key]")).toHaveCount(0);
+    await rich.getByText("x", { exact: true }).click();
+    await expect(page.locator("that-ticket-details")).toHaveCount(1);
+  });
 
-test("data attributes do not survive the sanitiser, so a description cannot open a details modal", async ({
-  page,
-}) => {
-  const m = await openWith(page, '<span id="trap" data-details-key="X-1">x</span>');
-  const rich = m.locator(".that-rich");
-  await expect(rich).toContainText("x");
-  await expect(m.locator("[data-details-key]")).toHaveCount(0);
-  await rich.getByText("x", { exact: true }).click();
-  await expect(page.locator("that-ticket-details")).toHaveCount(1);
-});
-
-test("elements the sanitiser does not know keep their text", async ({ page }) => {
-  const m = await openWith(
-    page,
-    '<font color="red">f-text</font><time>t-text</time><details><summary>s-text</summary>d-text</details>',
-  );
-  const rich = m.locator(".that-rich");
-  for (const word of ["f-text", "t-text", "s-text", "d-text"]) await expect(rich).toContainText(word);
-});
+  test(`elements the sanitiser does not know keep their text in a ${target}`, async ({ page }) => {
+    const { rich, m } = await openRich(
+      page,
+      target,
+      '<font color="red">f-text</font><time>t-text</time><details><summary>s-text</summary>d-text</details>',
+    );
+    for (const word of ["f-text", "t-text", "s-text", "d-text"])
+      await expect(rich).toContainText(word);
+  });
+}
 
 test("an image renders inline through the endpoint and never from Jira", async ({ page }) => {
   // The raw src is relative: before the rewrite it would resolve against the app or the site.
@@ -535,7 +588,10 @@ test("description links open in a new tab, and a relative link without a site is
   await detailsRoute(
     page,
     "NW-806",
-    ok("NW-806", { siteUrl: "", descriptionHtml: '<p><a href="/browse/NW-1">rel-text</a></p>' }),
+    ok("NW-806", {
+      siteUrl: "",
+      descriptionHtml: '<p><a href="/browse/NW-1">rel-text</a></p>',
+    }),
   );
   await key(page, "NW-806").click();
   const second = modal(page, "NW-806");
@@ -583,7 +639,10 @@ async function dialogOnTopAtCentreOf(page: Page, m: Locator): Promise<string> {
 const WEEK = "2026-09-07";
 const DAYS = ["07", "08", "09", "10", "11", "12", "13"].map((d) => `2026-09-${d}`);
 
-async function stubWeek(page: Page, url = "https://jira.example.test/browse/NW-812"): Promise<void> {
+async function stubWeek(
+  page: Page,
+  url = "https://jira.example.test/browse/NW-812",
+): Promise<void> {
   await page.route("**/api/week**", (route) =>
     route.fulfill({
       status: 200,
@@ -701,7 +760,9 @@ test.describe("search key", () => {
     await expect(page.locator("dialog[open]")).toHaveCount(1);
   });
 
-  test("Escape closes the modal; the search panel has closed, so focus returns to the search field", async ({ page }) => {
+  test("Escape closes the modal; the search panel has closed, so focus returns to the search field", async ({
+    page,
+  }) => {
     await page.route("**/api/issues/search**", (route) =>
       route.fulfill({
         status: 200,
@@ -874,7 +935,9 @@ const ITEMS = "[data-comment-id]";
 const heading = (m: Locator): Locator => m.locator("h3", { hasText: "Comments" });
 const older = (m: Locator): Locator => m.locator("[data-older]");
 
-test("the latest 10 comments, newest first, with the count and the older button", async ({ page }) => {
+test("the latest 10 comments, newest first, with the count and the older button", async ({
+  page,
+}) => {
   const { m, starts } = await openWithComments(page, pageOf(0, 14, thread(14, 5)));
   await expect(heading(m)).toHaveText("Comments 10 of 14");
   await expect(m.locator(ITEMS)).toHaveCount(10);
@@ -908,7 +971,9 @@ test("Show older appends the next page in place", async ({ page }) => {
   expect(await scroller.evaluate((e) => e.scrollTop)).toBeGreaterThanOrEqual(before);
 });
 
-test("with 25 comments the button stays focused and reads Show 10, then Show 5", async ({ page }) => {
+test("with 25 comments the button stays focused and reads Show 10, then Show 5", async ({
+  page,
+}) => {
   const { m, starts } = await openWithComments(
     page,
     pageOf(0, 25, thread(25, 16)),
@@ -933,7 +998,10 @@ test("a comments failure says what failed, keeps the modal working, and Retry lo
   });
   const { m } = await openWithComments(
     page,
-    { status: 502, json: { code: "instance_unreachable", message: "Jira did not answer" } },
+    {
+      status: 502,
+      json: { code: "instance_unreachable", message: "Jira did not answer" },
+    },
     pageOf(0, 3, thread(3, 1)),
   );
   await expect(m).toContainText("Could not read the comments: Jira did not answer");
@@ -981,7 +1049,10 @@ test("a page that adds nothing ends the paging", async ({ page }) => {
 test("closing while the comments load cancels them", async ({ page }) => {
   const hold = gate();
   const aborted = cancelled(page);
-  const { m } = await openWithComments(page, { ...pageOf(0, 14, thread(14, 5)), hold });
+  const { m } = await openWithComments(page, {
+    ...pageOf(0, 14, thread(14, 5)),
+    hold,
+  });
   await expect(m).toContainText("Loading comments…");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -1002,8 +1073,54 @@ test("the comments scroll with the description, above and beside", async ({ page
   await expect(m).toHaveAttribute("data-layout", "beside");
   expect(await list.evaluate((e) => e.closest("aside"))).toBeNull();
   expect(
-    await list.evaluate(
-      (e) => e.closest(".overflow-y-auto")?.parentElement?.hasAttribute("data-details-body"),
+    await list.evaluate((e) =>
+      e.closest(".overflow-y-auto")?.parentElement?.hasAttribute("data-details-body"),
     ),
   ).toBe(true);
+});
+
+test("a comment image renders through the endpoint and is not fetched again when older comments load", async ({
+  page,
+}) => {
+  const raw: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/secure/")) raw.push(r.url());
+  });
+  const proxied: string[] = [];
+  await page.route("**/api/instances/1/image**", (route) => {
+    proxied.push(new URL(route.request().url()).searchParams.get("src") ?? "");
+    return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+  });
+  const first = thread(14, 5);
+  first[8] = cmt(6, {
+    bodyHtml: '<p><img src="/secure/attachment/10002/c.png" alt="c"></p>',
+  });
+  const { m } = await openWithComments(page, pageOf(0, 14, first), pageOf(10, 14, thread(4, 1)));
+  const img = m.locator("[data-comment-id] img");
+  await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(1);
+  await older(m).click();
+  await expect(m.locator(ITEMS)).toHaveCount(14);
+  await page.waitForTimeout(300);
+  expect(proxied).toEqual(["/secure/attachment/10002/c.png"]);
+  expect(raw).toEqual([]);
+});
+
+test("a comment by the reporter has the reporter's avatar colour", async ({ page }) => {
+  // acct-sanne and the reporter's id hash to different hues, so a hue taken from the name or the position would show.
+  const { m } = await openWithComments(
+    page,
+    pageOf(0, 5, [cmt(5), cmt(4), cmt(3), cmt(2), cmt(1)]),
+  );
+  const fill = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
+  // PEOPLE[n % 5]: n=3 is the reporter, n=1 is acct-sanne.
+  const byReporter = m.locator('[data-comment-id="10003"] .that-avatar');
+  const bySanne = m.locator('[data-comment-id="10001"] .that-avatar');
+  await expect(byReporter).toHaveText("MJ");
+  const reporter = await fill(m.locator("dl .that-avatar"));
+  expect(await fill(byReporter)).toBe(reporter);
+  expect(await fill(bySanne)).not.toBe(reporter);
+
+  const box = (l: Locator) => l.evaluate((e) => [e.clientWidth, e.clientHeight]);
+  expect(await box(byReporter)).toEqual([30, 30]);
+  expect(await box(m.locator("dl .that-avatar"))).toEqual([22, 22]);
 });
