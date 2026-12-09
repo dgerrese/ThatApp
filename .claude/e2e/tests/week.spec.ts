@@ -779,12 +779,13 @@ test("the three week controls share one height", async ({ page }) => {
     page.getByRole("button", { name: "Previous week" }),
     page.getByRole("button", { name: "This week", exact: true }),
     page.getByRole("button", { name: "Next week" }),
+    page.getByRole("button", { name: "Hide weekend" }),
   ];
   const heights = await Promise.all(
     controls.map(async (control) => (await control.boundingBox())?.height),
   );
 
-  expect(heights).toEqual([36, 36, 36]);
+  expect(heights).toEqual([36, 36, 36, 36]);
 });
 
 /**
@@ -2413,6 +2414,10 @@ test.describe("Week's own search", () => {
       "Draft the onboarding checklist",
     );
 
+    // The panel stays open after an add and, with the weekend toggle narrowing
+    // the room beside it, now reaches over the Wednesday cell.
+    await weekSearchField(page).press("Escape");
+
     // Log an hour into Wednesday. The cell does the logging — the panel
     // never did, and never offered to.
     await ticketRow(page, "RIDGE-9001").locator("td").nth(2).locator("button").click();
@@ -3191,5 +3196,188 @@ test.describe("the summary line", () => {
     });
 
     await expect(summaryIn(page, "RIDGE-1")).toHaveText("Nothing logged yet");
+  });
+});
+
+test.describe("the weekend toggle", () => {
+  const SAT_WEEK = "2026-08-31";
+
+  async function openWeekendWeeks(page: Page): Promise<Locator> {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", [{ at: 0, seconds: 3600, pushState: "pushed" }])]),
+      [SAT_WEEK]: rollup(SAT_WEEK, [row("RIDGE-1", [{ at: 5, seconds: 3600, pushState: "unpushed" }])]),
+    });
+    const toggle = page.getByRole("button", { name: "Hide weekend" });
+    await expect(toggle).toBeVisible();
+
+    return toggle;
+  }
+
+  const tipOf = (toggle: Locator): Locator => toggle.locator("xpath=following-sibling::that-tooltip[1]");
+
+  test("the toggle sits after Next week, square at the shared 36px height, and a first visit shows the weekend", async ({
+    page,
+  }) => {
+    const toggle = await openWeekendWeeks(page);
+
+    const follows = await toggle.evaluate((el) => {
+      const next = document.querySelector('button[aria-label="Next week"]');
+
+      return next !== null && Boolean(next.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(follows).toBe(true);
+
+    const box = await toggle.boundingBox();
+    expect([box?.width, box?.height]).toEqual([36, 36]);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle).not.toHaveAttribute("aria-disabled", /.*/);
+
+    await toggle.hover();
+    const tip = tipOf(toggle);
+    await expect(tip).toHaveText("hide weekend");
+    await expect(tip).toBeVisible();
+    const tipBox = await tip.boundingBox();
+    expect(Math.abs((tipBox?.x ?? 0) + (tipBox?.width ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0)))).toBeLessThanOrEqual(1);
+
+    await expect(page.locator("thead")).toContainText("Sat 12");
+    await expect(page.locator("thead")).toContainText("Sun 13");
+  });
+
+  test("pressing hides the weekend and keeps focus on the toggle", async ({ page }) => {
+    const toggle = await openWeekendWeeks(page);
+
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("thead")).not.toContainText("Sat 12");
+    await expect(page.locator("thead")).not.toContainText("Sun 13");
+    await expect(ticketRow(page, "RIDGE-1").locator("td")).toHaveCount(6);
+    await expect(page.locator("tfoot td")).toHaveCount(6);
+    await expect(toggle).toBeFocused();
+    await expect(tipOf(toggle)).toHaveText("show weekend");
+    await expect(tipOf(toggle)).toBeVisible();
+
+    await page.keyboard.press("Space");
+    await expect(ticketRow(page, "RIDGE-1").locator("td")).toHaveCount(8);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle).toBeFocused();
+  });
+
+  test("the choice survives reload and navigation; a week with weekend time forces it, and leaving that week hides it again", async ({
+    page,
+  }) => {
+    const toggle = await openWeekendWeeks(page);
+    await toggle.click();
+    await expect(page.locator("thead")).not.toContainText("Sat 12");
+
+    await page.reload();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("thead")).not.toContainText("Sat 12");
+
+    await page.getByRole("button", { name: "Previous week" }).click();
+    await expect(page.locator("thead")).toContainText("Sat 5");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toHaveAttribute("aria-disabled", "true");
+    await expect(toggle.locator("span")).toHaveCSS("opacity", "0.45");
+    await expect(toggle).toHaveCSS("opacity", "1");
+
+    await toggle.hover();
+    await expect(tipOf(toggle)).toHaveText("weekend has time this week");
+    await expect(tipOf(toggle)).toHaveCSS("opacity", "1");
+
+    await toggle.click({ force: true });
+    await expect(page.locator("thead")).toContainText("Sat 5");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => localStorage.getItem("weekend"))).toBe("hidden");
+
+    await page.getByRole("button", { name: "Next week" }).click();
+    await expect(page.locator("thead")).not.toContainText("Sat 12");
+  });
+
+  test("with storage unavailable, all seven days show and nothing throws", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", {
+        get() {
+          throw new DOMException("denied", "SecurityError");
+        },
+      });
+    });
+    const errors: Error[] = [];
+    page.on("pageerror", (error) => errors.push(error));
+
+    const toggle = await openWeekendWeeks(page);
+    await toggle.click();
+    await expect(page.locator("thead")).toContainText("Sat 12");
+    expect(errors).toEqual([]);
+  });
+
+  test("a press after a failed re-read leaves the alert", async ({ page }) => {
+    const toggle = await openWeekendWeeks(page);
+
+    await page.route("**/api/week**", (route) =>
+      route.fulfill({ status: 500, json: { code: "internal", message: "could not read the stored week" } }),
+    );
+    await page.getByRole("button", { name: "Refresh" }).click();
+    const alert = page.locator("#view that-alert", { hasText: "could not read the stored week" });
+    await expect(alert).toBeVisible();
+
+    await toggle.click();
+    await expect(alert).toBeVisible();
+    await expect(page.locator("tbody tr")).toHaveCount(0);
+  });
+
+  test("with the weekend hidden, a Friday cell opens its own day's dialog", async ({ page }) => {
+    const toggle = await openWeekendWeeks(page);
+    await toggle.click();
+
+    await ticketRow(page, "RIDGE-1").locator("td").nth(4).locator("button").click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog).toContainText("RIDGE-1");
+    await expect(dialog.locator("#that-entry-dialog-day")).toHaveText("Friday 11 September");
+  });
+
+  test("a Saturday cell whose weekend leaves under the dialog returns focus to the row's Friday", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem("weekend", "hidden"));
+    const days = WEEKS[THIS_WEEK]?.days ?? [];
+    const saturday = entry(1, "RIDGE-1", days[5] ?? THIS_WEEK, 3600, "unpushed");
+    let entries = [saturday];
+    const withSaturday = rollup(THIS_WEEK, [
+      row("RIDGE-1", [
+        { at: 0, seconds: 3600, pushState: "pushed" },
+        { at: 5, seconds: 3600, pushState: "unpushed" },
+      ]),
+    ]);
+    const mondayOnly = rollup(THIS_WEEK, [row("RIDGE-1", [{ at: 0, seconds: 3600, pushState: "pushed" }])]);
+
+    await page.route("**/api/week**", (route) =>
+      route.fulfill({ status: 200, json: entries.length > 0 ? withSaturday : mondayOnly }),
+    );
+    await page.route("**/api/entries**", (route) => {
+      if (route.request().method() === "DELETE") {
+        entries = [];
+
+        return route.fulfill({ status: 204, body: "" });
+      }
+
+      return route.fulfill({ status: 200, json: { today: THIS_WEEK, entries } });
+    });
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({ status: 200, json: { results: [], errors: [] } }),
+    );
+    await page.goto("/week");
+
+    await expect(page.locator("thead")).toContainText("Sat 12");
+    await ticketRow(page, "RIDGE-1").locator("td").nth(5).locator("button").click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Delete the 09:00 entry" }).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.locator("thead")).not.toContainText("Sat 12");
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(ticketRow(page, "RIDGE-1").locator("td").nth(4).locator("button")).toBeFocused();
   });
 });

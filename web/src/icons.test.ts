@@ -113,3 +113,15 @@ test("undo is transcribed from the design session's #m-undo", () => {
     /<path d="M9 6\.5 4\.5 11 9 15\.5"\/><path d="M4\.5 11h10a5 5 0 0 1 0 10h-3"\/>/,
   );
 });
+
+test("weekend is transcribed from the ticket's drawing", () => {
+  const svg = iconMarkup("weekend");
+  for (const part of [
+    '<rect x="3" y="5" width="18" height="15" rx="2"/>',
+    '<path d="M3 10h18"/>',
+    '<path d="M7 13v4M10.5 13v4M14 13v4"/>',
+    '<path d="M17.5 13v4" stroke-dasharray="1 2.2"/>',
+  ]) {
+    assert.ok(svg.includes(part), `weekend draws ${part}`);
+  }
+});

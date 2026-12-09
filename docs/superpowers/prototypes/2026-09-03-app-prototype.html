@@ -334,6 +334,8 @@
   .btn.quiet:hover { background: var(--hover); color: var(--ink); }
 
   .stopdemo { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 28px; color: var(--ink); }
+  .m-wkstrip { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 28px; color: var(--ink); background: var(--surface); padding: 20px; border-radius: var(--r-md); }
+  .m-wkcap { font-size: 13px; color: var(--ink-muted); margin: 0 0 34px; }
   .ssheet { width: 440px; margin: 0; padding: 20px; box-sizing: border-box; }
   .ssheet .sh { margin: 0 0 8px; font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
   .srun { margin: 0 0 16px; font-size: 14px; color: var(--ink-muted); }
@@ -396,6 +398,7 @@
   <g id="p-ext"><path d="M14 5h5v5M19 5l-8 8M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></g>
   <g id="p-play"><path d="M8 5.6v12.8a.6.6 0 0 0 .92.5l9.6-6.4a.6.6 0 0 0 0-1l-9.6-6.4A.6.6 0 0 0 8 5.6Z"/></g>
   <g id="p-stop"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></g>
+  <g id="p-weekend"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18"/><path d="M7 13v4M10.5 13v4M14 13v4"/><path d="M17.5 13v4" stroke-dasharray="1 2.2"/></g>
 </defs></svg>
 
 <div class="pt dark">
@@ -464,7 +467,7 @@
         <span class="ctlgroup">
           <button class="wctl icon" aria-label="Previous week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-prev"/></svg><span class="tip">previous week</span></button>
           <button class="wctl">This week</button>
-          <button class="wctl icon" aria-label="Next week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-next"/></svg><span class="tip">next week</span></button>
+          <button class="wctl icon" aria-label="Next week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-next"/></svg><span class="tip">next week</span></button><button class="wctl icon" aria-label="Hide weekend" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#p-weekend"/></svg><span class="tip end">hide weekend</span></button>
         </span>
       </div>
       <div class="tcard"><table class="grid">
@@ -557,15 +560,43 @@
   </div>
 </div>
 
+<div class="m-wkstrip">
+  <div>
+    <p class="m-wkcap">Weekend shown</p>
+    <span class="ctlgroup">
+          <button class="wctl icon" aria-label="Previous week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-prev"/></svg><span class="tip">previous week</span></button>
+          <button class="wctl">This week</button>
+          <button class="wctl icon" aria-label="Next week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-next"/></svg><span class="tip">next week</span></button><button class="wctl icon" aria-label="Hide weekend" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#p-weekend"/></svg><span class="tip end">hide weekend</span></button>
+        </span>
+  </div>
+  <div>
+    <p class="m-wkcap">Weekend hidden</p>
+    <span class="ctlgroup">
+          <button class="wctl icon" aria-label="Previous week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-prev"/></svg><span class="tip">previous week</span></button>
+          <button class="wctl">This week</button>
+          <button class="wctl icon" aria-label="Next week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-next"/></svg><span class="tip">next week</span></button><button class="wctl icon" aria-label="Hide weekend" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#p-weekend"/></svg><span class="tip end">show weekend</span></button>
+        </span>
+  </div>
+  <div>
+    <p class="m-wkcap">Forced: this week has weekend time</p>
+    <span class="ctlgroup">
+          <button class="wctl icon" aria-label="Previous week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-prev"/></svg><span class="tip">previous week</span></button>
+          <button class="wctl">This week</button>
+          <button class="wctl icon" aria-label="Next week"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-next"/></svg><span class="tip">next week</span></button><button class="wctl icon" aria-label="Hide weekend" aria-pressed="true" aria-disabled="true"><svg style="opacity:.45" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#p-weekend"/></svg><span class="tip end" style="opacity:1">weekend has time this week</span></button>
+        </span>
+  </div>
+</div>
+
 <p class="cap">
   <b>Today</b> &mdash; refresh carries its label beside the title, per Decision 12, summaries link and
   underline in magenta on hover, the pinned dot sits 8px from its key exactly as Week's does, and the Log hint has 10px of air.
   <b>Both tables</b> &mdash; the duration and icon controls grew their padding and handed the space back
   as negative margin, so the hit area is larger and nothing moved.
-  <b>Week</b> &mdash; the three week controls share one 36px height, every cell is a button including the
+  <b>Week</b> &mdash; the three week controls and the weekend toggle share one 36px height, every cell is a button including the
   empty ones, each carries a popover naming its state, the legend is gone because the popovers replaced
   it, the failed triangle went from 6&times;5 to 9&times;8, and the search is here for putting a new ticket
   into the week. Totals stay inert.
+  The toggle hides Saturday and Sunday; a week holding weekend time shows them anyway, and the toggle dims its icon and says why (strip below).
   <b>Stop dialog</b> &mdash; the rounding is the button: down reads "Discard run" in the failed tone
   under 15 minutes, because there it throws the run away rather than rounding it; up is primary so
   Enter rounds up; "Keep running" cancels and leaves the timer running; labels never break, which is

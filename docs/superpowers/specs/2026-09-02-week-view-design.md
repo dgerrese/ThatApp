@@ -113,6 +113,8 @@ Columns are Monday through Sunday, then a row total. The footer carries per-day 
 total. `font-variant-numeric: tabular-nums` throughout, per the visual language's rule that figures
 stacking in a column are tabular.
 
+**The weekend can be hidden** (owner, 2026-11-04, #31). An icon toggle after Next week, at the same 36px as the other week controls, hides Saturday and Sunday: their header cells, every row's two cells and the footer's two day totals go, and the five weekdays take the width. The choice is kept per browser in `localStorage`, like the theme, and the weekend shows until the owner hides it; with storage unavailable all seven days show. **A week that holds weekend time always shows its weekend**, whatever the choice: a Saturday or Sunday cell with any entry (a push state, a pending delete included), a day total with a push state, or a push failure on that day. "Forced" is per week, so the next week without weekend time hides it again. In a forced week the toggle is `aria-disabled` (not `disabled`, so its tooltip still opens), only its icon dims, and a press changes nothing. Its accessible name is always "Hide weekend" and `aria-pressed` is true while the choice is "hidden", forced weeks included; its tooltip, anchored to its right edge, reads "hide weekend", "show weekend" or "weekend has time this week". Row and week totals always sum all seven days, which is safe because a hidden weekend holds no time.
+
 **Row order is instance position, then issue key.** Instance position is the 0-based index into
 `store.Instances`' `created_at` order — the same key `instance-hue.ts` colours from, so a row's dot
 and its position agree. The same issue key in two instances is two rows, and they sort apart.

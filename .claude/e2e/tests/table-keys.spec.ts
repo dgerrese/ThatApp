@@ -436,6 +436,39 @@ test("Down from a key link focuses the next key link", async ({ page }) => {
   await expect(weekKeyLink(page, "RIDGE-2")).toBeFocused();
 });
 
+test.describe("with the weekend hidden", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("weekend", "hidden"));
+  });
+
+  test("Down from Friday focuses the next row's Friday", async ({ page }) => {
+    await gotoWeek(page, [weekRow("RIDGE-1"), weekRow("RIDGE-2")]);
+
+    await expect(weekDayCell(page, "RIDGE-1", 5)).toHaveCount(0);
+    await weekDayCell(page, "RIDGE-1", 4).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(weekDayCell(page, "RIDGE-2", 4)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(weekDayCell(page, "RIDGE-1", 4)).toBeFocused();
+  });
+
+  test("Tab from Friday reaches the next row's key", async ({ page }) => {
+    await gotoWeek(page, [weekRow("RIDGE-1"), weekRow("RIDGE-2")]);
+
+    await weekDayCell(page, "RIDGE-1", 4).focus();
+    await page.keyboard.press("Tab");
+    await expect(weekKeyLink(page, "RIDGE-2")).toBeFocused();
+  });
+});
+
+test("with the weekend shown, Tab from Friday reaches Saturday", async ({ page }) => {
+  await gotoWeek(page, [weekRow("RIDGE-1"), weekRow("RIDGE-2")]);
+
+  await weekDayCell(page, "RIDGE-1", 4).focus();
+  await page.keyboard.press("Tab");
+  await expect(weekDayCell(page, "RIDGE-1", 5)).toBeFocused();
+});
+
 function weekSummary(page: Page, issueKey: string): Locator {
   return weekTicketRow(page, issueKey).locator('[id^="that-week-summary-"]');
 }
