@@ -126,11 +126,12 @@ services:
       - web-node-modules:/src/web/node_modules
       - web-npm-cache:/cache/npm
     # A fresh clone has neither node_modules nor web/dist, so `docker compose up`
-    # has to install before watching. The watch writes the marker itself, once,
-    # after its first worker build finds dist/app.js, app.css and sw.js on disk,
-    # and removes any marker from an earlier start before that pass. The
-    # healthcheck is what holds the app back from serving an empty web/dist.
-    command: sh -c 'npm ci && npm run watch -- --ready-file /tmp/web-built'
+    # has to install before watching. The command removes any marker from an
+    # earlier start first, since a restart keeps /tmp and `npm ci` takes seconds.
+    # The watch then writes the marker itself, once, after its first worker build
+    # finds dist/app.js, app.css and sw.js on disk. The healthcheck is what holds
+    # the app back from serving an empty web/dist.
+    command: sh -c 'rm -f /tmp/web-built && npm ci && npm run watch -- --ready-file /tmp/web-built'
     healthcheck:
       test: ["CMD-SHELL", "test -f /tmp/web-built"]
       interval: 2s

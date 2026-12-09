@@ -56,6 +56,7 @@ test("never writes the marker a second time", () => {
   try {
     files.forEach(touch);
     markReady();
+    assert.equal(existsSync(marker), true);
     rmSync(marker);
     markReady();
     assert.equal(existsSync(marker), false);

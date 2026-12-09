@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, watch as watchPath } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, watch as watchPath } from "node:fs";
 import { createHash } from "node:crypto";
 import * as esbuild from "esbuild";
 import { cleanDir } from "./tools/clean-dir.mjs";
@@ -9,10 +9,6 @@ import { writeReadyMarkerOnce } from "./tools/ready-marker.mjs";
 
 const watch = process.argv.includes("--watch");
 const readyFile = watch ? process.argv[process.argv.indexOf("--ready-file") + 1] : undefined;
-
-// A marker left by an earlier start of this container must not report healthy
-// before this start's first pass is on disk.
-if (readyFile) rmSync(readyFile, { force: true });
 
 // The installed binary, not npx: npm 11's `npx --no` still falls back to the
 // registry, so a missing package must be an ENOENT here instead of a download.
