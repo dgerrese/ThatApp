@@ -1,12 +1,18 @@
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, watch as watchPath } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, watch as watchPath } from "node:fs";
 import { createHash } from "node:crypto";
 import * as esbuild from "esbuild";
 import { cleanDir } from "./tools/clean-dir.mjs";
 import { reachableFiles } from "./tools/reachable-files.mjs";
 import { serialDebounce } from "./tools/serial-debounce.mjs";
+import { writeReadyMarkerOnce } from "./tools/ready-marker.mjs";
 
 const watch = process.argv.includes("--watch");
+const readyFile = watch ? process.argv[process.argv.indexOf("--ready-file") + 1] : undefined;
+
+// A marker left by an earlier start of this container must not report healthy
+// before this start's first pass is on disk.
+if (readyFile) rmSync(readyFile, { force: true });
 
 // The installed binary, not npx: npm 11's `npx --no` still falls back to the
 // registry, so a missing package must be an ENOENT here instead of a download.
@@ -148,7 +154,15 @@ if (watch) {
   // Every watch below funnels into this one queue, so worker rebuilds never
   // overlap and the last trigger's rebuild is the last to write dist/sw.js.
   // Errors are logged rather than thrown so a bad edit doesn't kill the watcher.
-  const rebuildWorker = serialDebounce(() => buildWorker(assetPaths), {
+  const markReady = readyFile
+    ? writeReadyMarkerOnce(readyFile, ["dist/app.js", "dist/app.css", "dist/sw.js"])
+    : () => {};
+  // The Tailwind watcher's first write of app.css can trigger a worker build
+  // before esbuild has written app.js; markReady's existence check absorbs that.
+  const rebuildWorker = serialDebounce(async () => {
+    await buildWorker(assetPaths);
+    markReady();
+  }, {
     onError: (err) => console.error(`rebuilding the worker failed: ${err.message}`),
   });
 
