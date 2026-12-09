@@ -25,7 +25,7 @@ func TestIssueReturnsSummaryAndStatus(t *testing.T) {
 		t.Errorf("path = %q, want /rest/api/3/issue/SHARED-12", gotPath)
 	}
 	// Without naming fields the endpoint returns everything, which is a much
-	// larger response for two strings.
+	// larger response for three small fields.
 	if gotFields != "summary,status,timetracking" {
 		t.Errorf("fields = %q, want summary,status,timetracking", gotFields)
 	}

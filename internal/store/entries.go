@@ -19,10 +19,9 @@ import (
 // Jira, which stays true however the entry changes afterwards. PushedAt is the
 // claim that what Jira holds is current, which any edit since falsifies.
 //
-// Three methods write them, each keeping the pair consistent with UpdatedAt
-// rather than just filling them in, and each setting PushedSeconds, the
-// duration Jira holds, to what it sent or read: RecordWorklogMarkingPushedIfUnchanged
-// always records the worklog and moves PushedAt only if the entry has not been
+// Three methods write them. Each keeps the pair consistent with UpdatedAt rather
+// than just filling them in, and each sets PushedSeconds, the duration Jira holds,
+// to what it sent or read. RecordWorklogMarkingPushedIfUnchanged always records the worklog and moves PushedAt only if the entry has not been
 // edited since the push read it, so an edit landing mid-push leaves the row
 // dirty against a worklog it still names. CreateFetchedEntry writes both at
 // insert time, so a fetched entry reads clean from the instant it exists —
