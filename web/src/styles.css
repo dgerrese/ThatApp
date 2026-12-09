@@ -568,3 +568,73 @@ that-stop-dialog that-estimate {
   height: 8px;
   border-radius: 2px;
 }
+
+/* #14: the details modal. */
+.that-status-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--color-ink-muted) 18%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+}
+/* The drawing's bar sits flush in its cell; the host's own mt-2.5 is for the dialogs. */
+dd > that-estimate {
+  margin-top: 0;
+}
+
+/* Jira's own HTML, which carries no classes to style. Preflight strips list
+   markers and heading sizes, so what the description needs is put back here. */
+.that-rich {
+  max-width: 72ch;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--color-ink);
+}
+.that-rich p {
+  margin: 0 0 10px;
+}
+.that-rich ol,
+.that-rich ul {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.that-rich ol {
+  list-style: decimal;
+}
+.that-rich ul {
+  list-style: disc;
+}
+.that-rich a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.that-rich code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: color-mix(in oklab, var(--color-ink-muted) 16%, transparent);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.that-rich pre {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  overflow-x: auto;
+  white-space: pre;
+}
+.that-rich pre code {
+  background: none;
+  padding: 0;
+}
+.that-rich img {
+  max-width: 100%;
+  height: auto;
+}
+.that-rich strong {
+  font-weight: 700;
+}
+.that-rich em {
+  font-style: italic;
+}
