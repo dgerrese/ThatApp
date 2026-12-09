@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -148,9 +150,18 @@ func TestGetImage(t *testing.T) {
 			if !tc.noSrc {
 				target += "?src=" + url.QueryEscape(tc.src)
 			}
+			var logged bytes.Buffer
+			previous := log.Writer()
+			log.SetOutput(&logged)
+			t.Cleanup(func() { log.SetOutput(previous) })
+
 			rec := httptest.NewRecorder()
 			srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
 
+			refused := tc.wantCode == "image_not_allowed" || tc.wantCode == "image_refused"
+			if logged.String() != "" != refused || (refused && !strings.Contains(logged.String(), tc.src)) {
+				t.Errorf("refusal=%v but log = %q; a refusal must log the src %q", refused, logged.String(), tc.src)
+			}
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.wantStatus, rec.Body)
 			}

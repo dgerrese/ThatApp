@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -134,6 +135,7 @@ func (s *Server) handleGetImage(w http.ResponseWriter, r *http.Request) {
 
 	target, err := imageTarget(*inst, src)
 	if err != nil {
+		log.Printf("image proxy: instance %d refused src %q: %v", id, src, err)
 		writeError(w, http.StatusBadRequest, "image_not_allowed", "that image is not on this instance")
 		return
 	}
@@ -150,9 +152,11 @@ func (s *Server) handleGetImage(w http.ResponseWriter, r *http.Request) {
 	contentType, body, err := client.Image(ctx, target, imageMaxBytes)
 	switch {
 	case errors.Is(err, jira.ErrImageTarget):
+		log.Printf("image proxy: instance %d refused src %q: %v", id, src, err)
 		writeError(w, http.StatusBadRequest, "image_not_allowed", "that image is not on this instance")
 		return
 	case errors.Is(err, jira.ErrRedirectOffHost), errors.Is(err, jira.ErrNotImage), errors.Is(err, jira.ErrImageTooLarge):
+		log.Printf("image proxy: instance %d refused src %q: %v", id, src, err)
 		writeError(w, http.StatusBadGateway, "image_refused", "the image could not be served")
 		return
 	case errors.Is(err, jira.ErrNotFound):
