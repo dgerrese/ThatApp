@@ -38,7 +38,9 @@ Day file: [`handoff/2026-12-08.md`](handoff/2026-12-08.md). **An autopilot run, 
 in the worktree `../ThatApp-autopilot`** (its `.env` sets `COMPOSE_PROJECT_NAME=thatapp-autopilot` and
 `THAT_PORT=8091`), because a refinement session held this checkout.
 
-- **Week view is shipped to stacked pull requests.** None is merged:
+- **2026-12-09: the owner merged #85, #86 and #88** (and #89, #90, #83). Week view is in `main`.
+  An autopilot run started; see [`handoff/2026-12-09.md`](handoff/2026-12-09.md).
+- **Week view was shipped to stacked pull requests** (now merged):
   - #29 → #85, base `main`.
   - #30 → #86, base #85's branch.
   - #31 → #88, base #86's branch.
