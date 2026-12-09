@@ -38,7 +38,8 @@ These are in addition to the calls the ticket body already records.
 - **"Logged today"** means the row's figure is above zero (`regions.totals`, the same number the row shows), or the row's ticket has the running timer.
 - **"In the list" for instances** means an instance with at least one row after Pinned takes its tickets. An error card and an empty card add no instance choice. A stored choice for such an instance is ignored and kept, like a stale status.
 - **An error card and nothing matching.** Error cards stay in their stacks, and the "No assigned issues match the filter." line shows under the stacks. "Shown" counts rows only, so an error card does not stop the line.
-- **The re-apply that runs on a change of run.** The filter re-applies on an entries change, and also when the timer's run changes (start, stop, switch). It never re-applies on a tick. This is the identity check `that-table` uses (CB#183). `runIdentity` moves from `that-table.ts` to `timer-state.ts` so both can use it. Without it, a timer started on an unlogged ticket would not show under "Logged today" until the next entries change.
+- **The re-apply that runs on a change of run.** The filter re-applies on an entries change. It also re-applies when a run **starts or switches ticket**, because that can only add a row. A stop never re-applies through the timer: `stopTimerNow` fires `TIMER_CHANGED` (`setRunning(null)`) before `announceEntriesChanged`, so a timer-side re-apply would read the old totals and the cards would jump twice. A row leaves through the entries path instead. A stop that keeps no time announces no entries change, so that row stays until the next one (an owner reading). The filter never re-applies on a tick. No `runIdentity` move is needed: Today keeps the last running ticket's `totalKey` and compares it.
+- **"Logged today" waits for the totals.** `Regions.totalsRead` turns true on the first successful entries read. Until then, and for as long as the entries read has failed, a stored "Logged today" is treated as not applicable, the way a stale choice is: it is kept, not applied, not counted on the button, and the Today section is left out of the menu. It is never read as "nothing matches". The first paint announces nothing.
 - **A re-apply restacks only when the set of visible cards changed.** That is the ticket's "shows or hides a card". A re-apply that changes only the rows inside visible cards keeps placement.
 - **The menu is a disclosure, not an ARIA menu.**
   - The button carries `aria-expanded` and `aria-controls`, without the drawing's `aria-haspopup="true"`. That attribute announces a `role="menu"`, which arrow-key navigation would then have to honour.
@@ -182,6 +183,9 @@ export function toggleChoice(choice: FilterChoice, change: ChoiceChange, on: boo
 export function parseFilterChoice(stored: string | null): FilterChoice;
 export function serializeFilterChoice(choice: FilterChoice): string | null;
 export function issueCountText(shown: number, total: number, filtered: boolean): string;
+export function isLoggedToday(seconds: number | undefined, running: boolean): boolean; // (seconds ?? 0) > 0 || running
+export type FilterRedraw = "cards" | "rows" | "counts";
+export function diffFilter(prev: FilterResult | null, next: FilterResult): FilterRedraw;
 ```
 - **The semantics:**
   - A section's count for an option is the number of rows that would show if that option alone were chosen in the section, with the other sections' effective choices applied. The section's own choice is ignored. That is the drawing's `passes(card, tr, except)`.
@@ -190,6 +194,7 @@ export function issueCountText(shown: number, total: number, filtered: boolean):
   - `toggleChoice` returns a new object. It never drops stale entries, never duplicates, and lower-cases status keys.
   - `parseFilterChoice` returns `NO_FILTER` for `null`, bad JSON or a non-object. It keeps only string statuses (lower-cased), finite integer instance ids, and a boolean `loggedToday` (anything else is `false`).
   - `serializeFilterChoice` returns `null` for an empty choice.
+  - `diffFilter` returns "cards" when `prev` is null or the set of visible card ids differs, "rows" when only some card's `shownKeys` differ (order included), and "counts" otherwise.
   - `issueCountText(n, m, false)` is "{m} issue(s)". `issueCountText(n, m, true)` is "{n} of {m} issue(s)". The noun is plural unless m is 1.
 
 - [ ] **Step 1: Write the failing tests** on Task 1's fixture.
@@ -201,6 +206,8 @@ export function issueCountText(shown: number, total: number, filtered: boolean):
     - "a stale choice does not narrow": `blocked` chosen gives the "nothing chosen" counts.
   - `toggleChoice` table: on/off for each section; an off on a stale status keeps the other stale ones; "In Review" on stores `in review`; turning on twice stores it once.
   - `parseFilterChoice` / `serializeFilterChoice` table: `null`, `"{"`, `"[]"`, `"7"`, `{"statuses":[1,"QA"],"instances":["2",3,1.5],"loggedToday":"yes"}` gives `{statuses:["qa"],instances:[3],loggedToday:false}`, and the round trip of a full choice. Serialize `NO_FILTER` gives `null`.
+  - `isLoggedToday` table: `(undefined,false)` false; `(0,false)` false; `(1,false)` true; `(0,true)` true; `(undefined,true)` true.
+  - `diffFilter` table: null prev → "cards"; a card shown → "cards"; a card hidden → "cards"; same cards, one row added → "rows"; same cards, rows reordered → "rows"; identical → "counts".
   - `issueCountText` table: `(4,4,false)` "4 issues"; `(1,1,false)` "1 issue"; `(1,4,true)` "1 of 4 issues"; `(4,4,true)` "4 of 4 issues"; `(1,1,true)` "1 of 1 issue".
 - [ ] **Step 2: Stub** (empty maps, `choice` returned unchanged, `NO_FILTER`, `null`, `""`) **and watch them fail.** Expected: FAIL on "nothing chosen" status `to do` (`undefined !== 2`).
 - [ ] **Step 3: Implement.** Reuse Task 1's single predicate. Give it an `except` section rather than a second copy of the matching rule.
@@ -208,6 +215,8 @@ export function issueCountText(shown: number, total: number, filtered: boolean):
   - Apply the section's own choice to its counts. "ignore its own choice" fails.
   - Skip zero entries. The "0" row fails.
   - Drop the lower-casing in `toggleChoice`. Its row fails.
+  - Drop `|| running`. The `isLoggedToday` row fails.
+  - Compare only the card ids in `diffFilter`. The "one row added" row fails.
   - Accept non-integer ids. The parse row fails.
 - [ ] **Step 5: Commit**: `git add web/src/today-filter.ts web/src/today-filter.test.ts && git commit -m "feat(web): the filter's counts and its stored choice (#25)"`
 
@@ -232,7 +241,7 @@ export function placementArgs(
 - `today.ts`:
   - `renderResponse(regions, response, options?: { restack?: boolean })` passes `restack` to `arrangeCards(regions, restart = false)`.
   - `arrangeCards` computes `args = placementArgs(…)` (heights from `offsetHeight + gap`, `hidden` from `card.element.hidden`) and assigns `regions.stackOf = args.remembered` **before** its `if (!regions.twoStacks) return;`. A restart at one column must still empty the memory, or a later widening reuses the old stacks. Above the breakpoint it then calls `placeInStacks(args.cards, args.remembered)`. Refresh's own `regions.stackOf = new Map()` in `refreshResults` stays as it is: its comment explains why it sits there.
-  - The `Regions.stackOf` comment names the three moments: Today opening, Refresh, and a filter change.
+  - The `Regions.stackOf` comment names the three moments: Today opening, Refresh, and a filter change. It also says that a hidden card drops out of `stackOf`, so a card shown again is placed fresh.
   - The resize observer still calls `arrangeCards(regions)` without a restart.
 
 - [ ] **Step 1: Write the failing tests.** Add `void test("placementArgs", …)` as a table:
@@ -326,18 +335,20 @@ export function mountFilterMenu(host: HTMLElement): { paint(model: FilterMenuMod
 export class ThatFilterMenu extends HTMLElement { set model(m: FilterMenuModel); focusButton(): void }
 customElements.define("that-filter-menu", ThatFilterMenu);
 ```
+  **There is one way in and one way out.** Data goes in only through the element's `model` setter, and a choice comes out only as the `FILTER_CHOICE` event. Today never calls `mountFilterMenu` or `paint`. Only the element and `filter-menu.test.ts` do. `focusButton()` is the element's one method, and it carries no data.
   The element builds once, in `connectedCallback`, and only if it has not built yet. It keeps a no-op `connectedMoveCallback`, because a header never moves. It paints the last model it was given.
 - **The behaviour:**
   - A click on the button toggles the panel and `aria-expanded`.
-  - Escape on any element in the host closes the panel and focuses the button.
+  - Escape on any element in the host, while the panel is open, closes it, focuses the button and calls `preventDefault`. With the panel closed, Escape is left alone (not prevented, not stopped), so an enclosing handler still gets it.
   - A `focusout` whose `relatedTarget` is outside the host, or null, closes the panel. The panel's `tabindex="-1"` (Task 4) is what keeps a mouse click on a label's text from reading as a null `relatedTarget`: without it, the mousedown blurs the button to `<body>` and the menu closes under the click.
   - A box change dispatches `FILTER_CHOICE` with `toggleChoice(model.choice, change, box.checked)`. "Clear all" and the cue's "Clear" dispatch `NO_FILTER`, and the cue's Clear then focuses the button.
+  - The model gains `loggedKnown: boolean`. While it is false, the Today section is left out.
   - `paint` updates the boxes in place (checked state, count text, `opacity-50`) when the option list is the same as last time, so the focused box stays. When the list differs, it rebuilds. If focus was inside the panel, focus goes back to the box with the same `data-section`/`data-value`, or to the button. A flag guards the rebuild's own `focusout`.
   - `paint` writes the live region "Showing {shown} of {total} assigned issues" when `shown` differs from the last painted value and the model is active or was active last time. It never writes on the first paint.
 
 - [ ] **Step 1: Write the failing tests**, on a host attached to `document.body`:
   - a button click opens the panel (`hidden === false`, `aria-expanded === "true"`), and a second click closes it.
-  - Escape on a box closes the panel, and `document.activeElement` is the button (compare ids).
+  - Escape on a box closes the panel, and `document.activeElement` is the button (compare ids). Escape on the button with the panel closed has `defaultPrevented === false`.
   - a `focusout` to an outside button closes the panel. A `focusout` to a box inside, or to the panel itself, does not.
   - the panel has `tabIndex === -1`.
   - "toggling a box keeps focus on it and the menu open": focus the "In Review" box, click it, and catch the event's `detail`, which deep-equals `{statuses:["in review"],instances:[],loggedToday:false}`. Repaint with that choice. The active element is still that box (by `data-value`), the panel is not hidden, and the box is checked.
@@ -368,8 +379,11 @@ customElements.define("that-filter-menu", ThatFilterMenu);
     - `filterMenu: ThatFilterMenu`
     - `filtered: FilterResult | null`, the last result applied
     - `noMatch: HTMLElement`
+    - `totalsRead: boolean`, false until `refreshTotals` stores its first successful read
   - **`const FILTER_STORAGE_KEY = "thatapp.filter.today"`**, written in `saveFilter(choice)`: `serializeFilterChoice`, then `setItem` or `removeItem`, inside try/catch.
-  - **`filterInstances(regions: Regions, response: IssuesResponse): FilterInstance[]`** builds the rows after the pin dedupe. `loggedToday` is `(regions.totals.get(totalKey(id, key)) ?? 0) > 0 || isRunningTicket(id, key)`.
+  - **`unpinnedIssues(group: InstanceIssues, pins: Pin[]): Issue[]`** is the one pin dedupe. `instanceSection` uses it in place of its inline `pinnedKeys`/`visible`, and `filterInstances` uses it too.
+  - **`filterInstances(regions: Regions, response: IssuesResponse): FilterInstance[]`** builds the rows from `unpinnedIssues`. `loggedToday` is `isLoggedToday(regions.totals.get(totalKey(id, key)), isRunningTicket(id, key))`.
+  - **The effective choice** passed to `applyFilter` and `countChoices` is `{ ...regions.filter, loggedToday: regions.filter.loggedToday && regions.totalsRead }`. The model's `loggedKnown` is `regions.totalsRead`.
   - **The header.** `<that-filter-menu>` goes after Refresh and before `searchWrap`. Its `hidden` follows the cards: false in `renderResponse` with instances, true with none and in the failure branch of `refreshResults`.
   - **`renderResponse`:**
     - It computes `regions.filtered = applyFilter(…)` and hands each card its `CardFilter`.
@@ -383,7 +397,9 @@ customElements.define("that-filter-menu", ThatFilterMenu);
   - Alpha (id 1): ALPHA-1 To Do, ALPHA-2 In Review, ALPHA-3 In Progress
   - Bravo (id 2): BRAVO-1 "in review", BRAVO-2 To Do
   - Charlie (id 3): `error: {message: "Charlie could not be reached"}`
-  - Pinned: ALPHA-9 To Do
+  - Delta (id 4): no issues ("No issues assigned.")
+  - Echo (id 5): ECHO-1 only, which is pinned ("All assigned issues are pinned above.")
+  - Pinned: ALPHA-9 To Do, ECHO-1 To Do
   - One entry today on ALPHA-3 (1800s)
 
 - [ ] **Step 1: Write the failing e2e tests** in `today-filter.spec.ts`. Each runs in both projects.
@@ -397,7 +413,15 @@ customElements.define("that-filter-menu", ThatFilterMenu);
     - Charlie's alert is visible
   - "the choice survives a reload and a visit to Week": reload, and the same rows and cue show. Go to Week and back, and they still show.
   - "sections combine": "In Review" plus instance "Bravo" gives BRAVO-1 only, and the "In Progress" choice's label has opacity 0.5 and a count of "0". Then "Logged today" alone gives ALPHA-3.
-  - "nothing matching shows one line and Clear the filter restores the list": "In Progress" plus "Bravo" leaves no rows, and the line "No assigned issues match the filter." shows. Clicking "Clear the filter" brings back all 5 rows, and the cue and the line go away. `localStorage.getItem("thatapp.filter.today")` is null, and the Filter button is focused.
+  - "an empty card hides under a filter": with no filter, Delta's "No issues assigned." and Echo's "All assigned issues are pinned above." show. With "To Do" chosen, both cards are hidden.
+  - "an error card stays under an instance filter": tick "Alpha", and Charlie's alert is still visible.
+  - "the key column stays aligned across visible cards": after choosing "In Review", the key cells of ALPHA-2 and BRAVO-1 have equal widths (`boundingBox`), as `instance-stacks.spec.ts`'s "cards in both stacks share one key column" measures.
+  - "Escape with the menu closed is not consumed": focus Filter with the menu closed, add a `document` `keydown` listener through `page.evaluate` that records `defaultPrevented`, press Escape, and it recorded `false`.
+  - "a stored Logged today waits for the entries": seed `{"statuses":[],"instances":[],"loggedToday":true}` and delay `/api/entries` by 1500 ms.
+    - Before the entries land, all 5 rows show, the button reads "Filter", and the live region is empty.
+    - After they land, only ALPHA-3 shows and the button reads "Filter · 1".
+    - With `/api/entries` answering 500 instead, all 5 rows show and the line "No assigned issues match the filter." never shows.
+  - "nothing matching shows one line and Clear the filter restores the list": "In Progress" plus "Bravo" leaves no rows, the line "No assigned issues match the filter." shows, and Pinned still shows ALPHA-9. Clicking "Clear the filter" brings back all 5 rows, and the cue and the line go away. `localStorage.getItem("thatapp.filter.today")` is null, and the Filter button is focused.
   - "Clear and Clear all clear the filter": one test for each, each asserting the 5 rows and the null storage.
   - "in the list means after Pinned": choose "In Review", then pin ALPHA-2 and BRAVO-1 (`stubPinStore`), then reload. All the remaining rows show, the button reads "Filter", there is no cue, and the storage still holds `in review`.
   - "a stale status is ignored and kept": seed the storage with `{"statuses":["blocked"],"instances":[],"loggedToday":false}` through `addInitScript`. Then all 5 rows show, the button reads "Filter", there is no cue, and the storage is unchanged.
@@ -426,39 +450,47 @@ customElements.define("that-filter-menu", ThatFilterMenu);
     - Let `instanceSection` build every row. The first test fails.
     - Leave the storage write out. The reload test fails.
     - Hide failed cards. The Charlie assertion fails.
+    - Apply a stored `loggedToday` before `totalsRead`. The "waits for the entries" test fails.
 - [ ] **Step 5: Commit**: `git add web/src/views/today.ts .claude/e2e/tests/today-filter.spec.ts && git commit -m "feat(web): Today filters its assigned cards (#25)"`
 
 ---
 
-### Task 7: The filter re-applies when entries or the run change
+### Task 7: The filter re-applies when entries change or a run starts
 
 **Files:**
-- Modify: `web/src/views/today.ts`, `web/src/timer-state.ts` (gains `runIdentity`), `web/src/components/that-table.ts` (imports `runIdentity` instead of its local copy), `.claude/e2e/tests/today-filter.spec.ts`
+- Modify: `web/src/views/today.ts`, `.claude/e2e/tests/today-filter.spec.ts`
 
 **Interfaces:**
-- `export function runIdentity(): string` moves into `timer-state.ts` unchanged.
+- Consumes: `diffFilter`, `isLoggedToday` (Task 2), `filterInstances` (Task 6), `currentTimer`.
 - `today.ts`:
   - **`reapplyFilter(regions: Regions): void`.**
     - Without `lastIssues`, or while `issuesFailed`, it returns.
-    - It computes `applyFilter(filterInstances(…), regions.filter)` and compares the result with `regions.filtered`: the joined `shownKeys` per card, and the joined visible card ids.
-    - If the visible cards differ, it calls `renderResponse(…, { restack: true })`.
-    - Else, if the rows differ, it calls `renderResponse` without a restack.
-    - Else it only repaints the menu model, because the counts may have moved.
-  - **The callers.** `refreshTotals` calls it after `paintTotals`. An `onTimerChanged` subscription in `render` (its own teardown) calls it only when `runIdentity()` differs from the last one it saw.
+    - It computes `next = applyFilter(filterInstances(…), effective choice)` and switches on `diffFilter(regions.filtered, next)`.
+    - "cards" calls `renderResponse(…, { restack: true })`. "rows" calls `renderResponse` without a restack. "counts" only repaints the menu model.
+    - It carries a `ponytail:` comment: a row change rebuilds every card, not just the one whose rows changed. The cost is losing focus inside an assigned card. The upgrade path is a per-card rebuild, if that ever bites.
+  - **The callers.**
+    - `refreshTotals` sets `regions.totalsRead = true` and calls it after `paintTotals`.
+    - An `onTimerChanged` subscription in `render` (with its own teardown) keeps `lastRun`, the running ticket's `totalKey` or `""`. It calls `reapplyFilter` only when the run is non-empty and differs from `lastRun`, which is a start or a switch. It always updates `lastRun`, so a stop sets it to `""` and a restart on the same ticket re-applies. A stop is left to the entries path (see the builder's call).
 
 - [ ] **Step 1: Write the failing e2e tests**, using `today-sort-timer.spec.ts`'s timer stubs:
-  - "a running timer counts as logged today, and a change of run re-applies": with no filter, start the timer on the unlogged ALPHA-1 from its row's start-timer control, then choose "Logged today". ALPHA-1 and ALPHA-3 show, Alpha's tally reads "2 of 3 issues ·", and the cue reads "Showing 2 of 5 · Clear". (A hidden row has no control to start, so the timer starts before the filter.) Then stop the timer from ALPHA-1's row, with the stop stubbed to keep no time (`/api/entries` still holds only ALPHA-3's entry). ALPHA-1 leaves the card.
+  - "a run that starts on a hidden ticket shows it": with "To Do" and "Logged today" chosen, nothing in Alpha shows. Start the timer on ALPHA-1 from the rail or the search panel's control, whichever exists. If neither can start a timer, start it with no filter and then choose the filter. ALPHA-1 shows, Alpha's tally reads "1 of 3 issues ·", and the cue reads "Showing 1 of 5 · Clear".
+  - "stopping a timer that logs time keeps the row and moves no card": the viewport is wide, "Logged today" is chosen, and the timer runs on BRAVO-1, so BRAVO-1 shows. Record every card's `stackOf`. Stop the timer from BRAVO-1's row, with the stop stubbed as `stopped: true` and `/api/entries` then returning an entry on BRAVO-1. BRAVO-1 is still shown, and no card changes stack. A `MutationObserver` on the results records at most one rebuild of the stacks' children.
   - "logging time re-applies the filter and moves the cards only when a card appears": the viewport is wide, "Logged today" is chosen, and only Alpha is visible.
     - Log time on BRAVO-1. Stub `POST /api/entries` and let `/api/entries` return the new entry. Bravo appears, and placement starts over: Alpha left, Bravo right.
     - Log time on BRAVO-2. Its row appears in Bravo, and no card changes stack.
-  - "a tick does not re-apply": with the timer running and "Logged today" chosen, count the `that-ticket-row` elements in Alpha's card with an attached `MutationObserver` over 3 seconds. No row is added or removed.
-- [ ] **Step 2: Watch them fail.** Run `make test-e2e E2E_ARGS="tests/today-filter.spec.ts"`. Expected: the second FAILS on the row count. The first test's first half already passes after Task 6, because `filterInstances` reads `isRunningTicket` at render. Its stop half fails only if stopping does not also announce an entries change, so read `timer-state.ts` and say in the report which path carries it. The third test passes. The first and third are guards, and their mutations in Step 4 are what prove them.
+  - "a counts-only change rebuilds no card": with "In Review" chosen, mark ALPHA-2's row element (`el.dataset.probe = "1"` through `evaluate`), then log time on ALPHA-2. The menu's "Logged today" count goes from 1 to 2, and ALPHA-2's row still carries `data-probe`.
+  - "a re-apply that rebuilds the cards keeps focus outside them": seed a stored `loggedToday: true` and delay `/api/entries` by 1500 ms.
+    - Focus Pinned ALPHA-9's pin control before the entries land. Once they land, the cards narrow to ALPHA-3, and the same control is still focused (by `aria-label`).
+    - In a second run, type "BRAVO" in the search, with `**/api/issues/search**` stubbed, before the entries land. Afterwards the results panel is still open and the search input is focused.
+  - "a tick does not re-apply": with the timer running and "Logged today" chosen, watch Alpha's card with a `MutationObserver` for 3 seconds. No `that-ticket-row` is added or removed.
+- [ ] **Step 2: Watch them fail.** Run `make test-e2e E2E_ARGS="tests/today-filter.spec.ts"`. Expected: "a run that starts…", "logging time…" and "a counts-only change" FAIL on the row count or the count text. The others are guards, and their mutations in Step 4 are what prove them. The report says so.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Watch them pass.** Run `make test-e2e E2E_ARGS="tests/today-filter.spec.ts tests/today-sort-timer.spec.ts tests/timer.spec.ts tests/entries.spec.ts"` and `make verify`. Mutations:
-  - Call `reapplyFilter` on every tick. The tick test fails.
-  - Always restack. The "no card changes stack" assertion fails.
-  - Drop `isRunningTicket` from `loggedToday`. The timer test fails.
-- [ ] **Step 5: Commit**: `git add web/src/views/today.ts web/src/timer-state.ts web/src/components/that-table.ts .claude/e2e/tests/today-filter.spec.ts && git commit -m "feat(web): the Today filter follows logged time and the running timer (#25)"`
+- [ ] **Step 4: Watch them pass.** Run `make test-e2e E2E_ARGS="tests/today-filter.spec.ts tests/today-sort-timer.spec.ts tests/timer.spec.ts tests/entries.spec.ts tests/pins.spec.ts tests/search.spec.ts"` and `make verify`. Mutations, restoring after each:
+  - Call `reapplyFilter` on every timer change. The tick test fails, and so does "stopping a timer…" (two rebuilds).
+  - Always restack. The "no card changes stack" assertions fail.
+  - Treat "counts" as "rows". The counts-only test fails.
+  - Rebuild Pinned in `reapplyFilter`. The focus test fails.
+- [ ] **Step 5: Commit**: `git add web/src/views/today.ts .claude/e2e/tests/today-filter.spec.ts && git commit -m "feat(web): the Today filter follows logged time and a starting timer (#25)"`
 
 ---
 
@@ -502,12 +534,16 @@ customElements.define("that-filter-menu", ThatFilterMenu);
     - the cue: 13px muted, and its Clear
     - the tally: "1 of 4 issues"
     - the nothing-matches line: padding 14/4, 14px muted
-  - **Forced differences for the owner:**
+  - **Forced differences and owner readings** (they go in the PR body):
     - the menu shadow (`shadow-popover` against the drawing's literal)
     - no `aria-haspopup`
     - rows built rather than hidden (the same on screen)
-    - "n of m issue" when m is 1
+    - "1 of 1 issue": the noun follows m
     - the nothing-matches line beside a visible error card
+    - the zero-count opacity (.5, as drawn): measure the dimmed label's and count's contrast against `--color-raised` in both themes, and report the ratio against the 4.5:1 text floor
+    - the key column's width changes with the filter, because it is measured over the visible rows only
+    - a stop that keeps no time leaves its row under "Logged today" until the next entries change
+    - a stored "Logged today" is not applied until the entries are read, and not at all while that read fails
     - Filter added to the keyboard tab order after Refresh, if `keyboard-audit` changed
   - **What no drawing shows, settled by the builder's calls:** the live region, focus after a clear, the filter hidden while loading or failed, and storage that throws.
 - [ ] **Step 2: Screenshots, light and dark.** Use a throwaway spec against the e2e app, with the theme set as `theme.spec.ts` sets it. It writes:
