@@ -68,7 +68,7 @@ export function elapsedFigure(seconds: number): string {
  * "showing what was here at", not for a duration, so it takes a `Date`
  * rather than seconds and carries no negative-time guard.
  *
- * Browser-local is deliberate here and only here: this names a moment the
+ * Browser-local is deliberate here and in `commentTime` (ticket-comments.ts) only: this names a moment the
  * viewer just lived through, so their own clock is the right one. Nothing that
  * decides which *day* an entry belongs to may follow it — that is resolved
  * against THAT_TIMEZONE on the server, which must agree with the end-of-day push
@@ -88,7 +88,7 @@ const WEEKDAYS = [
   "Saturday",
 ] as const;
 
-const MONTHS = [
+export const MONTHS = [
   "January",
   "February",
   "March",

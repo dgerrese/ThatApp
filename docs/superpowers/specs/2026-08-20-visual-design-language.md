@@ -176,13 +176,14 @@ This is why the instance dot is a rule in `styles.css` rather than a Tailwind co
 
 ## Avatars
 
-A round avatar marks a person, so far only the reporter in the ticket details modal (#14).
+A round avatar marks a person: the reporter and the comment authors in the ticket details modal (#14, #34).
 
 - **The hue** is one of 12, 30 degrees apart, from an FNV-1a 32-bit hash of the account id, `% 12 * 30`.
 - **The two formulas**, from `.that-avatar`, with `--h` set on the element for the reason the instance dot gives:
   - light: background `oklch(0.6 0.13 H / 0.18)`, initials `oklch(0.42 0.12 H)`
   - dark: background `oklch(0.72 0.12 H / 0.32)`, initials `oklch(0.86 0.08 H)`
-- **The size** is 22px, with 10px bold initials.
+- **The size** is 22px with 10px bold initials beside a name in a field (the reporter), and 30px with 11.5px
+  bold initials heading a comment.
 - **Avatar hues are not instance hues.** They appear only on round avatars, and the instance rules do not
   apply to them: the 25 degree spacing from the reserved role hues does not hold, so an avatar can sit
   near primary, running, not-pushed or failed. The washed fill and the initials keep an avatar from

@@ -147,6 +147,7 @@ function paintBody(
   state: DetailsState,
   layout: DetailsLayout,
   on: { retry(): void; toggle(): void },
+  comments: HTMLElement | null = null,
 ): { host: HTMLElement | null; toggle: HTMLElement | null } {
   dialog.className = `${DIALOG} ${WIDTH[layout]}`;
   dialog.dataset["layout"] = layout;
@@ -176,6 +177,7 @@ function paintBody(
     const toggle = toggleFor(layout, on.toggle);
     toggleButton = toggle[0];
     const description = descriptionSection(state.description);
+    const extra = comments === null ? [] : [comments];
     if (layout === "above") {
       const list = el("dl", "contents", ...fields);
       const row = el(
@@ -184,7 +186,7 @@ function paintBody(
         list,
         el("div", "flex justify-end items-start", ...toggle),
       );
-      body = el("div", SCROLL, row, description);
+      body = el("div", SCROLL, row, description, ...extra);
     } else {
       const stack = el(
         "div",
@@ -195,7 +197,7 @@ function paintBody(
       body = el(
         "div",
         "grid grid-cols-[1fr_260px] min-h-0 overflow-hidden",
-        el("div", SCROLL, description),
+        el("div", SCROLL, description, ...extra),
         el("aside", "border-l border-edge px-[18px] py-4 overflow-y-auto", stack),
       );
     }

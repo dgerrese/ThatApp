@@ -103,11 +103,70 @@ function cancelled(page: Page): string[] {
   return urls;
 }
 
+const PEOPLE = [
+  { accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Mark Jansen" },
+  { accountId: "acct-sanne", displayName: "Sanne de Vries" },
+  { accountId: "acct-omar", displayName: "Omar Haddad" },
+  { accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Mark Jansen" },
+  { accountId: "acct-li", displayName: "Li Wei" },
+];
+const NOW = Date.parse("2026-12-09T12:00:00Z");
+
+/** Comment n of a thread: n hours before a fixed instant, so a higher n is newer. Times are never asserted: the real clock decides their words. */
+const cmt = (n: number, over: Record<string, unknown> = {}) => ({
+  id: String(10000 + n),
+  author: PEOPLE[n % PEOPLE.length],
+  created: new Date(NOW - (100 - n) * 3600_000).toISOString(),
+  bodyHtml: `<p>Comment ${n}</p>`,
+  ...over,
+});
+/** Newest first, as Jira's page is. */
+const thread = (from: number, to: number) =>
+  Array.from({ length: from - to + 1 }, (_, i) => cmt(from - i));
+const pageOf = (startAt: number, total: number, comments: unknown[]): Answer => ({
+  status: 200,
+  json: { startAt, total, comments },
+});
+
+/** Each request takes the next answer, the last repeats. Returns the startAt of every request. */
+async function commentsRoute(page: Page, key: string, ...answers: Answer[]): Promise<number[]> {
+  const starts: number[] = [];
+  await page.route(`**/api/issues/1/${key}/comments**`, async (route) => {
+    const answer = answers[Math.min(starts.length, answers.length - 1)];
+    starts.push(Number(new URL(route.request().url()).searchParams.get("startAt") ?? "0"));
+    if (answer === undefined) throw new Error("no answer");
+    await answer.hold?.promise;
+    await route.fulfill({ status: answer.status, json: answer.json });
+  });
+
+  return starts;
+}
+
+async function openWithComments(
+  page: Page,
+  ...answers: Answer[]
+): Promise<{ m: Locator; starts: number[] }> {
+  await detailsRoute(page, "NW-812", ok("NW-812", { descriptionHtml: LONG_HTML }));
+  const starts = await commentsRoute(page, "NW-812", ...answers);
+  await page.goto("/today");
+  await key(page, "NW-812").click();
+
+  return { m: modal(page, "NW-812"), starts };
+}
+
+const LONG_HTML = Array.from(
+  { length: 60 },
+  (_, i) => `<p>Paragraph ${i} of a long description.</p>`,
+).join("");
+
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (error) => {
     throw error;
   });
   await stubToday(page);
+  await page.route("**/api/issues/1/*/comments**", (route) =>
+    route.fulfill({ status: 200, json: { startAt: 0, total: 0, comments: [] } }),
+  );
 });
 
 const modal = (page: Page, key: string): Locator =>
@@ -372,65 +431,92 @@ test("code blocks keep their line breaks", async ({ page }) => {
   expect((await pre.boundingBox())?.height).toBeGreaterThan(lineHeight * 1.5);
 });
 
-test("the description is sanitised", async ({ page }) => {
-  const evil: string[] = [];
-  page.on("request", (r) => {
-    if (/evil\.test|jira\.example\.test\/(secure|f)/.test(r.url())) evil.push(r.url());
-  });
-  // A 404 makes the probe image fail, so a surviving onerror would run.
-  await page.route("**/api/instances/1/image**", (route) =>
-    route.fulfill({ status: 404, body: "" }),
-  );
+/** Opens NW-812 with `html` as the description or as the one comment's body, and returns the modal and that rich element. */
+async function openRich(
+  page: Page,
+  target: "description" | "comment",
+  html: string,
+): Promise<{ m: Locator; rich: Locator }> {
+  if (target === "description") {
+    const m = await openWith(page, html);
+
+    return { m, rich: m.locator(".that-rich:not(.that-comment)") };
+  }
+  await detailsRoute(page, "NW-812", ok("NW-812", { descriptionHtml: "<p>d</p>" }));
+  await commentsRoute(page, "NW-812", pageOf(0, 1, [cmt(1, { bodyHtml: html })]));
   await page.goto("/today");
-  expect(await page.evaluate(() => typeof Element.prototype.setHTML)).toBe("function");
+  await key(page, "NW-812").click();
+  const m = modal(page, "NW-812");
+  await expect(m.locator(ITEMS)).toHaveCount(1);
 
-  const m = await openWith(
+  return { m, rich: m.locator("[data-comment-id] .that-comment") };
+}
+
+for (const target of ["description", "comment"] as const) {
+  test(`the ${target} is sanitised`, async ({ page }) => {
+    const evil: string[] = [];
+    page.on("request", (r) => {
+      if (/evil\.test|jira\.example\.test\/(secure|f)/.test(r.url())) evil.push(r.url());
+    });
+    // A 404 makes the probe image fail, so a surviving onerror would run.
+    await page.route("**/api/instances/1/image**", (route) =>
+      route.fulfill({ status: 404, body: "" }),
+    );
+    await page.goto("/today");
+    expect(await page.evaluate(() => typeof Element.prototype.setHTML)).toBe("function");
+
+    const { rich, m } = await openRich(
+      page,
+      target,
+      '<p id="keep">ok</p><script>window.__p="script"</script>' +
+        '<img src="/secure/attachment/10/a.png" alt="shot" onerror="window.__p=\'onerror\'">' +
+        '<a id="js" href="javascript:window.__p=\'js\'">j-link</a>' +
+        '<iframe src="https://evil.test/f"></iframe>' +
+        '<b id="b" onclick="window.__p=\'onclick\'">bold</b>' +
+        '<svg><circle r="1"></circle></svg><math><mi>x</mi></math>',
+    );
+    await rich.locator("b").click();
+    await rich.getByText("j-link").click();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as { __p?: string }).__p)).toBeUndefined();
+    await expect(rich.locator("script")).toHaveCount(0);
+    await expect(rich.locator("iframe")).toHaveCount(0);
+    await expect(rich.locator("svg, math")).toHaveCount(0);
+    expect(await rich.evaluate((e) => e.querySelectorAll("[onerror],[onclick]").length)).toBe(0);
+    expect(await rich.evaluate((e) => e.innerHTML.includes("javascript:"))).toBe(false);
+    await expect(rich).toContainText("j-link");
+    // A legitimate image survives, pointing at the proxy.
+    await expect(rich.locator("img")).toHaveAttribute(
+      "src",
+      "/api/instances/1/image?src=%2Fsecure%2Fattachment%2F10%2Fa.png",
+    );
+    expect(evil).toEqual([]);
+  });
+
+  test(`data attributes do not survive the sanitiser, so a ${target} cannot open a details modal`, async ({
     page,
-    '<p id="keep">ok</p><script>window.__p="script"</script>' +
-      '<img src="/secure/attachment/10/a.png" alt="shot" onerror="window.__p=\'onerror\'">' +
-      '<a id="js" href="javascript:window.__p=\'js\'">j-link</a>' +
-      '<iframe src="https://evil.test/f"></iframe>' +
-      '<b id="b" onclick="window.__p=\'onclick\'">bold</b>' +
-      '<svg><circle r="1"></circle></svg><math><mi>x</mi></math>',
-  );
-  const rich = m.locator(".that-rich");
-  await rich.locator("b").click();
-  await rich.getByText("j-link").click();
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => (window as unknown as { __p?: string }).__p)).toBeUndefined();
-  await expect(rich.locator("script")).toHaveCount(0);
-  await expect(rich.locator("iframe")).toHaveCount(0);
-  await expect(rich.locator("svg, math")).toHaveCount(0);
-  expect(await rich.evaluate((e) => e.querySelectorAll("[onerror],[onclick]").length)).toBe(0);
-  expect(await rich.evaluate((e) => e.innerHTML.includes("javascript:"))).toBe(false);
-  await expect(rich).toContainText("j-link");
-  // A legitimate image survives, pointing at the proxy.
-  await expect(rich.locator("img")).toHaveAttribute(
-    "src",
-    "/api/instances/1/image?src=%2Fsecure%2Fattachment%2F10%2Fa.png",
-  );
-  expect(evil).toEqual([]);
-});
+  }) => {
+    const { rich, m } = await openRich(
+      page,
+      target,
+      '<span id="trap" data-details-key="X-1">x</span>',
+    );
+    await expect(rich).toContainText("x");
+    await expect(m.locator("[data-details-key]")).toHaveCount(0);
+    await rich.getByText("x", { exact: true }).click();
+    await expect(page.locator("that-ticket-details")).toHaveCount(1);
+  });
 
-test("data attributes do not survive the sanitiser, so a description cannot open a details modal", async ({
-  page,
-}) => {
-  const m = await openWith(page, '<span id="trap" data-details-key="X-1">x</span>');
-  const rich = m.locator(".that-rich");
-  await expect(rich).toContainText("x");
-  await expect(m.locator("[data-details-key]")).toHaveCount(0);
-  await rich.getByText("x", { exact: true }).click();
-  await expect(page.locator("that-ticket-details")).toHaveCount(1);
-});
-
-test("elements the sanitiser does not know keep their text", async ({ page }) => {
-  const m = await openWith(
-    page,
-    '<font color="red">f-text</font><time>t-text</time><details><summary>s-text</summary>d-text</details>',
-  );
-  const rich = m.locator(".that-rich");
-  for (const word of ["f-text", "t-text", "s-text", "d-text"]) await expect(rich).toContainText(word);
-});
+  test(`elements the sanitiser does not know keep their text in a ${target}`, async ({ page }) => {
+    const { rich, m } = await openRich(
+      page,
+      target,
+      '<font color="red">f-text</font><time>t-text</time><details><summary>s-text</summary>d-text</details>',
+    );
+    for (const word of ["f-text", "t-text", "s-text", "d-text"])
+      await expect(rich).toContainText(word);
+  });
+}
 
 test("an image renders inline through the endpoint and never from Jira", async ({ page }) => {
   // The raw src is relative: before the rewrite it would resolve against the app or the site.
@@ -815,4 +901,261 @@ test("the stop dialog's key opens the modal above it, and Escape closes only the
   await expect(m).toHaveCount(0);
   await expect(stop).toHaveAttribute("open", "");
   await expect(k).toBeFocused();
+});
+
+const ITEMS = "[data-comment-id]";
+const heading = (m: Locator): Locator => m.locator("h3", { hasText: "Comments" });
+const older = (m: Locator): Locator => m.locator("[data-older]");
+
+test("the latest 10 comments, newest first, with the count and the older button", async ({
+  page,
+}) => {
+  const { m, starts } = await openWithComments(page, pageOf(0, 14, thread(14, 5)));
+  await expect(heading(m)).toHaveText("Comments 10 of 14");
+  await expect(m.locator(ITEMS)).toHaveCount(10);
+  await expect(m.locator(ITEMS).first()).toHaveAttribute("data-comment-id", "10014");
+  await expect(m.locator(ITEMS).last()).toHaveAttribute("data-comment-id", "10005");
+  await expect(older(m)).toHaveText("Show 4 older comments");
+  expect(starts).toEqual([0]);
+  // The drawing's gap from the word to the count: a space plus the count's 6px margin.
+  const gap = await heading(m).evaluate((h) => {
+    const word = document.createRange();
+    word.setStart(h.firstChild!, 0);
+    word.setEnd(h.firstChild!, "Comments".length);
+
+    return h.querySelector("span")!.getBoundingClientRect().left - word.getBoundingClientRect().right;
+  });
+  expect(gap).toBeGreaterThan(9.5);
+  expect(gap).toBeLessThan(10.5);
+});
+
+test("Show older appends the next page in place", async ({ page }) => {
+  // Page 2 repeats comment 5, as a comment posted in between would make it.
+  const { m, starts } = await openWithComments(
+    page,
+    pageOf(0, 14, thread(14, 5)),
+    pageOf(10, 14, thread(5, 1)),
+  );
+  const scroller = m.locator("[data-details-body]");
+  await expect(older(m)).toBeVisible();
+  await scroller.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  const before = await scroller.evaluate((e) => e.scrollTop);
+  expect(before).toBeGreaterThan(0);
+  await older(m).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(m.locator(ITEMS)).toHaveCount(14);
+  await expect(m.locator('[data-comment-id="10005"]')).toHaveCount(1);
+  await expect(heading(m)).toHaveText("Comments 14");
+  await expect(older(m)).toHaveCount(0);
+  await expect(m.locator('[data-comment-id="10004"]')).toBeFocused();
+  expect(starts).toEqual([0, 10]);
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBeGreaterThanOrEqual(before);
+});
+
+test("with 25 comments the button stays focused and reads Show 10, then Show 5", async ({
+  page,
+}) => {
+  const { m, starts } = await openWithComments(
+    page,
+    pageOf(0, 25, thread(25, 16)),
+    pageOf(10, 25, thread(15, 6)),
+    pageOf(20, 25, thread(5, 1)),
+  );
+  await expect(older(m)).toHaveText("Show 10 older comments");
+  await older(m).focus();
+  await page.keyboard.press("Enter");
+  await expect(m.locator(ITEMS)).toHaveCount(20);
+  await expect(older(m)).toHaveText("Show 5 older comments");
+  await expect(older(m)).toBeFocused();
+  expect(starts).toEqual([0, 10]);
+});
+
+test("a comments failure says what failed, keeps the modal working, and Retry loads them without reloading the details", async ({
+  page,
+}) => {
+  const detailCalls: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/issues/1/NW-812")) detailCalls.push(r.url());
+  });
+  const { m } = await openWithComments(
+    page,
+    {
+      status: 502,
+      json: { code: "instance_unreachable", message: "Jira did not answer" },
+    },
+    pageOf(0, 3, thread(3, 1)),
+  );
+  await expect(m).toContainText("Could not read the comments: Jira did not answer");
+  await expect(m).toContainText("Paragraph 0 of a long description.");
+  await expect(m.locator("that-estimate [data-line]")).toBeVisible();
+  await m.getByRole("button", { name: "show details beside" }).click();
+  await expect(m).toHaveAttribute("data-layout", "beside");
+  await m.getByRole("button", { name: "show details above" }).click();
+
+  const scroller = m.locator("[data-details-body]");
+  await scroller.evaluate((e) => e.scrollTo(0, 300));
+  const before = await scroller.evaluate((e) => e.scrollTop);
+  // dispatched, not clicked: a click would scroll the button into view and hide a scroll jump
+  await m.locator("that-button").dispatchEvent("click");
+  await expect(m.locator(ITEMS)).toHaveCount(3);
+  expect(detailCalls).toHaveLength(1);
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBe(before);
+});
+
+test("a later page failure keeps the shown comments and retries that page", async ({ page }) => {
+  const { m, starts } = await openWithComments(
+    page,
+    pageOf(0, 14, thread(14, 5)),
+    { status: 502, json: { code: "instance_unreachable", message: "down" } },
+    pageOf(10, 14, thread(4, 1)),
+  );
+  await older(m).click();
+  await expect(m).toContainText("Could not read the comments: down");
+  await expect(m.locator(ITEMS)).toHaveCount(10);
+  await expect(older(m)).toHaveCount(0);
+  await expect(m.getByRole("button", { name: "Retry" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(m.locator(ITEMS)).toHaveCount(14);
+  expect(starts).toEqual([0, 10, 10]);
+});
+
+test("a page that adds nothing ends the paging", async ({ page }) => {
+  const { m } = await openWithComments(page, pageOf(0, 14, thread(14, 5)), pageOf(10, 14, []));
+  await older(m).click();
+  await expect(older(m)).toHaveCount(0);
+  await expect(heading(m)).toHaveText("Comments 10");
+  await expect(m.locator(ITEMS)).toHaveCount(10);
+});
+
+test("closing while the comments load cancels them", async ({ page }) => {
+  const hold = gate();
+  const aborted = cancelled(page);
+  const { m } = await openWithComments(page, {
+    ...pageOf(0, 14, thread(14, 5)),
+    hold,
+  });
+  await expect(m).toContainText("Loading comments…");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect.poll(() => aborted.some((u) => u.includes("/comments"))).toBe(true);
+  hold.release();
+  await page.waitForTimeout(300);
+});
+
+test("the comments scroll with the description, above and beside", async ({ page }) => {
+  const { m } = await openWithComments(page, pageOf(0, 14, thread(14, 5)));
+  const list = m.locator("ul", { has: page.locator(ITEMS) });
+  await expect(list).toBeVisible();
+  expect(
+    await list.evaluate((e) => e.closest(".overflow-y-auto")?.hasAttribute("data-details-body")),
+  ).toBe(true);
+
+  await m.getByRole("button", { name: "show details beside" }).click();
+  await expect(m).toHaveAttribute("data-layout", "beside");
+  expect(await list.evaluate((e) => e.closest("aside"))).toBeNull();
+  expect(
+    await list.evaluate((e) =>
+      e.closest(".overflow-y-auto")?.parentElement?.hasAttribute("data-details-body"),
+    ),
+  ).toBe(true);
+});
+
+test("a comment image renders through the endpoint and is not fetched again when older comments load", async ({
+  page,
+}) => {
+  const raw: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/secure/")) raw.push(r.url());
+  });
+  const proxied: string[] = [];
+  await page.route("**/api/instances/1/image**", (route) => {
+    proxied.push(new URL(route.request().url()).searchParams.get("src") ?? "");
+    return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+  });
+  const first = thread(14, 5);
+  first[8] = cmt(6, {
+    bodyHtml: '<p><img src="/secure/attachment/10002/c.png" alt="c"></p>',
+  });
+  const { m } = await openWithComments(page, pageOf(0, 14, first), pageOf(10, 14, thread(4, 1)));
+  const img = m.locator("[data-comment-id] img");
+  await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(1);
+  await older(m).click();
+  await expect(m.locator(ITEMS)).toHaveCount(14);
+  await page.waitForTimeout(300);
+  expect(proxied).toEqual(["/secure/attachment/10002/c.png"]);
+  expect(raw).toEqual([]);
+});
+
+test("a comment by the reporter has the reporter's avatar colour", async ({ page }) => {
+  // acct-sanne and the reporter's id hash to different hues, so a hue taken from the name or the position would show.
+  const { m } = await openWithComments(
+    page,
+    pageOf(0, 5, [cmt(5), cmt(4), cmt(3), cmt(2), cmt(1)]),
+  );
+  const fill = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
+  // PEOPLE[n % 5]: n=3 is the reporter, n=1 is acct-sanne.
+  const byReporter = m.locator('[data-comment-id="10003"] .that-avatar');
+  const bySanne = m.locator('[data-comment-id="10001"] .that-avatar');
+  await expect(byReporter).toHaveText("MJ");
+  const reporter = await fill(m.locator("dl .that-avatar"));
+  expect(await fill(byReporter)).toBe(reporter);
+  expect(await fill(bySanne)).not.toBe(reporter);
+
+  const box = (l: Locator) => l.evaluate((e) => [e.clientWidth, e.clientHeight]);
+  expect(await box(byReporter)).toEqual([30, 30]);
+  expect(await box(m.locator("dl .that-avatar"))).toEqual([22, 22]);
+});
+
+const DOWN = { status: 502, json: { code: "instance_unreachable", message: "down" } };
+
+test("Retry at the very bottom does not move the scroll position, while loading or after", async ({
+  page,
+}) => {
+  const hold = gate();
+  const { m } = await openWithComments(page, DOWN, { ...pageOf(0, 3, thread(3, 1)), hold });
+  const scroller = m.locator("[data-details-body]");
+  const retry = m.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await scroller.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  const before = await scroller.evaluate((e) => e.scrollTop);
+  expect(before).toBeGreaterThan(0);
+
+  await retry.click();
+  await expect(m).toContainText("Loading comments…");
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBe(before);
+  hold.release();
+  await expect(m.locator(ITEMS)).toHaveCount(3);
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBe(before);
+});
+
+test("Retry pressed with Enter leaves focus in the section, on the first comment once they land", async ({
+  page,
+}) => {
+  const hold = gate();
+  const { m } = await openWithComments(page, DOWN, { ...pageOf(0, 3, thread(3, 1)), hold });
+  const retry = m.getByRole("button", { name: "Retry" });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(m).toContainText("Loading comments…");
+  await expect(heading(m)).toBeFocused();
+  hold.release();
+  await expect(m.locator('[data-comment-id="10003"]')).toBeFocused();
+});
+
+test("pressing Show older twice while the page loads asks for it once", async ({ page }) => {
+  const hold = gate();
+  const { m, starts } = await openWithComments(
+    page,
+    pageOf(0, 14, thread(14, 5)),
+    { ...pageOf(10, 14, thread(4, 1)), hold },
+  );
+  await older(m).focus();
+  await page.keyboard.press("Enter");
+  await expect(older(m)).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(200);
+  hold.release();
+  await expect(m.locator(ITEMS)).toHaveCount(14);
+  expect(starts).toEqual([0, 10]);
 });

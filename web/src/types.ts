@@ -302,6 +302,19 @@ export interface IssueDetails {
   url: string;
 }
 
+export interface IssueComment {
+  id: string;
+  author: { accountId: string; displayName: string } | null;
+  created: string; // RFC 3339
+  bodyHtml: string;
+}
+
+export interface CommentPage {
+  startAt: number;
+  total: number;
+  comments: IssueComment[];
+}
+
 export interface DetailsTicket {
   instanceId: number;
   issueKey: string;
