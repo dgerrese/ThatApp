@@ -157,11 +157,13 @@ The sheet is capped at the viewport height less 64px. The body scrolls inside th
 stays put. In B the description column scrolls and the details column scrolls only if it must.
 
 **Opening it.** Every ticket key in the app is a control that opens the modal: the Today, Week and
-search keys, the keys in both dialogs and the rail's. A plain click opens it. A Ctrl, Meta, Shift or
+search keys, the keys in both dialogs and the rail's. A plain click opens it. A Ctrl, Meta, Shift, Alt or
 middle click is left alone, so a key that links to Jira still opens Jira in a new tab. A key with no
 URL, because the instance has no site, is a tab stop and also opens the modal with Enter or Space.
-The modal stacks over the entries dialog and the stop dialog, and closing it returns focus to the key
-that opened it where that key still exists.
+The modal stacks over the entries dialog and the stop dialog. Closing it returns focus to the key that
+opened it through the browser's own return from a modal dialog, which works for the Today, Week,
+entries-dialog and stop-dialog keys. The search panel closes when the modal takes focus, so its keys
+are gone by then and focus rests on the page body.
 
 **Loading and failure.** While loading, the header shows the instance, the key and the summary the
 caller had (the rail has none), with no "Open in Jira" and no toggle, and the body reads "Loading…".
@@ -169,7 +171,8 @@ On failure the body shows an error alert, "Could not read {KEY}: {message}", wit
 An empty description reads "No description." and a missing reporter or priority reads "—".
 
 **Keyboard.** The modal is a native `<dialog>` opened with `showModal()`, so Escape closes it and focus
-is trapped. Focus starts on Close. The toggle is a real button.
+is trapped. A tooltip that is showing, such as the toggle's, takes the first Escape and the modal the
+second. Focus starts on Close. The toggle is a real button.
 
 **Builder's calls, for the owner to see.**
 
@@ -186,10 +189,17 @@ is trapped. Focus starts on Close. The toggle is a real button.
 **Open with the owner (build and drawing differ).**
 
 - The estimate bar is 9px (#27), not the drawing's 6px.
-- Links in the description keep the primary colour with an underline, for accessibility. The drawing
-  does not underline them. The owner has not ruled on this.
+- Links in the description keep the primary colour with an underline, for accessibility. The
+  prototype now underlines them too; v6 does not. The owner has not ruled on this.
 - The status chip is `rounded-sm`, 4px, which equals the drawing's `--r-sm`.
 - There is no Comments section until #34.
+- The sheet uses the app's `shadow-dialog` token. In the dark theme that is
+  `0 12px 36px -12px oklch(0 0 0 / 0.75)`, where the drawing's `.sheet` has `0 14px 44px -10px`. The
+  light theme matches.
+- A cut summary in the entries dialog is now reached by Shift+Tab from the key, not from Close, because
+  the key is a tab stop in front of it.
+- In the search panel a no-site key is a button tab stop, so the first column of such a row is the key
+  and not the summary, and Down from a key lands on the key of the row below.
 - After a Close or Escape, the Close button's hover wash can show on first paint because focus starts
   on it.
 
