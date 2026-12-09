@@ -486,12 +486,13 @@ test("Down from a summary focuses the next row's summary; Up goes back", async (
   await expect(weekSummary(page, "RIDGE-1")).toBeFocused();
 });
 
-test("Down from a key onto a Week row with no URL focuses that row's summary", async ({ page }) => {
+// #14: a key with no URL opens the details modal, so it is a tab stop (role=button) too.
+test("Down from a key onto a Week row with no URL focuses that row's key", async ({ page }) => {
   await gotoWeek(page, [weekRow("RIDGE-1"), weekRow("RIDGE-2", "")]);
 
   await weekKeyLink(page, "RIDGE-1").focus();
   await page.keyboard.press("ArrowDown");
-  await expect(weekSummary(page, "RIDGE-2")).toBeFocused();
+  await expect(weekKeyLink(page, "RIDGE-2")).toBeFocused();
 });
 
 test("at the last ticket row, Down leaves focus alone — the footer is never reached", async ({

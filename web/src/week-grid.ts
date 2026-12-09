@@ -2,6 +2,7 @@ import { CARD_SURFACE_CLASSES } from "./card-surface.ts";
 import { cutTextTooltip } from "./cut-text-tooltip.ts";
 import type { EntryTicket } from "./components/that-entry-dialog.ts";
 import { totalFigure } from "./format.ts";
+import { markDetailsKey } from "./ticket-key.ts";
 import { paintInstanceDot } from "./instance-hue.ts";
 import { PUSH_MARKS, knownPushState, type PushMark } from "./push-marks.ts";
 import type {
@@ -136,27 +137,26 @@ function summaryLine(text: string): HTMLElement {
  * instead of doing nothing, so an instance migrated from a gateway URL — which
  * carries no site to link to — draws plain text instead.
  */
-function keyLink(issueKey: string, url: string): HTMLElement {
-  if (url === "") {
-    // No title either (owner, 2026-09-25): a key with no site to open gets
-    // no tooltip at all, not even the native one it used to carry.
-    const span = document.createElement("span");
-    span.className = "that-key text-ink-muted";
-    span.textContent = issueKey;
-
-    return span;
+function keyLink(row: WeekRow): HTMLElement {
+  const key = document.createElement(row.url === "" ? "span" : "a");
+  key.id = `that-week-key-${String(++weekKeyLinkSequence)}`;
+  key.className = "that-key text-ink-muted";
+  key.textContent = row.issueKey;
+  if (key instanceof HTMLAnchorElement) {
+    key.href = row.url;
+    key.target = "_blank";
+    // Without noopener the opened page gets a window.opener handle back here.
+    key.rel = "noopener";
   }
+  markDetailsKey(key, {
+    instanceId: row.instanceId,
+    issueKey: row.issueKey,
+    instanceName: row.instanceName,
+    instancePosition: row.instancePosition,
+    ...(row.summary === "" ? {} : { summary: row.summary }),
+  });
 
-  const link = document.createElement("a");
-  link.id = `that-week-key-${String(++weekKeyLinkSequence)}`;
-  link.href = url;
-  link.target = "_blank";
-  // Without noopener the opened page gets a window.opener handle back here.
-  link.rel = "noopener";
-  link.className = "that-key text-ink-muted";
-  link.textContent = issueKey;
-
-  return link;
+  return key;
 }
 
 /** The key link's own that-tooltip (CB#143), replacing the native title it used
@@ -165,12 +165,10 @@ function keyLink(issueKey: string, url: string): HTMLElement {
  *  that-issue-search.ts's own keyTooltip): keyLink above is the one place
  *  that decides link-or-span, so this reads its answer off the element
  *  rather than re-deciding it. */
-function keyTooltip(key: HTMLElement): HTMLElement | null {
-  if (!(key instanceof HTMLAnchorElement)) return null;
-
+function keyTooltip(key: HTMLElement): HTMLElement {
   const tooltip = document.createElement("that-tooltip");
   tooltip.setAttribute("for", key.id);
-  tooltip.textContent = "open in Jira";
+  tooltip.textContent = "show details";
 
   return tooltip;
 }
@@ -227,14 +225,13 @@ function gridTable(
     const dotTooltip = document.createElement("that-tooltip");
     dotTooltip.setAttribute("for", dot.id);
     dotTooltip.textContent = row.instanceName;
-    const key = keyLink(row.issueKey, row.url);
+    const key = keyLink(row);
     holder.append(dot, key);
     const looking = loading.has(ticketKey(row.instanceId, row.issueKey));
     const line = summaryLine(looking ? "Loading…" : row.summary);
     ticket.append(holder, line, dotTooltip);
     if (!looking && row.summary !== "") ticket.append(cutTextTooltip(line.id, row.summary, true));
-    const tooltip = keyTooltip(key);
-    if (tooltip) ticket.append(tooltip);
+    ticket.append(keyTooltip(key));
     tr.append(ticket);
 
     row.cells.slice(0, shown).forEach((cell, index) => {

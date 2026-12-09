@@ -9,6 +9,7 @@ import { announcePushReported } from "./push-reported";
 import { navigate } from "./router";
 import { onTabReturn } from "./tab-return";
 import { currentTimer, elapsedSeconds, onTimerChanged, readTimer, stopTimer } from "./timer-state";
+import { markDetailsKey } from "./ticket-key";
 import type { Entry, PushResponse, RunningTimer } from "./types";
 
 /**
@@ -688,6 +689,12 @@ function runningTimerLine(
   key.tabIndex = 0;
   key.className = "text-rail-ink text-base min-w-0 flex-1 truncate";
   key.textContent = running.issueKey;
+  markDetailsKey(key, {
+    instanceId: running.instanceId,
+    issueKey: running.issueKey,
+    instanceName: running.instanceName,
+    instancePosition: running.instancePosition,
+  });
 
   const elapsed = document.createElement("span");
   elapsed.className = "that-tnum text-running-rail shrink-0 font-mono text-base";

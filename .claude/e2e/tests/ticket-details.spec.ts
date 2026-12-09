@@ -457,3 +457,261 @@ test("opened from a Today card, the header carries the instance's dot, and the k
   // No holder span around the key: the dot sits in the card heading, not the key cell.
   expect(await key(page, "NW-812").evaluate((e) => e.parentElement?.localName)).toBe("td");
 });
+
+// Task 10: every other key opens the modal too.
+const headerDot = (m: Locator): Locator => m.locator("> div:first-child i");
+
+const WEEK = "2026-09-07";
+const DAYS = ["07", "08", "09", "10", "11", "12", "13"].map((d) => `2026-09-${d}`);
+
+async function stubWeek(page: Page, url = "https://jira.example.test/browse/NW-812"): Promise<void> {
+  await page.route("**/api/week**", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        start: WEEK,
+        end: DAYS[6],
+        prevStart: "2026-08-31",
+        nextStart: "2026-09-14",
+        weekNumber: 37,
+        days: DAYS.map((day) => ({ day, seconds: 0, pushState: null })),
+        rows: [
+          {
+            instanceId: 1,
+            instanceName: "Ridgeline",
+            instancePosition: 1,
+            issueKey: "NW-812",
+            url,
+            summary: "Export drops a day",
+            cells: DAYS.map(() => ({ seconds: 0, pushState: null })),
+            seconds: 0,
+          },
+        ],
+        seconds: 0,
+      },
+    }),
+  );
+}
+
+test.describe("Week key", () => {
+  test("a plain click opens the modal with the instance dot", async ({ page }) => {
+    await stubWeek(page);
+    await detailsRoute(page, "NW-812", ok("NW-812"));
+    await page.goto("/week");
+    await key(page, "NW-812").click();
+    await expect(modal(page, "NW-812")).toBeVisible();
+    await expect(headerDot(modal(page, "NW-812"))).toHaveCount(1);
+  });
+
+  test("Ctrl-click opens Jira, not the modal", async ({ page, context }) => {
+    await stubWeek(page);
+    await page.goto("/week");
+    const opened = context.waitForEvent("page");
+    await key(page, "NW-812").click({ modifiers: ["ControlOrMeta"] });
+    await opened;
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  test("middle-click opens Jira, not the modal", async ({ page, context }) => {
+    await stubWeek(page);
+    await page.goto("/week");
+    const opened = context.waitForEvent("page");
+    await key(page, "NW-812").click({ button: "middle" });
+    await opened;
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  test("a key with no site is a button and still opens the modal", async ({ page }) => {
+    await stubWeek(page, "");
+    await detailsRoute(page, "NW-812", ok("NW-812", { siteUrl: "" }));
+    await page.goto("/week");
+    await page.getByRole("button", { name: "NW-812", exact: true }).click();
+    await expect(modal(page, "NW-812")).toBeVisible();
+  });
+});
+
+test("Today middle-click on a key opens Jira, not the modal", async ({ page, context }) => {
+  await page.goto("/today");
+  const opened = context.waitForEvent("page");
+  await key(page, "NW-812").click({ button: "middle" });
+  await opened;
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+test.describe("search key", () => {
+  test("a click opens the modal with the instance dot; the row does not double-fire", async ({
+    page,
+  }) => {
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          results: [
+            {
+              instanceId: 1,
+              instanceName: "Ridgeline",
+              instancePosition: 1,
+              key: "SRCH-1",
+              summary: "Found it",
+              status: "To Do",
+              url: "https://jira.example.test/browse/SRCH-1",
+            },
+          ],
+          errors: [],
+        },
+      }),
+    );
+    await detailsRoute(page, "SRCH-1", ok("SRCH-1"));
+    await page.goto("/today");
+    await page.getByRole("textbox", { name: "Search all instances" }).fill("srch");
+    await key(page, "SRCH-1").click();
+    const m = modal(page, "SRCH-1");
+    await expect(m).toBeVisible();
+    await expect(headerDot(m)).toHaveCount(1);
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+  });
+
+  test("Ctrl-click opens Jira, not the modal", async ({ page, context }) => {
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          results: [
+            {
+              instanceId: 1,
+              instanceName: "Ridgeline",
+              instancePosition: 1,
+              key: "SRCH-1",
+              summary: "Found it",
+              status: "To Do",
+              url: "https://jira.example.test/browse/SRCH-1",
+            },
+          ],
+          errors: [],
+        },
+      }),
+    );
+    await page.goto("/today");
+    await page.getByRole("textbox", { name: "Search all instances" }).fill("srch");
+    const opened = context.waitForEvent("page");
+    await key(page, "SRCH-1").click({ modifiers: ["ControlOrMeta"] });
+    await opened;
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+});
+
+async function openEntryDialog(page: Page): Promise<Locator> {
+  await detailsRoute(page, "NW-812", ok("NW-812"));
+  await page.goto("/today");
+  await page.getByRole("button", { name: /Log time against NW-812/ }).click();
+  const entry = page.locator("that-entry-dialog dialog");
+  await expect(entry).toBeVisible();
+
+  return entry;
+}
+
+test.describe("entry dialog key, stacked", () => {
+  test("opens above the dialog, Escape closes only the modal and focus returns to the key", async ({
+    page,
+  }) => {
+    const entry = await openEntryDialog(page);
+    const k = entry.locator(".that-key");
+    await k.click();
+    const m = modal(page, "NW-812");
+    await expect(m).toBeVisible();
+    await expect(headerDot(m)).toHaveCount(1);
+    const box = (await m.boundingBox())!;
+    const onTop = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x!, y!)?.closest("dialog")?.ariaLabel ?? "",
+      [box.x + box.width / 2, box.y + box.height / 2],
+    );
+    expect(onTop).toBe("NW-812 details");
+
+    await page.keyboard.press("Escape");
+    await expect(m).toHaveCount(0);
+    await expect(entry).toHaveAttribute("open", "");
+    await expect(k).toBeFocused();
+  });
+
+  test("a tooltip open on the modal's toggle takes the first Escape", async ({ page }) => {
+    const entry = await openEntryDialog(page);
+    await entry.locator(".that-key").click();
+    const m = modal(page, "NW-812");
+    await expect(m).toContainText("Description of NW-812");
+    const toggle = m.getByRole("button", { name: "show details beside" });
+    await toggle.hover();
+    const tip = page.locator("that-tooltip:popover-open");
+    await expect(tip).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tip).toHaveCount(0);
+    await expect(m).toBeVisible();
+  });
+
+  test("Enter on the focused key opens the modal", async ({ page }) => {
+    const entry = await openEntryDialog(page);
+    await entry.locator(".that-key").focus();
+    await page.keyboard.press("Enter");
+    await expect(modal(page, "NW-812")).toBeVisible();
+  });
+});
+
+async function stubRunning(page: Page): Promise<void> {
+  await page.route("**/api/timer", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        running: {
+          instanceId: 1,
+          instanceName: "Ridgeline",
+          instancePosition: 1,
+          issueKey: "NW-812",
+          startedAt: new Date(Date.now() - 600_000).toISOString(),
+        },
+        stopped: null,
+      },
+    }),
+  );
+}
+
+test("the rail's key opens the modal; its loading header has the key and instance, no h2", async ({
+  page,
+}) => {
+  await stubRunning(page);
+  const hold = gate();
+  await detailsRoute(page, "NW-812", ok("NW-812", {}, hold));
+  await page.goto("/today");
+  await page.locator("#rail-timer [tabindex='0']").first().click();
+  const m = modal(page, "NW-812");
+  await expect(m).toContainText("NW-812");
+  await expect(m).toContainText("Ridgeline");
+  await expect(m.locator("h2")).toHaveCount(0);
+  await expect(headerDot(m)).toHaveCount(1);
+  hold.release();
+  await expect(m).toContainText("Description of NW-812");
+});
+
+test("the stop dialog's key opens the modal above it, and Escape closes only the modal", async ({
+  page,
+}) => {
+  await stubRunning(page);
+  await detailsRoute(page, "NW-812", ok("NW-812"));
+  await page.goto("/today");
+  await page.locator("#rail-timer").getByRole("button", { name: "stop timer" }).click();
+  const stop = page.locator("that-stop-dialog dialog");
+  await expect(stop).toBeVisible();
+  const k = stop.locator(".that-key");
+  await k.click();
+  const m = modal(page, "NW-812");
+  await expect(m).toBeVisible();
+  await expect(headerDot(m)).toHaveCount(1);
+  const box = (await m.boundingBox())!;
+  const onTop = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x!, y!)?.closest("dialog")?.ariaLabel ?? "",
+    [box.x + box.width / 2, box.y + box.height / 2],
+  );
+  expect(onTop).toBe("NW-812 details");
+  await page.keyboard.press("Escape");
+  await expect(m).toHaveCount(0);
+  await expect(stop).toHaveAttribute("open", "");
+  await expect(k).toBeFocused();
+});

@@ -5,6 +5,7 @@ import type { IconName } from "../icons";
 import { iconMarkup } from "../icons";
 import { paintInstanceDot } from "../instance-hue";
 import { nextSearchFocus } from "../search-keys";
+import { markDetailsKey } from "../ticket-key";
 import type { InstanceFailure, IssueHit } from "../types";
 
 /**
@@ -662,8 +663,7 @@ export class ThatIssueSearch extends HTMLElement {
     const key = this.keyLabel(hit, textId);
     const summary = this.summaryLabel(hit, textId);
     text.append(key, summary, this.summaryTooltip(hit, summary));
-    const keyTooltip = this.keyTooltip(key);
-    if (keyTooltip) text.append(keyTooltip);
+    text.append(this.keyTooltip(key));
     row.append(text);
 
     config.controls.forEach((control, index) => {
@@ -689,37 +689,34 @@ export class ThatIssueSearch extends HTMLElement {
    *  before the fix — a plain `<span>` (no url) is never focusable, so it
    *  needs no such attribute. */
   private keyLabel(hit: IssueHit, textId: number): HTMLElement {
-    if (hit.url === "") {
-      // No title either (owner, 2026-09-25): a key with no site to open gets
-      // no tooltip at all, not even the native one it used to carry.
-      const span = document.createElement("span");
-      span.className = "that-key that-tnum self-start text-ink-muted";
-      span.textContent = hit.key;
-
-      return span;
+    const key = document.createElement(hit.url === "" ? "span" : "a");
+    key.id = `that-search-key-${String(textId)}`;
+    key.className = "that-key that-tnum self-start text-ink-muted";
+    key.textContent = hit.key;
+    key.dataset.controlIndex = "key";
+    if (key instanceof HTMLAnchorElement) {
+      key.href = hit.url;
+      key.target = "_blank";
+      key.rel = "noopener";
     }
+    markDetailsKey(key, {
+      instanceId: hit.instanceId,
+      issueKey: hit.key,
+      instanceName: hit.instanceName,
+      instancePosition: hit.instancePosition,
+      summary: hit.summary,
+    });
 
-    const link = document.createElement("a");
-    link.id = `that-search-key-${String(textId)}`;
-    link.href = hit.url;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.className = "that-key that-tnum self-start text-ink-muted";
-    link.textContent = hit.key;
-    link.dataset.controlIndex = "key";
-
-    return link;
+    return key;
   }
 
   /** The key link's own that-tooltip (CB#143), replacing the native title it
    *  used to carry — the same contract that-ticket-row's own keyTooltip
    *  gives. Omitted for a plain-span key (no site to open). */
-  private keyTooltip(key: HTMLElement): HTMLElement | null {
-    if (!(key instanceof HTMLAnchorElement)) return null;
-
+  private keyTooltip(key: HTMLElement): HTMLElement {
     const tooltip = document.createElement("that-tooltip");
     tooltip.setAttribute("for", key.id);
-    tooltip.textContent = "open in Jira";
+    tooltip.textContent = "show details";
 
     return tooltip;
   }

@@ -339,7 +339,7 @@ test.describe("that-issue-search on Today", () => {
 
   // CB#143: the key link drops its native title for the app's own tooltip, the
   // same treatment the pin control's tooltip above already gets.
-  test("the key link carries a tooltip reading exactly \"open in Jira\", not a native title", async ({
+  test("the key link carries a tooltip reading exactly \"show details\", not a native title", async ({
     page,
   }) => {
     await stubSearch(page, [ridge5140]);
@@ -353,7 +353,7 @@ test.describe("that-issue-search on Today", () => {
     // tooltip too (CB#143) — hidden here regardless, since task 9 made the
     // summary its own tab stop, so a key focus never opens a neighbour's
     // tooltip.
-    const tooltip = page.locator("that-issue-search that-tooltip", { hasText: "open in Jira" });
+    const tooltip = page.locator("that-issue-search that-tooltip", { hasText: "show details" });
 
     await key.hover();
     await expect(tooltip).toBeVisible();
@@ -365,10 +365,9 @@ test.describe("that-issue-search on Today", () => {
     await expect(tooltip).toBeVisible();
   });
 
-  // Owner, 2026-09-25: an unlinked key (no site to open) gets no tooltip at
-  // all, native or drawn — the same rule that-ticket-row.ts and week-grid.ts
-  // now follow.
-  test("an unlinked result key has no title and no tooltip on hover", async ({ page }) => {
+  // #14: an unlinked key still opens the details, so it carries the tooltip
+  // (never a native title).
+  test("an unlinked result key has no title and the show-details tooltip on hover", async ({ page }) => {
     await stubSearch(page, [{ ...ridge5140, url: "" }]);
     await page.goto("/today");
 
@@ -378,8 +377,8 @@ test.describe("that-issue-search on Today", () => {
 
     await key.hover();
     await expect(
-      page.locator("that-issue-search that-tooltip", { hasText: "open in Jira" }),
-    ).toBeHidden();
+      page.locator("that-issue-search that-tooltip", { hasText: "show details" }),
+    ).toBeVisible();
   });
 
   // Review finding 2: the missing screen-reader signal that typing opened a
@@ -409,7 +408,7 @@ test.describe("that-issue-search on Today", () => {
     const field = searchField(page);
     await field.fill("capacity");
     const key = resultRow(page, "RIDGE-5140").getByRole("link", { name: "RIDGE-5140" });
-    const tooltip = page.locator("that-issue-search that-tooltip", { hasText: "open in Jira" });
+    const tooltip = page.locator("that-issue-search that-tooltip", { hasText: "show details" });
     await key.hover();
     await expect(tooltip).toBeVisible();
     await expect(field).toBeFocused();
@@ -1339,7 +1338,7 @@ test.describe("the search results row stacks key over summary (CB#143)", () => {
 // that-issue-search, since neither owns the tooltip wiring itself.
 //
 // Task 9 (owner, 2026-09-25): the summary is its own tab stop now — a key
-// focus opens only the key's own "open in Jira" tooltip, never the
+// focus opens only the key's own "show details" tooltip, never the
 // summary's.
 test.describe("a cut summary in the search panel comes back in a tooltip (CB#143)", () => {
   const longSummary =
@@ -1704,10 +1703,8 @@ test.describe("the search panel moves by arrow keys and Escape returns to the fi
         },
       }),
     );
-    // No url: keyLabel draws a plain, unfocusable span for the key, so
-    // column 0 is the summary now (CB#143 task 9) rather than a link — proving
-    // the rule reads "the row's first focusable element", not the key link
-    // every other case above happens to have there.
+    // No url: keyLabel draws a span for the key, a role=button tab stop that
+    // opens the details (#14), so column 0 is still the key, not a link.
     const noUrlHit = { ...rowA, url: "" };
     await stubSearch(page, [noUrlHit]);
     await page.goto("/week");
@@ -1717,8 +1714,10 @@ test.describe("the search panel moves by arrow keys and Escape returns to the fi
     await expect(page.getByText("RIDGE-6001")).toBeVisible();
 
     await field.press("ArrowDown");
-    const summary = page.getByText(noUrlHit.summary, { exact: true }).first();
-    await expect(summary).toBeFocused();
+    await expect(page.getByRole("button", { name: "RIDGE-6001", exact: true })).toBeFocused();
+
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByText(noUrlHit.summary, { exact: true }).first()).toBeFocused();
 
     await page.keyboard.press("ArrowRight");
     await expect(
@@ -1734,7 +1733,7 @@ test.describe("the search panel moves by arrow keys and Escape returns to the fi
   // prefers the target row's element carrying the same data-control-index
   // value as the one focus is leaving, falling back to the clamped column
   // only when the target row carries no matching kind.
-  test("down from a summary lands on the row below's own summary, even when that row has no key", async ({
+  test("down from a summary lands on the row below's own summary, even when that row has no site", async ({
     page,
   }) => {
     const rowD = hit(1, "Ridgeline", 0, "RIDGE-6004", "Row D summary");
@@ -1755,10 +1754,10 @@ test.describe("the search panel moves by arrow keys and Escape returns to the fi
     await page.keyboard.press("ArrowDown");
     await expect(secondSummary).toBeFocused();
 
-    // The key's own Down is unaffected: the row below has no key of its own,
-    // so its first element already is its summary regardless of matching.
+    // The key's own Down lands on the row below's key: a no-site key is a
+    // role=button tab stop (#14), so the same control kind matches.
     await firstRow.getByRole("link", { name: "RIDGE-6004" }).focus();
     await page.keyboard.press("ArrowDown");
-    await expect(secondSummary).toBeFocused();
+    await expect(page.getByRole("button", { name: "RIDGE-6005", exact: true })).toBeFocused();
   });
 });

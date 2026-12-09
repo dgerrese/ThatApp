@@ -605,7 +605,7 @@ test("the loading line sits inside a that-card", async ({ page }) => {
 });
 
 /** T12, updated by CB#143: the key link no longer carries a native title —
- *  it carries the app's own that-tooltip instead, reading "open in Jira",
+ *  it carries the app's own that-tooltip instead, reading "show details",
  *  on hover and on focus. */
 test("a ticket key link carries the app's tooltip reading \"show details\", not a native title", async ({
   page,
