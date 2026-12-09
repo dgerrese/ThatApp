@@ -505,14 +505,12 @@ export class ThatTicketRow extends HTMLElement {
    */
   private keyContent(url: string): HTMLElement {
     const label = this.keyLabel(url);
-    markDetailsKey(label, this.detailsTicket());
-    // A whole number, or no dot at all. Both empties have to be caught by hand
-    // before Number() sees them: it reads null *and* "" as 0, which would paint
-    // the first instance's hue on a row that never claimed one. Anything else
-    // unparseable arrives as NaN and is refused the same way.
-    const declared = this.getAttribute("instance-position")?.trim() ?? "";
-    const position = declared === "" ? Number.NaN : Number(declared);
-    if (!Number.isInteger(position)) return label;
+    const ticket = this.detailsTicket();
+    markDetailsKey(label, ticket);
+    // A whole number, or no dot at all: detailsTicket() refuses null, "" and
+    // anything Number() reads as NaN or a fraction.
+    const position = ticket.instancePosition;
+    if (position === undefined) return label;
 
     const holder = document.createElement("span");
     holder.className = "inline-flex items-center gap-2";

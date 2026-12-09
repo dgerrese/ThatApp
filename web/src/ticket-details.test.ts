@@ -47,7 +47,7 @@ const noop = { retry: () => {}, toggle: () => {} };
 
 function painted(state: DetailsState, layout: "above" | "beside", on = noop) {
   const dialog = doc.createElement("dialog") as unknown as HTMLDialogElement;
-  const host = paintBody(dialog, state, layout, on);
+  const { host } = paintBody(dialog, state, layout, on);
 
   return { dialog, host };
 }

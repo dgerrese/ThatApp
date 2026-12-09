@@ -21,6 +21,7 @@ export class ThatTicketDetails extends HTMLElement {
   private state: DetailsState = { kind: "loading" };
   private layout = detailsLayout();
   /** undefined until the estimates are read; null when Jira was never read for the ticket. */
+  private toggleButton: HTMLElement | null = null;
   private figures: TicketEstimate | null | undefined;
 
   connectedCallback(): void {
@@ -33,7 +34,6 @@ export class ThatTicketDetails extends HTMLElement {
     this.paint(null);
     this.dialog.addEventListener("close", () => {
       this.controller?.abort();
-      if (this.opener?.isConnected === true) this.opener.focus();
       this.remove();
     });
     this.dialog.showModal();
@@ -47,17 +47,17 @@ export class ThatTicketDetails extends HTMLElement {
     paintHeader(this.head, ticket, details, () => {
       this.dialog.close();
     });
-    const host = paintBody(this.dialog, this.state, this.layout, {
+    const painted = paintBody(this.dialog, this.state, this.layout, {
       retry: () => void this.load(),
       toggle: () => {
         this.layout = this.layout === "above" ? "beside" : "above";
         setDetailsLayout(this.layout);
         this.paintLoaded();
-        this.dialog
-          .querySelector<HTMLElement>("[data-details-body] button[aria-label^='show']")
-          ?.focus();
+        this.toggleButton?.focus();
       },
     });
+    const { host } = painted;
+    this.toggleButton = painted.toggle;
     // A repaint replaces the focused control; the close button is the stable place to land.
     if (hadFocus && !this.dialog.contains(document.activeElement)) {
       this.dialog.querySelector<HTMLElement>("button[autofocus]")?.focus();
@@ -75,7 +75,6 @@ export class ThatTicketDetails extends HTMLElement {
   private async load(): Promise<void> {
     const ticket = this.ticket;
     if (ticket === undefined) return;
-    this.controller?.abort();
     const { signal } = (this.controller = new AbortController());
 
     this.state = { kind: "loading" };

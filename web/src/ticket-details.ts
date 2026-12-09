@@ -108,7 +108,7 @@ function reporterOf(details: IssueDetails): Node | string {
   return person;
 }
 
-function toggleFor(layout: DetailsLayout, toggle: () => void): HTMLElement[] {
+function toggleFor(layout: DetailsLayout, toggle: () => void): [HTMLElement, HTMLElement] {
   const words = layout === "above" ? "show details beside" : "show details above";
   const id = `details-layout-${nextId++}`;
   const button = el("button", `${ICON_BUTTON} -mr-2`);
@@ -134,19 +134,20 @@ function descriptionSection(description: DocumentFragment): HTMLElement {
   return el("section", "pt-4", el("h3", `${LABEL} mb-2`, "Description"), rich);
 }
 
-/** Returns the that-estimate host when the details have landed, for the caller to show(). */
+/** Returns the that-estimate host and the layout toggle once the details have landed. */
 function paintBody(
   dialog: HTMLDialogElement,
   state: DetailsState,
   layout: DetailsLayout,
   on: { retry(): void; toggle(): void },
-): HTMLElement | null {
+): { host: HTMLElement | null; toggle: HTMLElement | null } {
   dialog.className = `${DIALOG} ${WIDTH[layout]}`;
   dialog.dataset["layout"] = layout;
   const old = dialog.querySelector(":scope > [data-details-body]");
 
   let body: HTMLElement;
   let host: HTMLElement | null = null;
+  let toggleButton: HTMLElement | null = null;
   if (state.kind === "loading") {
     body = el("div", SCROLL, el("p", "text-sm text-ink-muted pt-4", "Loading…"));
   } else if (state.kind === "failed") {
@@ -166,6 +167,7 @@ function paintBody(
       field("Estimate", host),
     ];
     const toggle = toggleFor(layout, on.toggle);
+    toggleButton = toggle[0];
     const description = descriptionSection(state.description);
     if (layout === "above") {
       const list = el("dl", "contents", ...fields);
@@ -196,7 +198,7 @@ function paintBody(
   if (old === null) dialog.append(body);
   else old.replaceWith(body);
 
-  return host;
+  return { host, toggle: toggleButton };
 }
 
 export { paintBody, paintHeader };
