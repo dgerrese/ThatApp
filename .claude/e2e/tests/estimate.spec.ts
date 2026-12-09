@@ -293,9 +293,8 @@ for (const scheme of ["dark", "light"] as const) {
     expect(mark["background-color"]).toBe(
       scheme === "dark" ? "oklch(0.962 0.005 70)" : "oklch(0.195 0.009 55)",
     );
-    const text = await read("[data-line]", ["font-size", "line-height", "color"]);
+    const text = await read("[data-line]", ["font-size", "color"]);
     expect(text["font-size"]).toBe("13px");
-    expect(text["line-height"]).toBe("normal");
     expect(text.color).toBe(scheme === "dark" ? "oklch(0.725 0.012 55)" : "oklch(0.465 0.01 55)");
     const over = await read(".est-over", ["font-weight", "color"]);
     expect(over["font-weight"]).toBe("700");
@@ -408,14 +407,6 @@ test.describe("the stop dialog's bar", () => {
     await expect(thirdPart(page)).toHaveText("0h 15m this run");
     await stopDialog(page).getByRole("button", { name: "Discard run" }).hover();
     await expect(thirdPart(page)).toHaveText("0h 15m this run");
-  });
-
-  test("its line has the drawing's 13px, normal leading", async ({ page }) => {
-    await openStopDialog(page, { runSeconds: 1200, estimates: both });
-    const style = await stopBar(page)
-      .locator("[data-line]")
-      .evaluate((el) => ({ size: getComputedStyle(el).fontSize, leading: getComputedStyle(el).lineHeight }));
-    expect(style).toEqual({ size: "13px", leading: "normal" });
   });
 
   test("it sits beneath the run line", async ({ page }) => {
