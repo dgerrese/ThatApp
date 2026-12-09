@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -113,10 +114,11 @@ func TestPushSendsTheDaysUnpushedEntriesAndIsIdempotent(t *testing.T) {
 // a test can hook, for scenarios a canned response can't produce — such as an
 // edit landing in the window between the push's read and its Jira call.
 type pushEnv struct {
-	s     *Server
-	store *store.Store
-	inst  *store.Instance
-	jira  *hookableJira
+	dbPath string
+	s      *Server
+	store  *store.Store
+	inst   *store.Instance
+	jira   *hookableJira
 }
 
 // hookableJira lets a test steer how the fake answers worklog PUT and POST,
@@ -208,7 +210,8 @@ func newPushEnv(t *testing.T) *pushEnv {
 	}))
 	t.Cleanup(srv.Close)
 
-	s, db, sealer := newServerWithStore(t)
+	env.dbPath = filepath.Join(t.TempDir(), "test.db")
+	s, db, sealer := newServerWithStoreAt(t, env.dbPath)
 	env.s = s
 	env.store = db
 	env.inst = seedInstance(t, db, sealer, "Work", "", srv.URL)
@@ -1143,6 +1146,50 @@ func TestPushAdjustsTheCachedTimeSpent(t *testing.T) {
 				t.Errorf("cached time spent = %v, want %v", deref(got[0].TimeSpentSeconds), deref(test.want))
 			}
 		})
+	}
+}
+
+// Jira confirms a delete, the row then refuses to go, and the retry finds the
+// worklog gone (404). The figure must drop once, on the confirmation: the retry
+// has nothing left to take away, and no attempt may leave it overstated.
+func TestPushDeleteRetryAfterAnUnrecordedDeleteTakesTheTimeOffOnce(t *testing.T) {
+	env := newPushEnv(t)
+	if err := env.store.CacheIssues(t.Context(), []store.CachedIssue{
+		{InstanceID: env.inst.ID, IssueKey: "RID-1", Summary: "S", TimeSpentSeconds: intPtr(3600)},
+	}); err != nil {
+		t.Fatalf("seeding the cache: %v", err)
+	}
+	entry := env.createEntry(t, "RID-1", 1800, "work")
+	env.markPushed(t, entry.ID, "10001")
+	env.markDeleted(t, entry.ID)
+
+	raw, err := sql.Open("sqlite", "file:"+env.dbPath)
+	if err != nil {
+		t.Fatalf("opening a second connection: %v", err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	if _, err := raw.Exec(`CREATE TRIGGER refuse_delete BEFORE DELETE ON time_entries
+		BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatalf("creating the trigger: %v", err)
+	}
+
+	if got := env.push(t, entry.Day).Results[0]; got.Error == nil || got.Error.Code != "delete_unrecorded" {
+		t.Fatalf("first push = %+v, want delete_unrecorded", got)
+	}
+	if _, err := raw.Exec(`DROP TRIGGER refuse_delete`); err != nil {
+		t.Fatalf("dropping the trigger: %v", err)
+	}
+	env.jira.deleteStatus = http.StatusNotFound
+	if got := env.push(t, entry.Day).Results[0].Status; got != "deleted" {
+		t.Fatalf("second push status = %q, want deleted", got)
+	}
+
+	cached, err := env.store.CachedIssues(t.Context())
+	if err != nil || len(cached) != 1 {
+		t.Fatalf("CachedIssues() = %v, %v; want one row", cached, err)
+	}
+	if got := deref(cached[0].TimeSpentSeconds); got != 1800 {
+		t.Errorf("cached time spent = %v, want 1800", got)
 	}
 }
 

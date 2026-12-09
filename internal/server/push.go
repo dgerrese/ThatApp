@@ -237,6 +237,12 @@ func (s *Server) deleteWorklogThenEntry(
 		return result
 	}
 
+	// Adjusted here, before the row goes: a failed DeleteEntry below is retried,
+	// and the retry's 404 would otherwise leave this worklog's time in the figure.
+	if !deletedAlready {
+		s.adjustCachedTimeSpent(ctx, entry, -entry.PushedSeconds)
+	}
+
 	// WithoutCancel for the reason the worklog record above gives. Not
 	// store_failed: that code tells the reader not to push again, and here
 	// pushing again is the fix.
@@ -249,11 +255,6 @@ func (s *Server) deleteWorklogThenEntry(
 		}
 
 		return result
-	}
-
-	// A worklog already gone from Jira was not in its time spent.
-	if !deletedAlready {
-		s.adjustCachedTimeSpent(ctx, entry, -entry.PushedSeconds)
 	}
 
 	result.Status = "deleted"

@@ -16,7 +16,13 @@ import (
 func newServerWithStore(t *testing.T) (*Server, *store.Store, *crypto.Sealer) {
 	t.Helper()
 
-	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	return newServerWithStoreAt(t, filepath.Join(t.TempDir(), "test.db"))
+}
+
+func newServerWithStoreAt(t *testing.T, dbPath string) (*Server, *store.Store, *crypto.Sealer) {
+	t.Helper()
+
+	db, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatalf("opening store: %v", err)
 	}
