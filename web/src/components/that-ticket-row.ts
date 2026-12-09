@@ -55,6 +55,8 @@ export class ThatTicketRow extends HTMLElement {
       "instance-name",
       "instance-position",
       "seconds",
+      "estimate",
+      "logged",
       "pinned",
       "error",
     ];
@@ -63,6 +65,7 @@ export class ThatTicketRow extends HTMLElement {
   private mounted = false;
   private trigger: HTMLButtonElement | undefined;
   private figure: HTMLElement | undefined;
+  private mini: HTMLElement | undefined;
   private pinTrigger: HTMLButtonElement | undefined;
   private pinTooltip: HTMLElement | undefined;
   private readonly pinTriggerId = `that-pin-${++pinTriggerSequence}`;
@@ -111,6 +114,11 @@ export class ThatTicketRow extends HTMLElement {
 
       return;
     }
+    if (name === "estimate" || name === "logged") {
+      this.paintMini();
+
+      return;
+    }
     if (name === "pinned") {
       this.paintPinned();
 
@@ -129,7 +137,7 @@ export class ThatTicketRow extends HTMLElement {
 
     const sumCell = document.createElement("td");
     sumCell.className = "c-sum";
-    sumCell.append(this.summarySpan(), this.summaryTooltip());
+    sumCell.append(this.summarySpan(), this.summaryTooltip(), this.miniBar());
     const failure = this.getAttribute("error");
     if (failure !== null && failure !== "") {
       sumCell.append(this.failureNote(failure), this.failureTooltip(failure));
@@ -160,6 +168,28 @@ export class ThatTicketRow extends HTMLElement {
 
     this.replaceChildren(keyCell, sumCell, statusCell, todayCell, actCell);
     this.paintDuration();
+  }
+
+  /** The estimate bar of #27, 160px wide beneath the summary. Its `estimate` and `logged` follow
+   *  this row's own attributes, repainted in place by paintMini. */
+  private miniBar(): HTMLElement {
+    const mini = document.createElement("that-estimate-mini");
+    mini.className = "block w-40";
+    mini.setAttribute("anchor", "start");
+    this.mini = mini;
+    this.paintMini();
+
+    return mini;
+  }
+
+  private paintMini(): void {
+    const mini = this.mini;
+    if (!mini) return;
+    for (const name of ["estimate", "logged"]) {
+      const value = this.getAttribute(name);
+      if (value === null) mini.removeAttribute(name);
+      else mini.setAttribute(name, value);
+    }
   }
 
   /** CB#8's play/stop button, before the pin per decision 1 of the timer

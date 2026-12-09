@@ -1,4 +1,10 @@
-import { dialogBarLabel, dialogBarLayout, estimateLine } from "./estimate.ts";
+import {
+  dialogBarLabel,
+  dialogBarLayout,
+  estimateLine,
+  rowBarLayout,
+  rowBarWords,
+} from "./estimate.ts";
 import { totalFigure } from "./format.ts";
 import type { TicketEstimate } from "./types.ts";
 
@@ -129,5 +135,55 @@ export function paintEstimate(
             " estimate",
           ),
         ]),
+  );
+}
+
+/** Paints the row's small bar into `host`; a repeat call updates the span in place, so focus survives. */
+export function paintEstimateMini(
+  host: HTMLElement,
+  estimate: number | null,
+  logged: number,
+  anchor: "start" | "end",
+): void {
+  if (estimate === null) {
+    host.replaceChildren();
+
+    return;
+  }
+
+  if (host.firstElementChild === null) {
+    const id = `estimate-mini-${nextId++}`;
+    host.replaceChildren(
+      el(
+        "span",
+        { id, class: "est-mini", tabindex: "0" },
+        el("span", { class: "est-track", "aria-hidden": "true" }),
+        el("that-tooltip", { for: id, below: "" }),
+      ),
+    );
+  }
+  const wrap = host.firstElementChild;
+  const track = wrap?.children[0];
+  const tip = wrap?.children[1];
+  if (!wrap || !track || !tip) return;
+
+  const layout = rowBarLayout(estimate, logged);
+  const words = rowBarWords(estimate, logged);
+  wrap.setAttribute("aria-label", words.label);
+  tip.setAttribute("anchor", anchor);
+  tip.textContent = words.tooltip;
+  track.replaceChildren(
+    ...(layout.loggedTo > 0
+      ? [el("i", { class: "est-logged", style: `width:${pct(layout.loggedTo)}` })]
+      : []),
+    ...(layout.overTo > layout.overFrom
+      ? [
+          el("i", {
+            class: "est-fill",
+            "data-over": "",
+            style: `left:${pct(layout.overFrom)};width:${pct(layout.overTo - layout.overFrom)}`,
+          }),
+        ]
+      : []),
   );
 }
