@@ -518,8 +518,8 @@ function totalCell(seconds: number, foot: boolean, figures?: TicketEstimate): HT
   if (figures !== undefined && figures.estimateSeconds !== null) {
     const mini = document.createElement("that-estimate-mini");
     // The drawing's m-under-t: 72px, right-aligned beneath the figure. The inner span's own
-    // margin and padding are the Today row's; ! beats the unlayered .est-mini rule.
-    mini.className = "mt-[5px] ml-auto block w-[72px] [&_.est-mini]:m-0! [&_.est-mini]:py-[2px]!";
+    // Today's margin and padding are the .est-mini defaults; this row overrides them.
+    mini.className = "mt-[5px] ml-auto block w-[72px] [--est-mt:0px] [--est-py:2px]";
     mini.setAttribute("estimate", String(figures.estimateSeconds));
     mini.setAttribute("logged", String(figures.inJiraSeconds + figures.notPushedSeconds));
     mini.setAttribute("anchor", "end");

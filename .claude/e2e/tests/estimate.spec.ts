@@ -709,6 +709,13 @@ test.describe("Week's rows draw the small bar", () => {
     expect(bar.width).toBe(72);
     expect(bar.y).toBeGreaterThanOrEqual(figure.bottom);
     expect(row.height).toBe(58);
+    expect(
+      await mini.evaluate((el) => {
+        const s = getComputedStyle(el);
+
+        return [s.marginTop, s.paddingTop, s.paddingBottom];
+      }),
+    ).toEqual(["0px", "2px", "2px"]);
     await expect(mini).toHaveAttribute(
       "aria-label",
       "5h 30m logged, 2h 30m left of the 8h 00m estimate.",

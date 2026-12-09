@@ -418,12 +418,12 @@ that-toasts:not(:defined) {
   display: none;
 }
 
-/* #27: the small bar a Today row draws beneath its summary. Width comes from the host's class. */
+/* #27: the small bar a Today row draws beneath its summary. Width, and --est-mt/--est-py, come from the host's class. */
 .est-mini {
   position: relative;
   display: block;
-  padding: 4px 0;
-  margin-top: 2px;
+  padding: var(--est-py, 4px) 0;
+  margin-top: var(--est-mt, 2px);
   outline: none;
 }
 .est-track {
