@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -67,17 +68,23 @@ func TestCheck(t *testing.T) {
 func TestCheckTransportErrors(t *testing.T) {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
+	failLookup := &http.Client{Transport: &http.Transport{
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return nil, &net.DNSError{Err: "no such host", Name: "api.github.com", IsNotFound: true}
+		},
+	}}
 	tests := []struct {
 		name    string
 		url     string
+		client  *http.Client
 		wantErr string
 	}{
-		{"connection refused", closed.URL, "GitHub could not be reached."},
-		{"unknown host", "http://no-such-host.invalid/", "api.github.com could not be found."},
+		{"connection refused", closed.URL, &http.Client{Timeout: time.Second}, "GitHub could not be reached."},
+		{"unknown host", "http://api.github.com/", failLookup, "api.github.com could not be found."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := NewChecker("2026.47.1", tt.url, &http.Client{Timeout: time.Second})
+			c := NewChecker("2026.47.1", tt.url, tt.client)
 			c.Check(context.Background())
 			if got := c.Status().Err; got != tt.wantErr {
 				t.Errorf("Err = %q, want %q", got, tt.wantErr)
