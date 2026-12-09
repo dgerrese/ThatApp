@@ -226,6 +226,7 @@ GET     /api/instances/:id/image?src=    one description image, fetched with the
 GET     /api/issues                      assigned issues, all instances, fanned out
 GET     /api/issues/search?q=            issue search, all instances, fanned out
 GET     /api/issues/:instanceId/:key     one ticket's details, read live from Jira; refreshes its issue_cache row (#14)
+GET     /api/issues/:instanceId/:key/comments?startAt=N   one page of a ticket's comments, newest first, 10 a page (#34)
 
 GET     /api/pins
 POST    /api/pins

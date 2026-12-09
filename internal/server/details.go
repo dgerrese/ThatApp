@@ -9,21 +9,21 @@ import (
 	"github.com/dgerrese/ThatApp/internal/jira"
 )
 
-type reporterDTO struct {
+type personDTO struct {
 	AccountID   string `json:"accountId"`
 	DisplayName string `json:"displayName"`
 }
 
 type issueDetailsDTO struct {
-	InstanceID      int64        `json:"instanceId"`
-	IssueKey        string       `json:"issueKey"`
-	Summary         string       `json:"summary"`
-	Status          string       `json:"status"`
-	Priority        string       `json:"priority"`
-	Reporter        *reporterDTO `json:"reporter"`
-	DescriptionHTML string       `json:"descriptionHtml"`
-	SiteURL         string       `json:"siteUrl"`
-	URL             string       `json:"url"`
+	InstanceID      int64      `json:"instanceId"`
+	IssueKey        string     `json:"issueKey"`
+	Summary         string     `json:"summary"`
+	Status          string     `json:"status"`
+	Priority        string     `json:"priority"`
+	Reporter        *personDTO `json:"reporter"`
+	DescriptionHTML string     `json:"descriptionHtml"`
+	SiteURL         string     `json:"siteUrl"`
+	URL             string     `json:"url"`
 }
 
 // handleGetIssueDetails reads one ticket live from its instance and writes its
@@ -75,7 +75,7 @@ func (s *Server) handleGetIssueDetails(w http.ResponseWriter, r *http.Request) {
 		SiteURL: inst.SiteURL, URL: browseURL(inst.SiteURL, details.Key),
 	}
 	if details.Reporter != nil {
-		dto.Reporter = &reporterDTO{AccountID: details.Reporter.AccountID, DisplayName: details.Reporter.DisplayName}
+		dto.Reporter = &personDTO{AccountID: details.Reporter.AccountID, DisplayName: details.Reporter.DisplayName}
 	}
 	writeJSON(w, http.StatusOK, dto)
 }
