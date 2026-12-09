@@ -617,7 +617,7 @@ test.describe("search key", () => {
     await expect(page.locator("dialog[open]")).toHaveCount(1);
   });
 
-  test("Escape closes the modal; the search panel has closed, so focus rests on the body", async ({ page }) => {
+  test("Escape closes the modal; the search panel has closed, so focus returns to the search field", async ({ page }) => {
     await page.route("**/api/issues/search**", (route) =>
       route.fulfill({
         status: 200,
@@ -645,10 +645,10 @@ test.describe("search key", () => {
     await expect(modal(page, "SRCH-1")).toContainText("Description of SRCH-1");
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
-    // The panel closed on focusout when the modal took focus, so the key is gone and nothing is
-    // left to return to: focus rests on the body.
+    // The panel closed on focusout when the modal took focus, so the key is gone: the field takes
+    // focus, and the panel stays closed.
     await expect(key(page, "SRCH-1")).toHaveCount(0);
-    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await expect(field).toBeFocused();
   });
 
   test("Ctrl-click opens Jira, not the modal", async ({ page, context }) => {

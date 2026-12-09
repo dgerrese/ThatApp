@@ -34,6 +34,10 @@ export class ThatTicketDetails extends HTMLElement {
     this.dialog.addEventListener("close", () => {
       this.controller?.abort();
       this.remove();
+      // A search hit's key is gone once the panel closed; focus must not be lost.
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>("that-issue-search input")?.focus();
+      }
     });
     this.dialog.showModal();
     void this.load();
