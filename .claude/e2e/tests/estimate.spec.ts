@@ -316,6 +316,25 @@ for (const scheme of ["dark", "light"] as const) {
   });
 }
 
+test("the outline starts at the estimate, covers the excess and runs 2px past the bar", async ({
+  page,
+}) => {
+  await stub(page, { estimates: () => [figures(6 * H, H)] });
+  await openFromToday(page);
+  await duration(page).fill("2:30");
+  await expect(line(page)).toContainText("over the 8h 00m estimate");
+
+  const host = dialog(page).locator("that-estimate");
+  const bar = await host.locator(".est-bar").boundingBox();
+  const outline = await host.locator(".est-outline").boundingBox();
+  if (bar === null || outline === null) throw new Error("no box");
+  const total = 9.5;
+  expect(outline.x - bar.x).toBeCloseTo((8 / total) * bar.width, 0);
+  expect(outline.width).toBeCloseTo((1.5 / total) * bar.width + 2, 0);
+  expect(outline.y - bar.y).toBe(-3);
+  expect(outline.height).toBe(15);
+});
+
 const stopFigures = (instanceId: number, estimate: number | null, jira: number, unpushed: number) => ({
   instanceId,
   issueKey: "NW-812",
