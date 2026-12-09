@@ -2,7 +2,7 @@ import "../components/that-alert";
 import "../components/that-issue-search";
 
 import { alertFor, messageOf } from "../alert";
-import { createPin, fetchWeek, getWeek } from "../api";
+import { createPin, fetchWeek, getWeek, lookUpIssue } from "../api";
 import { openEntryDialog } from "../components/that-entry-dialog";
 import type { IssueSearchConfig, ThatIssueSearch } from "../components/that-issue-search";
 import { announceEntriesChanged, onEntriesChanged } from "../entries-changed";
@@ -36,13 +36,13 @@ function ticketKey(instanceId: number, issueKey: string): string {
 }
 
 /** What a search result needs to draw an empty row — everything `syntheticRow`
- *  turns into a `WeekRow`, and nothing a real one also carries: no summary or
- *  status, the same restraint Week's own rows already keep. */
+ *  turns into a `WeekRow`. */
 interface AddedRow {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
   issueKey: string;
+  summary: string;
   url: string;
 }
 
@@ -55,6 +55,7 @@ function syntheticRow(added: AddedRow): WeekRow {
     instanceName: added.instanceName,
     instancePosition: added.instancePosition,
     issueKey: added.issueKey,
+    summary: added.summary,
     url: added.url,
     cells: Array.from({ length: 7 }, () => ({ seconds: 0, pushState: null })),
     seconds: 0,
@@ -300,6 +301,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // nothing and calls no endpoint, so there is nothing for it to await.
   let lastRollup: WeekRollup | null = null;
   let lastMarked: Failures = noFailures();
+  const lookups = new AbortController();
 
   /** `rollup.rows` merged with whatever search has added — see `mergeRows`.
    *  Both a genuine read and the add-to-week control need this same object,
@@ -317,7 +319,15 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     controls.replaceChildren(...weekControls(painting));
     grid.replaceChildren(
       weekGrid(painting, marked, (ticket) => {
-        openEntryDialog(root, ticket);
+        const dialog = openEntryDialog(root, ticket);
+        if (ticket.summary === "") {
+          void lookUpIssue(ticket.instanceId, ticket.issueKey, lookups.signal).then(
+            (hit) => {
+              if (hit) dialog.showSummary(hit.summary);
+            },
+            () => {},
+          );
+        }
       }),
     );
   }
@@ -333,6 +343,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
         instanceName: hit.instanceName,
         instancePosition: hit.instancePosition,
         issueKey: hit.key,
+        summary: hit.summary,
         url: hit.url,
       });
     }
@@ -455,6 +466,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   let mounted = true;
   registerTeardown(() => {
     mounted = false;
+    lookups.abort();
     stopPushListening();
     stopEntriesListening();
   });

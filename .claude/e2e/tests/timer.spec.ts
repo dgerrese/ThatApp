@@ -795,7 +795,7 @@ test("switching to Week drops the timer's elapsed time from the rail total, and 
         })),
         rows: [
           {
-            instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1", url: "",
+            instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1", summary: "Summary of WORK-1", url: "",
             cells: weekDays.map((_, index) => ({
               seconds: index === 0 ? 3600 : 0, pushState: index === 0 ? "unpushed" : null,
             })),
@@ -902,7 +902,7 @@ test("a tick during a period switch paints neither period's entries under the ot
         })),
         rows: [
           {
-            instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1", url: "",
+            instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1", summary: "Summary of WORK-1", url: "",
             cells: weekDays.map((_, index) => ({
               seconds: index === 0 ? 7200 : 0, pushState: index === 0 ? "unpushed" : null,
             })),

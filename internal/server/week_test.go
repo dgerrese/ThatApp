@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -604,5 +606,87 @@ func TestWeekLeavesPendingDeletesOutOfItsTotals(t *testing.T) {
 	}
 	if got.Rows[0].Seconds != 3600 || got.Seconds != 3600 {
 		t.Errorf("row total %d, week total %d; want 3600 and 3600", got.Rows[0].Seconds, got.Seconds)
+	}
+}
+
+func TestWeekRowCarriesTheCachedSummary(t *testing.T) {
+	logOn := func(t *testing.T, db *store.Store, instanceID int64, issueKey string) {
+		seedEntry(t, db, store.EntryInput{
+			InstanceID: instanceID, IssueKey: issueKey, Day: "2026-09-07",
+			StartedAt: time.Date(2026, 9, 7, 9, 0, 0, 0, time.UTC), Seconds: 600,
+		})
+	}
+
+	cases := []struct {
+		name string
+		seed func(t *testing.T, db *store.Store, first, second *store.Instance)
+		want map[string]string
+	}{
+		{
+			"a cached summary",
+			func(t *testing.T, db *store.Store, first, _ *store.Instance) {
+				logOn(t, db, first.ID, "WORK-1")
+				cacheSummaries(t, db, store.CachedIssue{InstanceID: first.ID, IssueKey: "WORK-1", Summary: "Fix the login"})
+			},
+			map[string]string{"Work/WORK-1": "Fix the login"},
+		},
+		{
+			"no cached summary",
+			func(t *testing.T, db *store.Store, first, _ *store.Instance) { logOn(t, db, first.ID, "WORK-1") },
+			map[string]string{"Work/WORK-1": ""},
+		},
+		{
+			"one key in two instances",
+			func(t *testing.T, db *store.Store, first, second *store.Instance) {
+				logOn(t, db, first.ID, "SHARED-1")
+				logOn(t, db, second.ID, "SHARED-1")
+				cacheSummaries(t, db,
+					store.CachedIssue{InstanceID: first.ID, IssueKey: "SHARED-1", Summary: "Ours"},
+					store.CachedIssue{InstanceID: second.ID, IssueKey: "SHARED-1", Summary: "Theirs"})
+			},
+			map[string]string{"Work/SHARED-1": "Ours", "Other/SHARED-1": "Theirs"},
+		},
+		{
+			"an empty pinned row in the current week",
+			func(t *testing.T, db *store.Store, first, _ *store.Instance) {
+				seedPin(t, db, first.ID, "PIN-1")
+				cacheSummaries(t, db, store.CachedIssue{InstanceID: first.ID, IssueKey: "PIN-1", Summary: "Pinned thing"})
+			},
+			map[string]string{"Work/PIN-1": "Pinned thing"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, db, first := serverInZone(t, "Europe/Amsterdam",
+				time.Date(2026, 9, 9, 12, 0, 0, 0, time.UTC))
+			sealer, err := crypto.NewSealer(make([]byte, crypto.KeySize))
+			if err != nil {
+				t.Fatalf("building sealer: %v", err)
+			}
+			second := seedInstance(t, db, sealer, "Other", "https://other.atlassian.net", "https://api.other")
+			tc.seed(t, db, first, second)
+
+			rec := callWeek(t, srv, "/api/week?start=2026-09-07")
+			got := map[string]string{}
+			for _, row := range decodeWeek(t, rec).Rows {
+				got[row.InstanceName+"/"+row.IssueKey] = row.Summary
+			}
+
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+			if tc.name == "no cached summary" && !strings.Contains(rec.Body.String(), `"summary":""`) {
+				t.Fatalf(`body %s lacks "summary":"" — the field is always sent`, rec.Body.String())
+			}
+		})
+	}
+}
+
+func cacheSummaries(t *testing.T, db *store.Store, issues ...store.CachedIssue) {
+	t.Helper()
+
+	if err := db.CacheIssues(context.Background(), issues); err != nil {
+		t.Fatalf("caching the summaries: %v", err)
 	}
 }

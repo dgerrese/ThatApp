@@ -278,10 +278,7 @@ let weekDayMarkSequence = 0;
  * solves for a row of pin controls — a week is the densest grid this app
  * draws.
  *
- * The dialog is shared with Today and asks for a summary and a status; Week's
- * own rows carry neither — "Week rows stay keys only" was a deliberate call
- * against a summary column — so both go in blank. Carrying them here would
- * mean extending that shared dialog, which is outside this ticket's file list.
+ * The row's summary goes to the dialog; Week has no status, so that goes in blank.
  *
  * `totalFigure`, never `timerFigure`: format.ts reserves the colon for a
  * timer, and every figure in a rollup is a sum. An em dash for an empty cell,
@@ -340,7 +337,7 @@ function ticketCell(
       instanceName: row.instanceName,
       instancePosition: row.instancePosition,
       issueKey: row.issueKey,
-      summary: "",
+      summary: row.summary,
       status: "",
       // Set on every cell, today's column included: the dialog compares this
       // against the day the server resolves as today, so a cell for today

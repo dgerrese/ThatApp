@@ -98,6 +98,7 @@ async function stubWeek(page: Page): Promise<void> {
             instanceName: "Ridgeline",
             instancePosition: 0,
             issueKey: "RIDGE-1",
+            summary: "Summary of RIDGE-1",
             url: "https://ridgeline.atlassian.net/browse/RIDGE-1",
             cells,
             seconds: 3600,

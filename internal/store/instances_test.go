@@ -376,6 +376,11 @@ func TestDeleteInstanceCascadesToChildren(t *testing.T) {
 			stmt: `INSERT INTO timers (id, instance_id, issue_key, started_at)
 			       VALUES (1, ?, 'AB-1', '2026-08-12T09:00:00Z')`,
 		},
+		{
+			table: "issue_cache",
+			stmt: `INSERT INTO issue_cache (instance_id, issue_key, summary, updated_at)
+			       VALUES (?, 'AB-1', 'x', '2026-12-08T09:00:00Z')`,
+		},
 	}
 	for _, child := range children {
 		if _, err := s.db.Exec(child.stmt, inst.ID); err != nil {

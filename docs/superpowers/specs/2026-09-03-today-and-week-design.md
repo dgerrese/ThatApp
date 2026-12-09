@@ -103,6 +103,9 @@ markers were already CSS shapes rather than characters.
   grid — it logs no time itself. See decision 3 of
   [`2026-09-10-week-rows-and-global-search-design.md`](2026-09-10-week-rows-and-global-search-design.md).
 - **Week rows stay keys only.** A summary column was offered and declined on 2026-09-03.
+- Rows carry `summary` from `issue_cache` for the entries dialog only; the grid still shows keys.
+  A row added by search keeps its hit's summary. A row with nothing cached is looked up when its
+  dialog opens, and a failed lookup leaves the line blank. #30 moves that lookup to paint time.
 
 ## The entries dialog
 

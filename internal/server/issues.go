@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/dgerrese/ThatApp/internal/jira"
 	"github.com/dgerrese/ThatApp/internal/store"
 )
 
@@ -76,6 +78,8 @@ func (s *Server) issuesForInstance(ctx context.Context, inst store.Instance) ins
 		return group
 	}
 
+	s.cacheIssues(ctx, inst.ID, issues)
+
 	for _, issue := range issues {
 		group.Issues = append(group.Issues, issueDTO{
 			Key:     issue.Key,
@@ -86,6 +90,22 @@ func (s *Server) issuesForInstance(ctx context.Context, inst store.Instance) ins
 	}
 
 	return group
+}
+
+// cacheIssues remembers the summaries a Jira read returned, so the week can name
+// an issue without asking Jira. A failure is logged and swallowed: the caller's
+// response is already good without the cache.
+func (s *Server) cacheIssues(ctx context.Context, instanceID int64, issues []jira.Issue) {
+	cached := make([]store.CachedIssue, 0, len(issues))
+	for _, issue := range issues {
+		cached = append(cached, store.CachedIssue{
+			InstanceID: instanceID, IssueKey: issue.Key, Summary: issue.Summary,
+		})
+	}
+
+	if err := s.db.CacheIssues(ctx, cached); err != nil {
+		log.Printf("caching issues of instance %d: %v", instanceID, err)
+	}
 }
 
 // instanceErrorBody is the mapping the top-level writer uses, as a body to embed

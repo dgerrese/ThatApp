@@ -130,7 +130,18 @@ CREATE TABLE timers (
   issue_key      VARCHAR(20) NOT NULL,
   started_at     DATETIME NOT NULL
 );
+
+CREATE TABLE issue_cache (
+  instance_id    INTEGER NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+  issue_key      VARCHAR(20) NOT NULL,
+  summary        TEXT NOT NULL,          -- last read from Jira, so Week's dialog has one without a round trip
+  updated_at     DATETIME NOT NULL,      -- when that read happened
+  PRIMARY KEY (instance_id, issue_key)
+);
 ```
+
+The issue list, issue search and the pin refresh upsert `issue_cache`, and deleting an instance
+removes its rows.
 
 **At most one timer runs at a time**, enforced by the `CHECK (id = 1)` constraint. Starting a
 timer while another is running stops the first — creating its time entry — and then starts the
@@ -226,7 +237,7 @@ POST    /api/timer/start
 POST    /api/timer/stop                  creates a time entry
 
 POST    /api/push?day=YYYY-MM-DD         end-of-day push; per-entry results
-GET     /api/week?start=YYYY-MM-DD       weekly rollup
+GET     /api/week?start=YYYY-MM-DD       weekly rollup; rows carry the cached summary
 POST    /mcp                             MCP (JSON-RPC); tools over the routes above, no push, week fetch, instances or pins ([CB#253](../../archive/codeberg/253.md))
 ```
 

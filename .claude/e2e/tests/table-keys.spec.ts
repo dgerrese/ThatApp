@@ -353,6 +353,7 @@ interface WeekStubRow {
   instanceName: string;
   instancePosition: number;
   issueKey: string;
+  summary: string;
   url: string;
   cells: WeekStubCell[];
   seconds: number;
@@ -375,6 +376,7 @@ function weekRow(issueKey: string): WeekStubRow {
     instanceName: "Ridgeline",
     instancePosition: 0,
     issueKey,
+    summary: `Summary of ${issueKey}`,
     url: `https://ridgeline.atlassian.net/browse/${issueKey}`,
     cells: Array.from({ length: 7 }, () => ({ seconds: 0, pushState: null })),
     seconds: 0,

@@ -107,6 +107,7 @@ func (s *Server) searchOneInstance(
 	}
 
 	hits := []issueHitDTO{}
+	var hitIssues []jira.Issue
 	exact := ""
 
 	if issueKeyPattern.MatchString(query) {
@@ -115,6 +116,7 @@ func (s *Server) searchOneInstance(
 		if issue, err := client.Issue(ctx, key); err == nil {
 			exact = issue.Key
 			hits = append(hits, hitFrom(inst, *issue, position))
+			hitIssues = append(hitIssues, *issue)
 		} else if !errors.Is(err, jira.ErrNotFound) {
 			return fail(err)
 		}
@@ -130,7 +132,10 @@ func (s *Server) searchOneInstance(
 			continue
 		}
 		hits = append(hits, hitFrom(inst, issue, position))
+		hitIssues = append(hitIssues, issue)
 	}
+
+	s.cacheIssues(ctx, inst.ID, hitIssues)
 
 	return instanceSearchResult{hits: hits}
 }

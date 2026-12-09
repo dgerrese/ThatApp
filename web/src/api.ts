@@ -8,6 +8,7 @@ import type {
   ExpectedTimer,
   Instance,
   InstanceDraft,
+  IssueHit,
   IssueSearchResponse,
   IssuesResponse,
   Pin,
@@ -147,6 +148,18 @@ export function searchIssues(query: string, signal: AbortSignal): Promise<IssueS
   return request<IssueSearchResponse>(`/api/issues/search?q=${encodeURIComponent(query)}`, {
     signal,
   });
+}
+
+/** The one issue `issueKey` names on `instanceId`: `q=<key>` takes the server's
+ *  exact-key path, and the match is on instance AND key. Errors and aborts propagate. */
+export async function lookUpIssue(
+  instanceId: number,
+  issueKey: string,
+  signal: AbortSignal,
+): Promise<IssueHit | undefined> {
+  const { results } = await searchIssues(issueKey, signal);
+
+  return results.find((hit) => hit.instanceId === instanceId && hit.key === issueKey);
 }
 
 /**

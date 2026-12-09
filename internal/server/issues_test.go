@@ -225,3 +225,34 @@ func TestGetIssuesFansOutConcurrently(t *testing.T) {
 			elapsed, fetchDelay, budget)
 	}
 }
+
+// weekSummaryOf logs ten minutes on key and reads back the summary the week
+// row for it carries: the row exists only because of the entry, and the summary
+// only if the issue cache holds it.
+func weekSummaryOf(t *testing.T, srv *Server, db *store.Store, instanceID int64, key string) string {
+	t.Helper()
+
+	seedEntry(t, db, store.EntryInput{
+		InstanceID: instanceID, IssueKey: key, Day: "2026-09-08",
+		StartedAt: time.Date(2026, 9, 8, 9, 0, 0, 0, time.UTC), Seconds: 600,
+	})
+
+	rows := decodeWeek(t, callWeek(t, srv, "/api/week?start=2026-09-07")).Rows
+	if len(rows) != 1 {
+		t.Fatalf("got %d week rows, want 1", len(rows))
+	}
+
+	return rows[0].Summary
+}
+
+func TestGetIssuesFillsTheIssueCache(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	jiraSrv := jiraSearchServer(t, "WORK", http.StatusOK, 0)
+	inst := seedInstance(t, db, sealer, "Work", "https://work.atlassian.net", jiraSrv.URL)
+
+	getIssues(t, srv)
+
+	if got := weekSummaryOf(t, srv, db, inst.ID, "WORK-1"); got != "First thing" {
+		t.Errorf("week summary = %q, want %q", got, "First thing")
+	}
+}

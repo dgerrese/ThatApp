@@ -71,6 +71,7 @@ function weekOf(entries: StubEntry[]) {
       instanceName: "Work",
       instancePosition: 0,
       issueKey,
+      summary: `Summary of ${issueKey}`,
       url: "",
       cells,
       seconds: cells.reduce((sum, cell) => sum + cell.seconds, 0),
