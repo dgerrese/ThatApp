@@ -15,10 +15,7 @@ const details = (key: string, over: Record<string, unknown> = {}) => ({
   summary: `Summary of ${key}`,
   status: "In Review",
   priority: "High",
-  reporter: {
-    accountId: "5b10ac8d82e05b22cc7d4ef5",
-    displayName: "Mark Jansen",
-  },
+  reporter: { accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Mark Jansen" },
   descriptionHtml: `<p>Description of ${key}</p>`,
   siteUrl: "https://jira.example.test",
   url: `https://jira.example.test/browse/${key}`,
@@ -168,10 +165,7 @@ test.beforeEach(async ({ page }) => {
   });
   await stubToday(page);
   await page.route("**/api/issues/1/*/comments**", (route) =>
-    route.fulfill({
-      status: 200,
-      json: { startAt: 0, total: 0, comments: [] },
-    }),
+    route.fulfill({ status: 200, json: { startAt: 0, total: 0, comments: [] } }),
   );
 });
 
@@ -227,13 +221,7 @@ test("failure says what failed, and Retry loads it", async ({ page }) => {
   await detailsRoute(
     page,
     "NW-812",
-    {
-      status: 502,
-      json: {
-        code: "instance_unreachable",
-        message: "Ridgeline did not answer",
-      },
-    },
+    { status: 502, json: { code: "instance_unreachable", message: "Ridgeline did not answer" } },
     ok("NW-812"),
   );
   await page.goto("/today");
@@ -277,10 +265,7 @@ test("a Retry answered after the modal closed paints nothing", async ({ page }) 
   await detailsRoute(
     page,
     "NW-812",
-    {
-      status: 502,
-      json: { code: "instance_unreachable", message: "no answer" },
-    },
+    { status: 502, json: { code: "instance_unreachable", message: "no answer" } },
     ok("NW-812", { descriptionHtml: "<p>late retry</p>" }, retryHold),
   );
   await detailsRoute(page, "NW-806", ok("NW-806"));
@@ -346,10 +331,7 @@ async function openWith(page: Page, descriptionHtml: string): Promise<Locator> {
   return m;
 }
 
-const LONG = Array.from(
-  { length: 60 },
-  (_, i) => `<p>Paragraph ${i} of a long description.</p>`,
-).join("");
+const LONG = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} of a long description.</p>`).join("");
 
 test("two clicks before the chunk arrives open one modal", async ({ page }) => {
   await detailsRoute(page, "NW-812", ok("NW-812"));
@@ -371,9 +353,7 @@ test("the layout toggle switches, and the choice is remembered", async ({ page }
   const rowBox = await row.boundingBox();
   const toggleBox = await toggle.boundingBox();
   if (rowBox === null || toggleBox === null) throw new Error("no boxes");
-  expect(Math.abs(toggleBox.x + toggleBox.width - (rowBox.x + rowBox.width))).toBeLessThanOrEqual(
-    8,
-  );
+  expect(Math.abs(toggleBox.x + toggleBox.width - (rowBox.x + rowBox.width))).toBeLessThanOrEqual(8);
 
   await toggle.click();
   const beside = m.getByRole("button", { name: "show details above" });
@@ -588,10 +568,7 @@ test("description links open in a new tab, and a relative link without a site is
   await detailsRoute(
     page,
     "NW-806",
-    ok("NW-806", {
-      siteUrl: "",
-      descriptionHtml: '<p><a href="/browse/NW-1">rel-text</a></p>',
-    }),
+    ok("NW-806", { siteUrl: "", descriptionHtml: '<p><a href="/browse/NW-1">rel-text</a></p>' }),
   );
   await key(page, "NW-806").click();
   const second = modal(page, "NW-806");
@@ -639,10 +616,7 @@ async function dialogOnTopAtCentreOf(page: Page, m: Locator): Promise<string> {
 const WEEK = "2026-09-07";
 const DAYS = ["07", "08", "09", "10", "11", "12", "13"].map((d) => `2026-09-${d}`);
 
-async function stubWeek(
-  page: Page,
-  url = "https://jira.example.test/browse/NW-812",
-): Promise<void> {
+async function stubWeek(page: Page, url = "https://jira.example.test/browse/NW-812"): Promise<void> {
   await page.route("**/api/week**", (route) =>
     route.fulfill({
       status: 200,
@@ -760,9 +734,7 @@ test.describe("search key", () => {
     await expect(page.locator("dialog[open]")).toHaveCount(1);
   });
 
-  test("Escape closes the modal; the search panel has closed, so focus returns to the search field", async ({
-    page,
-  }) => {
+  test("Escape closes the modal; the search panel has closed, so focus returns to the search field", async ({ page }) => {
     await page.route("**/api/issues/search**", (route) =>
       route.fulfill({
         status: 200,
@@ -1123,4 +1095,57 @@ test("a comment by the reporter has the reporter's avatar colour", async ({ page
   const box = (l: Locator) => l.evaluate((e) => [e.clientWidth, e.clientHeight]);
   expect(await box(byReporter)).toEqual([30, 30]);
   expect(await box(m.locator("dl .that-avatar"))).toEqual([22, 22]);
+});
+
+const DOWN = { status: 502, json: { code: "instance_unreachable", message: "down" } };
+
+test("Retry at the very bottom does not move the scroll position, while loading or after", async ({
+  page,
+}) => {
+  const hold = gate();
+  const { m } = await openWithComments(page, DOWN, { ...pageOf(0, 3, thread(3, 1)), hold });
+  const scroller = m.locator("[data-details-body]");
+  const retry = m.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await scroller.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  const before = await scroller.evaluate((e) => e.scrollTop);
+  expect(before).toBeGreaterThan(0);
+
+  await retry.click();
+  await expect(m).toContainText("Loading comments…");
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBe(before);
+  hold.release();
+  await expect(m.locator(ITEMS)).toHaveCount(3);
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBe(before);
+});
+
+test("Retry pressed with Enter leaves focus in the section, on the first comment once they land", async ({
+  page,
+}) => {
+  const hold = gate();
+  const { m } = await openWithComments(page, DOWN, { ...pageOf(0, 3, thread(3, 1)), hold });
+  const retry = m.getByRole("button", { name: "Retry" });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(m).toContainText("Loading comments…");
+  await expect(heading(m)).toBeFocused();
+  hold.release();
+  await expect(m.locator('[data-comment-id="10003"]')).toBeFocused();
+});
+
+test("pressing Show older twice while the page loads asks for it once", async ({ page }) => {
+  const hold = gate();
+  const { m, starts } = await openWithComments(
+    page,
+    pageOf(0, 14, thread(14, 5)),
+    { ...pageOf(10, 14, thread(4, 1)), hold },
+  );
+  await older(m).focus();
+  await page.keyboard.press("Enter");
+  await expect(older(m)).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(200);
+  hold.release();
+  await expect(m.locator(ITEMS)).toHaveCount(14);
+  expect(starts).toEqual([0, 10]);
 });

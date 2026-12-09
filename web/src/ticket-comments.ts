@@ -114,8 +114,11 @@ export function paintComments(
   on: { retry(): void; more(): void },
 ): void {
   const hadFocus = section.contains(document.activeElement);
+  const onHeading = hadFocus && document.activeElement?.tagName === "H3";
+  const height = section.offsetHeight;
   section.className = "pt-4";
   const heading = el("h3", `${LABEL} mb-2`, "Comments");
+  heading.tabIndex = -1;
   const parts: HTMLElement[] = [heading];
   const fresh: HTMLElement[] = [];
 
@@ -163,11 +166,18 @@ export function paintComments(
   }
 
   section.replaceChildren(...parts);
+  // A shorter section would clamp the scroll area's scrollTop and it never comes back.
+  const reloading =
+    state.kind === "loading" || (state.kind === "loaded" && state.more === "loading");
+  section.style.minHeight = reloading ? `${height}px` : "";
   if (hadFocus && !section.contains(document.activeElement)) {
-    const target =
-      section.querySelector<HTMLElement>("[data-older]") ??
-      section.querySelector<HTMLElement>("that-button button") ??
-      fresh[0];
-    target?.focus();
+    // Focus the heading was holding (a Retry just pressed) goes to the first comment once there is one.
+    const target = onHeading
+      ? (fresh[0] ?? heading)
+      : (section.querySelector<HTMLElement>("[data-older]") ??
+        section.querySelector<HTMLElement>("that-button button") ??
+        fresh[0] ??
+        heading);
+    target.focus();
   }
 }
