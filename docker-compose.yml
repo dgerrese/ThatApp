@@ -43,14 +43,6 @@ services:
     depends_on:
       web:
         condition: service_healthy
-    # "app" collides with the .app gTLD, which sits on Chromium and Firefox's
-    # built-in HSTS preload list, so a browser silently upgrades http://app to
-    # https. that-app is a second, unambiguous name on the same network. The rig
-    # no longer uses it: it targets that-e2e on app-e2e (#81 tracks removing it).
-    networks:
-      default:
-        aliases:
-          - that-app
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/health"]
       interval: 3s
