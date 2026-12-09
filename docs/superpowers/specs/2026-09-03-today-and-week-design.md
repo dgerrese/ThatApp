@@ -133,7 +133,7 @@ which says the same thing where it matters.
 ## The ticket details modal
 
 Added by #14. The drawing is `ticket-details-modal-v6`, and the prototype carries it in both layouts:
-click RIDGE-5301's key in Today's table. The prototype leaves out Comments, which belong to #34.
+click RIDGE-5301's key in Today's table. Comments (#34) are drawn there too, after the description.
 
 **What it shows.** The instance dot and name, the key, "Open in Jira" and Close on one line, then the
 summary as the title. Beneath: status, reporter (a 22px avatar and the name), priority, the estimate,
@@ -174,6 +174,32 @@ An empty description reads "No description." and a missing reporter or priority 
 is trapped. A tooltip that is showing, such as the toggle's, takes the first Escape and the modal the
 second. Focus starts on Close. The toggle is a real button.
 
+**Comments (#34).** The Comments section follows the description, in the same scrolling region as it: the
+main column in B, so the details column does not scroll with it, and the one body scroll in A.
+Jira is asked live, newest first, 10 at a time. The heading reads "Comments" and a count in regular
+weight: "10 of 14" while older comments remain, "14" once all are shown, nothing for none. Each comment
+is a 30px avatar (11.5px bold initials, the same hash as the reporter's) beside a head and a body. The
+head is the author's name in bold and a muted 12.5px time, on one baseline. The body goes through the
+description's sanitiser and image endpoint, at 14px and no width cap. Beneath the last comment, "Show n
+older comments" loads the next page. The time reads "just now" under a minute (and for a future
+moment), "n minutes ago" under an hour, "n hours ago" under 4 hours, "today, HH:MM", "yesterday, HH:MM",
+"4 Nov, 17:15" this year and "31 Dec 2025, 09:00" before, in the browser's time zone.
+States: loading shows "Loading comments…"; none shows "No comments."; a failed first page shows the error
+alert "Could not read the comments: {message}" with Retry, and the rest of the modal works; a failed
+later page keeps the comments shown and puts the same alert and Retry in the button's place. An author
+with no account id has no avatar, and a missing author reads "Anonymous".
+
+**Comments, builder's calls for the owner to see.**
+
+- The count, and n in "Show n older comments", which is `min(10, remaining)` so it says what one press
+  loads ("Show 1 older comment" at the end).
+- Comment times are browser-local and are not ticked forward while the modal is open. 4 hours is the
+  limit of "n hours ago" because it is the largest that fits the drawing's "3 hours ago" beside "today, 09:05".
+- Paging is by offset. A comment posted between pages repeats one and is skipped by id. A comment
+  deleted between pages can skip one older comment. A page that adds nothing ends the paging.
+- While a page loads, the button is `aria-disabled` and presses are ignored. After a press focus stays
+  on the button, or moves to the first new comment when the button goes, or to Retry after a failure.
+
 **Builder's calls, for the owner to see.**
 
 - A key with no URL shows the "show details" tooltip. This reverses the 2026-09-25 rule that an
@@ -188,11 +214,17 @@ second. Focus starts on Close. The toggle is a real button.
 
 **Open with the owner (build and drawing differ).**
 
+- Comments (#34): `<code>` in a comment is styled like the description's, where the drawing leaves it
+  unstyled (an omission in the drawing).
+- Comments (#34): avatar hues are hashed from the account id, not hand-set (30, 210, 120, 300, 180).
+- Comments (#34): "Show older" underlines on hover, as "Open in Jira" does. The drawing has no hover.
+- Comments (#34): n in "Show n older comments" is `min(10, remaining)`. The drawing shows "Show 4 older comments"
+  for 14, which agrees; the two differ only while more than 10 remain, where the drawing shows no example.
+- Comments (#34): Jira's `total` is unverified on a real ticket with more than 10 comments.
 - The estimate bar is 9px (#27), not the drawing's 6px.
 - Links in the description keep the primary colour with an underline, for accessibility. The
   prototype now underlines them too; v6 does not. The owner has not ruled on this.
 - The status chip is `rounded-sm`, 4px, which equals the drawing's `--r-sm`.
-- There is no Comments section until #34.
 - The sheet uses the app's `shadow-dialog` token. In the dark theme that is
   `0 12px 36px -12px oklch(0 0 0 / 0.75)`, where the drawing's `.sheet` has `0 14px 44px -10px`. The
   light theme matches.
