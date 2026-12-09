@@ -29,3 +29,5 @@ is there. Nothing else changes.
    is shared with the dev stack.
 
 Commit: `build(web): run only the installed Tailwind CLI, never download it (#68)`.
+
+**As built:** `npx --no` still reached the registry on npm 11.19.0 (the implementer reproduced it: with the CLI absent, `npx --no -- @tailwindcss/cli` downloaded 4.3.5 and built). The build uses the issue's second option instead, `node_modules/.bin/tailwindcss`, as one shared constant.
