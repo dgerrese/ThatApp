@@ -176,12 +176,12 @@ export function paintEstimateMini(
     ...(layout.loggedTo > 0
       ? [el("i", { class: "est-logged", style: `width:${pct(layout.loggedTo)}` })]
       : []),
-    ...(layout.overTo > layout.overFrom
+    ...(layout.overTo > layout.loggedTo
       ? [
           el("i", {
             class: "est-fill",
             "data-over": "",
-            style: `left:${pct(layout.overFrom)};width:${pct(layout.overTo - layout.overFrom)}`,
+            style: `left:${pct(layout.loggedTo)};width:${pct(layout.overTo - layout.loggedTo)}`,
           }),
         ]
       : []),

@@ -154,17 +154,16 @@ test("dialogBarLayout", async (t) => {
 });
 
 test("rowBarLayout", async (t) => {
-  const cases: [string, number, number, number, number, number][] = [
-    ["under", 28800, 14400, 0.5, 0.5, 0.5],
-    ["at", 28800, 28800, 1, 1, 1],
-    ["over", 28800, 34200, 28800 / 34200, 28800 / 34200, 1],
-    ["zero", 0, 0, 0, 0, 0],
+  const cases: [string, number, number, number, number][] = [
+    ["under", 28800, 14400, 0.5, 0.5],
+    ["at", 28800, 28800, 1, 1],
+    ["over", 28800, 34200, 28800 / 34200, 1],
+    ["zero", 0, 0, 0, 0],
   ];
-  for (const [name, estimate, logged, loggedTo, overFrom, overTo] of cases) {
+  for (const [name, estimate, logged, loggedTo, overTo] of cases) {
     await t.test(name, () => {
       const got = rowBarLayout(estimate, logged);
       near(got.loggedTo, loggedTo);
-      near(got.overFrom, overFrom);
       near(got.overTo, overTo);
     });
   }

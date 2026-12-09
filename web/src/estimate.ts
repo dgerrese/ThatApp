@@ -68,14 +68,14 @@ export function dialogBarLayout(
 export function rowBarLayout(
   estimate: number,
   logged: number,
-): { loggedTo: number; overFrom: number; overTo: number } {
+): { loggedTo: number; overTo: number } {
   const scale = Math.max(estimate, logged);
   if (scale === 0) {
-    return { loggedTo: 0, overFrom: 0, overTo: 0 };
+    return { loggedTo: 0, overTo: 0 };
   }
   const within = Math.min(estimate, logged) / scale;
 
-  return { loggedTo: within, overFrom: within, overTo: logged / scale };
+  return { loggedTo: within, overTo: logged / scale };
 }
 
 export function estimateLine(
