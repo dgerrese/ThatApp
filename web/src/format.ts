@@ -68,7 +68,7 @@ export function elapsedFigure(seconds: number): string {
  * "showing what was here at", not for a duration, so it takes a `Date`
  * rather than seconds and carries no negative-time guard.
  *
- * Browser-local is deliberate here and only here: this names a moment the
+ * Browser-local is deliberate here and in `commentTime` only: this names a moment the
  * viewer just lived through, so their own clock is the right one. Nothing that
  * decides which *day* an entry belongs to may follow it — that is resolved
  * against THAT_TIMEZONE on the server, which must agree with the end-of-day push
@@ -142,4 +142,41 @@ export function longDay(day: string): string {
   const weekdayIndex = ((((epochDay % 7) + 7) % 7) + 4) % 7;
 
   return `${WEEKDAYS[weekdayIndex] ?? ""} ${String(date)} ${MONTHS[month - 1] ?? ""}`;
+}
+
+const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "always" });
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+
+/**
+ * A comment's moment, browser-local like `clockTime`: "just now", "2 hours ago",
+ * "today, 09:05", "yesterday, 16:40", "4 Nov, 17:15", "31 Dec 2025, 09:00".
+ * Yesterday is the previous calendar date, never `now - 24h`: a DST night is
+ * 23 or 25 hours long. The month is sliced from `MONTHS` because
+ * `Intl.DateTimeFormat("en-GB")` spells September "Sept".
+ */
+export function commentTime(created: Date, now: Date): string {
+  const age = now.getTime() - created.getTime();
+  if (age < MINUTE_MS) return "just now";
+  // 4 hours is the largest limit that keeps the drawing's "3 hours ago" beside "today, 09:05".
+  if (age < 4 * HOUR_MS) {
+    return age < HOUR_MS
+      ? RELATIVE.format(-Math.floor(age / MINUTE_MS), "minute")
+      : RELATIVE.format(-Math.floor(age / HOUR_MS), "hour");
+  }
+
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+  const clock = clockTime(created);
+  if (sameDay(created, now)) return `today, ${clock}`;
+  if (sameDay(created, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) {
+    return `yesterday, ${clock}`;
+  }
+  const date = `${String(created.getDate())} ${MONTHS[created.getMonth()]?.slice(0, 3) ?? ""}`;
+
+  return created.getFullYear() === now.getFullYear()
+    ? `${date}, ${clock}`
+    : `${date} ${String(created.getFullYear())}, ${clock}`;
 }
