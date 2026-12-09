@@ -95,6 +95,12 @@ func (s *Server) issuesForInstance(ctx context.Context, inst store.Instance) ins
 // cacheIssues remembers the summaries a Jira read returned, so the week can name
 // an issue without asking Jira. A failure is logged and swallowed: the caller's
 // response is already good without the cache.
+//
+// ponytail: a push and an issue read running at the same time can count the push
+// twice or not at all, because the read's time spent and the push's adjustment
+// land in either order; the next read of the issue corrects it. Upgrade path: a
+// per-issue lock around read-then-write, or stamping the figure with the read's
+// time and dropping adjustments older than it.
 func (s *Server) cacheIssues(ctx context.Context, instanceID int64, issues []jira.Issue) {
 	cached := make([]store.CachedIssue, 0, len(issues))
 	for _, issue := range issues {
