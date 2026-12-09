@@ -456,6 +456,11 @@ that-toasts:not(:defined) {
     0 0 0 4px var(--color-primary);
 }
 
+/* #27: the stop dialog sets the bar 16px above its description field. */
+that-stop-dialog that-estimate {
+  margin: 0 0 16px;
+}
+
 /* #27: the dialog bar of that-estimate, ported from the B2 drawing. */
 .est-wrap {
   position: relative;

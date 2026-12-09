@@ -75,8 +75,6 @@ export class ThatStopDialog extends HTMLElement {
     ran.className = "that-tnum font-mono";
     line.append(key, " ran ", ran);
 
-    this.estimate.style.margin = "0 0 16px";
-
     const label = document.createElement("label");
     label.className = "mb-4 grid gap-1.5";
     const eyebrow = document.createElement("span");
