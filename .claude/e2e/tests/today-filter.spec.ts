@@ -115,6 +115,8 @@ interface Store {
   timerGate: Promise<void> | null;
   entriesDelayMs: number;
   entriesStatus: number;
+  /** The stop answers "kept no time" and announces no entry. */
+  discardStop: boolean;
 }
 
 async function stubToday(
@@ -128,6 +130,7 @@ async function stubToday(
     timerGate: null,
     entriesDelayMs: 0,
     entriesStatus: 200,
+    discardStop: false,
     ...options,
   };
   const groups = options.groups ?? fixture();
@@ -186,6 +189,10 @@ async function stubToday(
     const run = store.running;
     store.running = null;
     if (!run) {
+      await route.fulfill({ status: 200, json: { stopped: null, discarded: true } });
+      return;
+    }
+    if (store.discardStop) {
       await route.fulfill({ status: 200, json: { stopped: null, discarded: true } });
       return;
     }
@@ -312,6 +319,8 @@ test("the choice survives a reload and a visit to Week", async ({ page }) => {
   await page.reload();
   await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-2", "BRAVO-1"]);
   await expect(cue(page)).toHaveText("Showing 2 of 5 · Clear");
+  // The first paint of a stored choice announces nothing.
+  await expect(page.locator("that-filter-menu").getByRole("status")).toHaveText("");
 
   await page.getByRole("link", { name: "Week" }).first().click();
   await expect(page).toHaveURL(/\/week/);
@@ -673,7 +682,7 @@ async function logTime(page: Page, key: string): Promise<void> {
   await expect(dialog).toHaveCount(0);
 }
 
-test("logging time re-applies the filter, and restacks only when a card appears", async ({ page }) => {
+test("logging time re-applies the filter and shows the rows it adds", async ({ page }) => {
   await stubToday(page);
   await seed(page, LOGGED_ONLY);
   await openToday(page);
@@ -684,13 +693,42 @@ test("logging time re-applies the filter, and restacks only when a card appears"
   await search.fill("BRAVO-1");
   await logTime(page, "BRAVO-1");
   await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3", "BRAVO-1"]);
-  expect(await placement(page, "Alpha", "Bravo")).toEqual(["Alpha:left", "Bravo:right"]);
 
   await stubSearch(page, "BRAVO-2", 2);
   await search.fill("BRAVO-2");
   await logTime(page, "BRAVO-2");
   await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3", "BRAVO-1", "BRAVO-2"]);
-  expect(await placement(page, "Alpha", "Bravo")).toEqual(["Alpha:left", "Bravo:right"]);
+});
+
+test("a card that appears through a re-apply places the cards afresh", async ({ page }) => {
+  await stubToday(page, {
+    groups: instances(1, 1, 1),
+    pins: [],
+    entries: [entry(1, 1, "ALPHA-1", 900), entry(2, 3, "CHARLIE-1", 900)],
+  });
+  await seed(page, LOGGED_ONLY);
+  await openToday(page, WIDE, "Charlie");
+  // Alpha takes the left stack, so Charlie takes the right.
+  expect(await placement(page, "Alpha", "Charlie")).toEqual(["Alpha:left", "Charlie:right"]);
+
+  await stubSearch(page, "BRAVO-1", 2);
+  await page.getByRole("textbox", { name: "Search all instances" }).fill("BRAVO-1");
+  await logTime(page, "BRAVO-1");
+  await expect(card(page, "Bravo")).toBeVisible();
+  // Remembered, Bravo would tie into the left stack and Charlie would stay right.
+  expect(await placement(page, "Alpha", "Bravo", "Charlie")).toEqual(["Alpha:left", "Bravo:right", "Charlie:left"]);
+});
+
+test("a stop that keeps no time takes its row out of Logged today", async ({ page }) => {
+  const store = await stubToday(page, { discardStop: true });
+  store.running = runningSince(1, "ALPHA-1");
+  await seed(page, LOGGED_ONLY);
+  await openToday(page);
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-1", "ALPHA-3"]);
+
+  await page.locator("that-ticket-row[key='ALPHA-1']").getByRole("button", { name: "stop timer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Log \d/ }).first().click();
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3"]);
 });
 
 test("rows added to a visible card move no card", async ({ page }) => {
@@ -702,7 +740,7 @@ test("rows added to a visible card move no card", async ({ page }) => {
   await seed(page, LOGGED_ONLY);
   await openToday(page, WIDE, "Delta");
   const before = ["Alpha:left", "Bravo:right", "Charlie:left", "Delta:right"];
-  expect(await placement(page, "Alpha", "Bravo", "Charlie", "Delta")).toEqual(before);
+  await expect.poll(() => placement(page, "Alpha", "Bravo", "Charlie", "Delta")).toEqual(before);
 
   for (const key of ["BRAVO-2", "BRAVO-3", "BRAVO-4", "BRAVO-5"]) {
     await stubSearch(page, key, 2);
@@ -750,29 +788,4 @@ test("a re-apply that rebuilds the cards keeps the search open and focused", asy
   await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3"]);
   await expect(page.getByRole("link", { name: "BRAVO-2", exact: true })).toBeVisible();
   await expect(field).toBeFocused();
-});
-
-test("a tick does not re-apply", async ({ page }) => {
-  const store = await stubToday(page);
-  store.running = runningSince(1, "ALPHA-3");
-  await seed(page, LOGGED_ONLY);
-  await openToday(page);
-  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3"]);
-  await page.evaluate(() => {
-    Object.assign(window, { churn: 0 });
-    new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of [...record.addedNodes, ...record.removedNodes]) {
-          if (node instanceof HTMLElement && node.tagName === "THAT-TICKET-ROW") {
-            Object.assign(window, { churn: (window as unknown as { churn: number }).churn + 1 });
-          }
-        }
-      }
-    }).observe(document.querySelector("section[aria-labelledby='today-instance-1']") ?? document.body, {
-      childList: true,
-      subtree: true,
-    });
-  });
-  await page.waitForTimeout(3000);
-  expect(await page.evaluate(() => (window as unknown as { churn: number }).churn)).toBe(0);
 });

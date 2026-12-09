@@ -528,7 +528,9 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // itself on the first wake-up that found the view detached, because the
   // router had no unsubscribe hook; this ticket added one, and it runs before
   // the next view mounts — so the detached wake-up cannot happen at all.
+  let entriesAnnounced = false;
   const stopListening = onEntriesChanged((entries) => {
+    entriesAnnounced = true;
     void refreshTotals(regions, entries);
     void refreshEstimates(regions);
   });
@@ -548,7 +550,9 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // neither a start, a stop nor a switch.
   // A start or a switch can only add a row, so it re-applies the filter. A stop does not: its
   // `setRunning(null)` lands before the entries announcement, so a re-apply here would read the
-  // old totals and the cards would move twice. The entries path takes a stopped row out.
+  // old totals and the cards would move twice. The entries path takes a stopped row out. A stop
+  // that keeps no time announces no entries change, so a re-apply runs once the stop's own
+  // synchronous announcement has had its chance: without it the row would stay for good.
   const runKey = (): string => {
     const run = currentTimer();
     return run ? totalKey(run.instanceId, run.issueKey) : "";
@@ -558,8 +562,15 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     paintInstanceTallies(regions);
     const run = runKey();
     const started = run !== "" && run !== lastRun;
+    const stopped = run === "" && lastRun !== "";
     lastRun = run;
     if (started) reapplyFilter(regions);
+    if (stopped) {
+      entriesAnnounced = false;
+      queueMicrotask(() => {
+        if (!entriesAnnounced) reapplyFilter(regions);
+      });
+    }
   });
   registerTeardown(stopTimerListening);
 
