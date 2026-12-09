@@ -301,6 +301,11 @@ test("In Review shows the In Review tickets only, and says so", async ({ page })
   await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-2", "BRAVO-1"]);
   await expect(filterButton(page)).toHaveText("Filter · 1");
   expect(await filterButton(page).evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(UNPAINTED);
+  // Two text-colour utilities sit on the button, so the stylesheet's order would decide: full ink is what Refresh shows on hover.
+  const refresh = page.getByRole("button", { name: /^Refresh/ });
+  await refresh.hover();
+  const ink = await refresh.evaluate((el) => getComputedStyle(el).color);
+  await expect.poll(() => filterButton(page).evaluate((el) => getComputedStyle(el).color)).toBe(ink);
   await expect(cue(page)).toHaveText("Showing 2 of 5 · Clear");
   await expect(card(page, "Alpha").locator("[data-instance-tally]")).toContainText("1 of 3 issues ·");
   await expect(card(page, "Bravo").locator("[data-instance-tally]")).toContainText("1 of 2 issues ·");

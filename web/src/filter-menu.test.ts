@@ -94,6 +94,7 @@ void test("an inactive menu", () => {
   const { parts } = painted(modelFor(NO_FILTER, 0, 5));
   assert.equal(parts.label.textContent, "Filter");
   assert.equal(parts.button.classList.contains("bg-primary/16"), false);
+  assert.equal(parts.button.classList.contains("text-ink-muted"), true);
   assert.equal(parts.cue.hidden, true);
   assert.equal(parts.cue.textContent, "");
   assert.equal(parts.panel.hidden, true);
@@ -128,6 +129,9 @@ void test("an active choice tints the button and fills the cue", () => {
   assert.equal(labelFor(parts.panel, "in review").querySelector("input")?.checked, true);
   assert.equal(parts.label.textContent, "Filter · 1");
   assert.equal(parts.button.classList.contains("bg-primary/16"), true);
+  // Two text-colour utilities on one element: the stylesheet's order decides, so only one may stay.
+  assert.equal(parts.button.classList.contains("text-ink"), true);
+  assert.equal(parts.button.classList.contains("text-ink-muted"), false);
   assert.equal(parts.cue.hidden, false);
   assert.equal(parts.cue.textContent, "Showing 2 of 5 · Clear");
 });

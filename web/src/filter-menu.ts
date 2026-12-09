@@ -171,6 +171,7 @@ function paintChrome(parts: FilterMenuParts, model: FilterMenuModel): void {
   for (const name of ["bg-primary/16", "text-ink", "hover:bg-primary/16"]) {
     parts.button.classList.toggle(name, active);
   }
+  parts.button.classList.toggle("text-ink-muted", !active);
 
   parts.cue.hidden = !active;
   if (!active) {
