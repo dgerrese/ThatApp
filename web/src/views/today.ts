@@ -2,6 +2,7 @@ import "../components/that-alert";
 import "../components/that-button";
 import "../components/that-card";
 import "../components/that-estimate-mini";
+import "../components/that-filter-menu";
 import "../components/that-issue-search";
 import "../components/that-table";
 import "../components/that-ticket-row";
@@ -16,6 +17,22 @@ import {
 } from "../card-stacks";
 
 import { alertFor, messageOf } from "../alert";
+import { clearButton, FILTER_CHOICE } from "../filter-menu";
+import {
+  applyFilter,
+  countChoices,
+  diffFilter,
+  filterOptions,
+  isLoggedToday,
+  issueCountText,
+  NO_FILTER,
+  parseFilterChoice,
+  serializeFilterChoice,
+  type CardFilter,
+  type FilterChoice,
+  type FilterInstance,
+  type FilterResult,
+} from "../today-filter";
 import {
   createPin,
   deletePin,
@@ -27,6 +44,7 @@ import {
 } from "../api";
 import type { EntryTicket } from "../components/that-entry-dialog";
 import { openEntryDialog } from "../components/that-entry-dialog";
+import type { ThatFilterMenu } from "../components/that-filter-menu";
 import type { IssueSearchConfig, ThatIssueSearch } from "../components/that-issue-search";
 import type { ThatTable } from "../components/that-table";
 import { LOG_TIME, PIN, UNPIN } from "../components/that-ticket-row";
@@ -42,12 +60,13 @@ import { onPushReported } from "../push-reported";
 import { setRailPeriod, TODAY_PERIOD } from "../rail";
 import type { RegisterTeardown } from "../router";
 import { enableRowArrowKeys } from "../table-keys";
-import { currentTimer, elapsedSeconds, onTimerChanged } from "../timer-state";
+import { currentTimer, elapsedSeconds, isRunningTicket, onTimerChanged } from "../timer-state";
 import { toast } from "../toast";
 import { toolbarButton } from "../toolbar-button";
 import type {
   Entry,
   InstanceIssues,
+  Issue,
   TicketEstimate,
   IssueHit,
   IssuesResponse,
@@ -154,6 +173,36 @@ interface Regions {
   estimates: TicketEstimate[];
   /** Bumped per estimates refresh, as totalsEpoch is for totals. */
   estimatesEpoch: number;
+  /** The stored choice, kept whole: a status or instance no longer in the list stays in it. */
+  filter: FilterChoice;
+  filterMenu: ThatFilterMenu;
+  /** The last result applied, which `reapplyFilter` compares the next one against. */
+  filtered: FilterResult | null;
+  /** "No assigned issues match the filter." with its Clear button, under the cards. */
+  noMatch: HTMLElement;
+  /** False until the first successful entries read: "Logged today" cannot be judged before it. */
+  totalsRead: boolean;
+}
+
+const FILTER_STORAGE_KEY = "thatapp.filter.today";
+
+/** Storage that throws leaves the filter working for the visit and keeps nothing, as the sort does. */
+function readStoredFilter(): FilterChoice {
+  try {
+    return parseFilterChoice(localStorage.getItem(FILTER_STORAGE_KEY));
+  } catch {
+    return NO_FILTER;
+  }
+}
+
+function saveFilter(choice: FilterChoice): void {
+  try {
+    const text = serializeFilterChoice(choice);
+    if (text === null) localStorage.removeItem(FILTER_STORAGE_KEY);
+    else localStorage.setItem(FILTER_STORAGE_KEY, text);
+  } catch {
+    // Not kept; the filter still applies to this visit.
+  }
 }
 
 /** Named so each section can point its own label at its heading, and so the
@@ -298,6 +347,9 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // of the visual language.
   const refresh = toolbarButton({ icon: "refresh", label: "Refresh" });
   header.append(refresh);
+  const filterMenu = document.createElement("that-filter-menu") as ThatFilterMenu;
+  filterMenu.hidden = true;
+  header.append(filterMenu);
 
   // The heading itself is drawn from the first frame — both .pageh blocks,
   // the prototype's lines 329 and 331. Only the refresh control waits: there
@@ -344,7 +396,11 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
 
   const assignedSection = document.createElement("section");
   assignedSection.setAttribute("aria-labelledby", ASSIGNED_HEADING_ID);
-  assignedSection.append(header, results);
+  const noMatch = document.createElement("p");
+  noMatch.className = "px-1 py-3.5 text-base text-ink-muted";
+  noMatch.hidden = true;
+  noMatch.append("No assigned issues match the filter. ", clearButton("Clear the filter"));
+  assignedSection.append(header, results, noMatch);
 
   container.append(stale, layoutGrid, assignedSection);
   root.append(container);
@@ -382,7 +438,24 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     totalsEpoch: 0,
     estimates: [],
     estimatesEpoch: 0,
+    filter: readStoredFilter(),
+    filterMenu,
+    filtered: null,
+    noMatch,
+    totalsRead: false,
   };
+  const changeFilter = (choice: FilterChoice): void => {
+    regions.filter = choice;
+    saveFilter(choice);
+    if (regions.lastIssues) renderResponse(regions, regions.lastIssues, { restack: true });
+  };
+  filterMenu.addEventListener(FILTER_CHOICE, (event) => {
+    changeFilter((event as CustomEvent<FilterChoice>).detail);
+  });
+  noMatch.querySelector("button")?.addEventListener("click", () => {
+    changeFilter(NO_FILTER);
+    filterMenu.focusButton();
+  });
   // A container query fires no event, so the results grid's own column count
   // is watched instead. A frame later: moving cards inside the callback would
   // resize the element it observes and trip ResizeObserver's loop limit.
@@ -520,7 +593,9 @@ async function refreshTotals(regions: Regions, fresh?: Entry[]): Promise<void> {
     regions.totals.set(id, (regions.totals.get(id) ?? 0) + entry.seconds);
   }
 
+  regions.totalsRead = true;
   paintTotals(regions);
+  reapplyFilter(regions);
   renderOffListSection(regions);
 }
 
@@ -613,7 +688,9 @@ function paintInstanceTallies(regions: Regions): void {
 
     // A middot between two facts is typography, not an icon — the one place
     // the language says a typed character stays a typed character.
-    const text = `${String(rows.length)} ${rows.length === 1 ? "issue" : "issues"} · ${totalFigure(seconds)}`;
+    const filtered = "instanceOf" in tally.dataset;
+    const total = filtered ? Number(tally.dataset["instanceOf"]) : rows.length;
+    const text = `${issueCountText(rows.length, total, filtered)} · ${totalFigure(seconds)}`;
     if (tally.textContent !== text) tally.textContent = text;
   }
 }
@@ -1064,6 +1141,7 @@ async function refreshResults(regions: Regions, options?: { restack?: boolean })
     regions.refresh.hidden = false;
     regions.issuesCachedAt = null;
     regions.issuesFailed = true;
+    hideFilter(regions);
     regions.results.replaceChildren(alertFor("error", messageOf(error)));
     // renderResponse is what would otherwise unblock this — see its own
     // trailing call — but a failed read never reaches it. The off-list
@@ -1134,11 +1212,13 @@ function renderResponse(
   options?: { restack?: boolean },
 ): void {
   if (regions.issuesFailed) {
+    hideFilter(regions);
     renderOffListSection(regions);
 
     return;
   }
   if (response.instances.length === 0) {
+    hideFilter(regions);
     // No instances means no pins either — the cascade took them with the last
     // instance — so the whole left/right layout would be two controls with
     // nothing to do. Removing layoutGrid takes offListSection with it, since
@@ -1155,13 +1235,21 @@ function renderResponse(
   }
 
   regions.refresh.hidden = false;
+  const filterInstanceList = filterInstances(regions, response);
+  const result = applyFilter(filterInstanceList, effectiveFilter(regions));
   // The index is the instance's position in created_at order, which is what
   // the hue ramp is keyed off: the store lists instances in that order and
   // the fan-out preserves it. /api/issues carries no position of its own,
   // unlike a pin or a search hit.
   regions.cards = response.instances.map((group, position) => ({
     id: group.id,
-    element: instanceSection(group, position, regions.pins),
+    element: instanceSection(
+      group,
+      position,
+      regions.pins,
+      result.cards.get(group.id),
+      result.active > 0,
+    ),
   }));
   const [left, right] = regions.stacks;
   left.replaceChildren(...regions.cards.map((card) => card.element));
@@ -1176,9 +1264,81 @@ function renderResponse(
   // summary wraps.
   alignKeyColumn(regions.results);
   arrangeCards(regions, options?.restack);
+  paintFilter(regions, filterInstanceList, result);
 
   paintTotals(regions);
   renderOffListSection(regions);
+}
+
+/** The pin dedupe: what an instance's card may show, after Pinned has taken its tickets. */
+function unpinnedIssues(group: InstanceIssues, pins: Pin[]): Issue[] {
+  const pinnedKeys = new Set(pins.map((pin) => totalKey(pin.instanceId, pin.key)));
+
+  return group.issues.filter((issue) => !pinnedKeys.has(totalKey(group.id, issue.key)));
+}
+
+function filterInstances(regions: Regions, response: IssuesResponse): FilterInstance[] {
+  return response.instances.map((group) => ({
+    id: group.id,
+    name: group.name,
+    failed: group.error !== null,
+    rows: unpinnedIssues(group, regions.pins).map((issue) => ({
+      key: issue.key,
+      status: issue.status,
+      loggedToday: isLoggedToday(
+        regions.totals.get(totalKey(group.id, issue.key)),
+        isRunningTicket(group.id, issue.key),
+      ),
+    })),
+  }));
+}
+
+/** A stored "Logged today" is not applied until the entries have been read once. */
+function effectiveFilter(regions: Regions): FilterChoice {
+  return { ...regions.filter, loggedToday: regions.filter.loggedToday && regions.totalsRead };
+}
+
+function hideFilter(regions: Regions): void {
+  regions.filterMenu.hidden = true;
+  regions.noMatch.hidden = true;
+}
+
+function paintFilter(regions: Regions, instances: FilterInstance[], result: FilterResult): void {
+  const effective = effectiveFilter(regions);
+  regions.filtered = result;
+  regions.filterMenu.hidden = false;
+  regions.filterMenu.model = {
+    options: filterOptions(instances),
+    counts: countChoices(instances, effective),
+    choice: regions.filter,
+    active: result.active,
+    shown: result.shown,
+    total: result.total,
+    loggedKnown: regions.totalsRead,
+  };
+  regions.noMatch.hidden = !(result.active > 0 && result.shown === 0);
+}
+
+/**
+ * Applies the filter again after the entries or the run changed what a row is. Only a change in
+ * which cards show restacks them; a change in rows alone rebuilds the cards in place; a change in
+ * counts alone repaints the menu.
+ */
+function reapplyFilter(regions: Regions): void {
+  const response = regions.lastIssues;
+  if (!response || regions.issuesFailed) return;
+
+  const instances = filterInstances(regions, response);
+  const next = applyFilter(instances, effectiveFilter(regions));
+  const redraw = diffFilter(regions.filtered, next);
+  if (redraw === "counts") {
+    paintFilter(regions, instances, next);
+
+    return;
+  }
+  // ponytail: a row change rebuilds every card, not only the one whose rows changed, and that
+  // costs focus inside an assigned card; a per-card rebuild is the way out if that ever bites.
+  renderResponse(regions, response, { restack: redraw === "cards" });
 }
 
 /**
@@ -1226,8 +1386,15 @@ function arrangeCards(regions: Regions, restart = false): void {
  * prototype's .grouph, line 335 — which is what lets the card be nothing but
  * the table every other card has to line up with.
  */
-function instanceSection(group: InstanceIssues, position: number, pins: Pin[]): HTMLElement {
+function instanceSection(
+  group: InstanceIssues,
+  position: number,
+  pins: Pin[],
+  filter: CardFilter | undefined,
+  filtering: boolean,
+): HTMLElement {
   const section = document.createElement("section");
+  section.hidden = filter ? !filter.visible : false;
   const headingId = `today-instance-${String(group.id)}`;
   section.setAttribute("aria-labelledby", headingId);
 
@@ -1240,10 +1407,11 @@ function instanceSection(group: InstanceIssues, position: number, pins: Pin[]): 
     return section;
   }
 
-  const pinnedKeys = new Set(pins.map((pin) => `${pin.instanceId}:${pin.key}`));
-  const visible = group.issues.filter((issue) => !pinnedKeys.has(`${group.id}:${issue.key}`));
+  const unpinned = unpinnedIssues(group, pins);
+  const shown = new Set(filter?.shownKeys ?? unpinned.map((issue) => issue.key));
+  const visible = unpinned.filter((issue) => shown.has(issue.key));
 
-  if (visible.length === 0) {
+  if (unpinned.length === 0) {
     const empty = document.createElement("p");
     empty.className = "text-sm text-ink-muted";
     // These are two different truths: an instance with nothing assigned, and
@@ -1262,6 +1430,7 @@ function instanceSection(group: InstanceIssues, position: number, pins: Pin[]): 
   const tally = document.createElement("span");
   tally.dataset["instanceTally"] = "";
   tally.className = "ml-auto font-normal tracking-normal normal-case opacity-75";
+  if (filtering) tally.dataset["instanceOf"] = String(unpinned.length);
   heading.append(tally);
 
   const table = document.createElement("that-table") as ThatTable;

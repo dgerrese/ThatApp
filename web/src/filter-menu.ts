@@ -44,7 +44,8 @@ export function buildFilterMenu(host: HTMLElement): FilterMenuParts {
   button.classList.add("flex-none", "whitespace-nowrap");
   button.setAttribute("aria-expanded", "false");
   button.setAttribute("aria-controls", id);
-  const label = button.lastElementChild as HTMLSpanElement;
+  const label = button.querySelector<HTMLSpanElement>("[data-label]");
+  if (!label) throw new Error("toolbarButton drew no label");
 
   const panel = document.createElement("span");
   panel.id = id;
@@ -178,7 +179,7 @@ function paintChrome(parts: FilterMenuParts, model: FilterMenuModel): void {
   }
   const text = `Showing ${String(model.shown)} of ${String(model.total)} · `;
   const first = parts.cue.firstChild;
-  if (first?.nodeType === 3) {
+  if (first?.nodeType === Node.TEXT_NODE) {
     first.textContent = text;
     return;
   }

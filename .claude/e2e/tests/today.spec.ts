@@ -78,7 +78,7 @@ test("both instances' issues render under their own headings", async ({ page }) 
   // .first(): CB#143 gave every summary a that-tooltip repeating its text.
   await expect(page.getByText("Fix the CSV export encoding").first()).toBeVisible();
   await expect(page.getByText("Renew the domain").first()).toBeVisible();
-  await expect(page.getByText("In Progress")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "In Progress" })).toBeVisible();
 });
 
 // The criterion: one instance failing must not cost the other its issues.
@@ -331,7 +331,7 @@ test("a long summary truncates instead of pushing the status out of the card", a
     .evaluate((element) => element.scrollWidth > element.clientWidth);
   expect(clipped).toBe(true);
 
-  const overflow = await page.getByText("In Progress").evaluate((status) => {
+  const overflow = await page.getByRole("cell", { name: "In Progress" }).evaluate((status) => {
     const card = status.closest("that-table") as HTMLElement;
     const inner =
       card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);

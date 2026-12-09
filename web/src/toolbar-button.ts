@@ -32,6 +32,7 @@ export function toolbarButton(options: {
   mark.innerHTML = iconMarkup(options.icon, options.size ?? 17);
   const text = document.createElement("span");
   text.textContent = options.label;
+  text.dataset["label"] = "";
 
   button.append(mark, text);
 
