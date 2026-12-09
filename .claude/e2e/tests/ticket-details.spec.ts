@@ -917,6 +917,16 @@ test("the latest 10 comments, newest first, with the count and the older button"
   await expect(m.locator(ITEMS).last()).toHaveAttribute("data-comment-id", "10005");
   await expect(older(m)).toHaveText("Show 4 older comments");
   expect(starts).toEqual([0]);
+  // The drawing's gap from the word to the count: a space plus the count's 6px margin.
+  const gap = await heading(m).evaluate((h) => {
+    const word = document.createRange();
+    word.setStart(h.firstChild!, 0);
+    word.setEnd(h.firstChild!, "Comments".length);
+
+    return h.querySelector("span")!.getBoundingClientRect().left - word.getBoundingClientRect().right;
+  });
+  expect(gap).toBeGreaterThan(9.5);
+  expect(gap).toBeLessThan(10.5);
 });
 
 test("Show older appends the next page in place", async ({ page }) => {
