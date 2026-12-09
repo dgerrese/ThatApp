@@ -1,4 +1,5 @@
 import { CARD_SURFACE_CLASSES } from "./card-surface.ts";
+import { cutTextTooltip } from "./cut-text-tooltip.ts";
 import type { EntryTicket } from "./components/that-entry-dialog.ts";
 import { totalFigure } from "./format.ts";
 import { paintInstanceDot } from "./instance-hue.ts";
@@ -15,8 +16,17 @@ export function weekGrid(
   rollup: WeekRollup,
   failures: Failures,
   openEntry: (ticket: EntryTicket) => void,
+  loading: ReadonlySet<string> = new Set(),
 ): HTMLElement {
-  return rollup.rows.length === 0 ? emptyWeek() : gridCard(gridTable(rollup, failures, openEntry));
+  return rollup.rows.length === 0
+    ? emptyWeek()
+    : gridCard(gridTable(rollup, failures, openEntry, loading));
+}
+
+/** Identifies a row the way the server's own sort and Week's merge both do:
+ *  by instance and issue key. */
+export function ticketKey(instanceId: number, issueKey: string): string {
+  return `${String(instanceId)}:${issueKey}`;
 }
 
 /**
@@ -73,6 +83,20 @@ const TK_CLASSES = "w-[1%] pr-[10px] text-left font-normal whitespace-nowrap ali
  *  the same reasoning weekCellSequence below gives its own triggers (CB#143, CB#259). */
 let weekKeyLinkSequence = 0;
 let weekDotSequence = 0;
+let weekSummarySequence = 0;
+
+/** The row's summary beneath its key: plain text and a Tab stop, so a keyboard
+ *  reader reaches the cut-text tooltip. min-h keeps an empty line's box. */
+function summaryLine(text: string): HTMLElement {
+  const line = document.createElement("span");
+  line.id = `that-week-summary-${String(++weekSummarySequence)}`;
+  line.tabIndex = 0;
+  line.className =
+    "text-ink-muted mt-[2px] block min-h-[1lh] max-w-[300px] truncate pl-[15px] text-sm/[1.5]";
+  line.textContent = text;
+
+  return line;
+}
 
 /**
  * A row's key, linked to the issue in Jira — the drawing's `.kk`, Chivo Mono
@@ -125,6 +149,7 @@ function gridTable(
   rollup: WeekRollup,
   failures: Failures,
   openEntry: (ticket: EntryTicket) => void,
+  loading: ReadonlySet<string>,
 ): HTMLTableElement {
   const table = document.createElement("table");
   // that-tnum on the table, so every figure under it is tabular — figures that
@@ -159,7 +184,7 @@ function gridTable(
 
     const ticket = document.createElement("th");
     ticket.scope = "row";
-    ticket.className = `${TK_CLASSES} h-[46px]`;
+    ticket.className = `${TK_CLASSES} h-[58px]`;
 
     const holder = document.createElement("span");
     holder.className = "flex items-center gap-2";
@@ -173,7 +198,10 @@ function gridTable(
     dotTooltip.textContent = row.instanceName;
     const key = keyLink(row.issueKey, row.url);
     holder.append(dot, key);
-    ticket.append(holder, dotTooltip);
+    const looking = loading.has(ticketKey(row.instanceId, row.issueKey));
+    const line = summaryLine(looking ? "Loading…" : row.summary);
+    ticket.append(holder, line, dotTooltip);
+    if (!looking && row.summary !== "") ticket.append(cutTextTooltip(line.id, row.summary, true));
     const tooltip = keyTooltip(key);
     if (tooltip) ticket.append(tooltip);
     tr.append(ticket);
@@ -300,7 +328,7 @@ function ticketCell(
   // sibling rule does not match and Monday's own gap is carried by th.tk's
   // padding-right alone (prototype lines 167, 170). Utility classes have no
   // sibling combinator, so the index stands in for it here.
-  td.className = `h-[46px] text-right align-middle ${dayIndex === 0 ? "" : "pl-[10px]"}`;
+  td.className = `h-[58px] text-right align-middle ${dayIndex === 0 ? "" : "pl-[10px]"}`;
 
   const id = `that-week-cell-${String(++weekCellSequence)}`;
   // Empty means no entries at all. A cell holding only pending deletes shows no
@@ -450,7 +478,7 @@ function dayTotal(day: WeekDay, failed: boolean, isFirst = false): HTMLTableCell
  */
 function totalCell(seconds: number, foot: boolean): HTMLTableCellElement {
   const td = document.createElement("td");
-  const gap = foot ? "pl-[10px] py-3" : "pl-[18px] h-[46px]";
+  const gap = foot ? "pl-[10px] py-3" : "pl-[18px] h-[58px]";
   const empty = seconds === 0;
   td.className = `${gap} text-right align-middle font-mono font-bold ${empty ? "text-ink-muted" : ""}`;
   td.textContent = empty ? "—" : totalFigure(seconds);

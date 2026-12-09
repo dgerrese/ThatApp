@@ -370,14 +370,14 @@ const WEEK_DAYS = [
   "2026-09-13",
 ];
 
-function weekRow(issueKey: string): WeekStubRow {
+function weekRow(issueKey: string, url?: string): WeekStubRow {
   return {
     instanceId: 1,
     instanceName: "Ridgeline",
     instancePosition: 0,
     issueKey,
     summary: `Summary of ${issueKey}`,
-    url: `https://ridgeline.atlassian.net/browse/${issueKey}`,
+    url: url ?? `https://ridgeline.atlassian.net/browse/${issueKey}`,
     cells: Array.from({ length: 7 }, () => ({ seconds: 0, pushState: null })),
     seconds: 0,
   };
@@ -434,6 +434,28 @@ test("Down from a key link focuses the next key link", async ({ page }) => {
   await weekKeyLink(page, "RIDGE-1").focus();
   await page.keyboard.press("ArrowDown");
   await expect(weekKeyLink(page, "RIDGE-2")).toBeFocused();
+});
+
+function weekSummary(page: Page, issueKey: string): Locator {
+  return weekTicketRow(page, issueKey).locator('[id^="that-week-summary-"]');
+}
+
+test("Down from a summary focuses the next row's summary; Up goes back", async ({ page }) => {
+  await gotoWeek(page, [weekRow("RIDGE-1"), weekRow("RIDGE-2")]);
+
+  await weekSummary(page, "RIDGE-1").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(weekSummary(page, "RIDGE-2")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(weekSummary(page, "RIDGE-1")).toBeFocused();
+});
+
+test("Down from a key onto a Week row with no URL focuses that row's summary", async ({ page }) => {
+  await gotoWeek(page, [weekRow("RIDGE-1"), weekRow("RIDGE-2", "")]);
+
+  await weekKeyLink(page, "RIDGE-1").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(weekSummary(page, "RIDGE-2")).toBeFocused();
 });
 
 test("at the last ticket row, Down leaves focus alone — the footer is never reached", async ({

@@ -102,10 +102,8 @@ markers were already CSS shapes rather than characters.
 - Week also carries the search, worded for its own job: choosing a result puts an empty row into the
   grid — it logs no time itself. See decision 3 of
   [`2026-09-10-week-rows-and-global-search-design.md`](2026-09-10-week-rows-and-global-search-design.md).
-- **Week rows stay keys only.** A summary column was offered and declined on 2026-09-03.
-- Rows carry `summary` from `issue_cache` for the entries dialog only; the grid still shows keys.
-  A row added by search keeps its hit's summary. A row with nothing cached is looked up when its
-  dialog opens, and a failed lookup leaves the line blank. #30 moves that lookup to paint time.
+- **Week rows show the summary beneath the key** (owner, 2026-11-04, #30; this reverses the 2026-09-03 call for keys only). It is a second line in the Ticket column, lined up with the key text, at 13px in ink-muted. Its width is capped at 300px, and longer text is cut with an ellipsis and given back by a `that-tooltip`, as on Today (CB#143). Rows are 58px, two lines, whether or not a summary is known. It is plain text and its own Tab stop (CB#236). It opens neither the dialog nor Jira.
+- Rows carry `summary` from `issue_cache`. A row added by search keeps its hit's summary. A row with nothing cached is looked up once when the grid draws, and reads "Loading…" until the lookup answers. The result is kept while the view is mounted, so a re-read does not search again, and the entries dialog shows the same result. A lookup that finds nothing or fails leaves the line empty.
 
 ## The entries dialog
 

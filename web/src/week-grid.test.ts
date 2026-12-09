@@ -75,6 +75,14 @@ function cellButton(grid: HTMLElement, rowIndex: number, dayIndex: number): HTML
   return button;
 }
 
+function summaryOf(grid: HTMLElement, rowIndex: number): HTMLElement {
+  const tr = grid.querySelectorAll("tbody tr")[rowIndex];
+  const line = tr?.querySelector<HTMLElement>('th span[id^="that-week-summary-"]');
+  assert.ok(line, `no summary line at row ${String(rowIndex)}`);
+
+  return line;
+}
+
 function footCells(grid: HTMLElement): HTMLTableCellElement[] {
   return [...grid.querySelectorAll<HTMLTableCellElement>("tfoot td")];
 }
@@ -336,4 +344,80 @@ test("a day whose only entries wait to be deleted shows a muted dash wearing the
   assert.ok(mark?.querySelector("svg"), "the day's mark is not the slashed ring");
   assert.ok(wednesday?.classList.contains("text-ink-muted"), "the emptied day is not muted");
   assert.equal(wednesday?.lastChild?.textContent, "—");
+});
+
+test("the summary renders beneath the key as a Tab stop", () => {
+  const grid = weekGrid(rollup([row({ summary: "Ship the thing" })]), noFailures(), noop);
+  const line = summaryOf(grid, 0);
+  assert.equal(line.textContent, "Ship the thing");
+  assert.equal(line.getAttribute("tabindex"), "0");
+  assert.equal(line.tagName, "SPAN");
+  assert.equal(line.previousElementSibling?.querySelector("a")?.textContent, "ABC-1");
+  for (const name of [
+    "block",
+    "max-w-[300px]",
+    "truncate",
+    "pl-[15px]",
+    "mt-[2px]",
+    "text-sm/[1.5]",
+    "text-ink-muted",
+    "min-h-[1lh]",
+  ]) {
+    assert.equal(line.classList.contains(name), true, name);
+  }
+});
+
+test("an empty summary renders no text and no tooltip, and stays a Tab stop", () => {
+  const grid = weekGrid(rollup([row({ summary: "" })]), noFailures(), noop);
+  const line = summaryOf(grid, 0);
+  assert.equal(line.textContent, "");
+  assert.equal(line.getAttribute("tabindex"), "0");
+  assert.equal(grid.querySelector(`that-tooltip[for="${line.id}"]`), null);
+});
+
+test("a summary gets its cut-text tooltip, opening below", () => {
+  const long = "Timesheet export drops the last day of the month when the month ends on a Sunday";
+  const grid = weekGrid(rollup([row({ summary: long })]), noFailures(), noop);
+  const line = summaryOf(grid, 0);
+  const tooltip = grid.querySelector(`that-tooltip[for="${line.id}"]`);
+  assert.equal(tooltip?.textContent, long);
+  assert.equal(tooltip?.hasAttribute("when-cut"), true);
+  assert.equal(tooltip?.hasAttribute("wrap"), true);
+  assert.equal(tooltip?.hasAttribute("below"), true);
+});
+
+test("a row whose lookup is running reads Loading…, and only that row", () => {
+  const grid = weekGrid(
+    rollup([row({ issueKey: "ABC-1" }), row({ issueKey: "ABC-2" })]),
+    noFailures(),
+    noop,
+    new Set(["1:ABC-1"]),
+  );
+  assert.equal(summaryOf(grid, 0).textContent, "Loading…");
+  assert.equal(summaryOf(grid, 1).textContent, "");
+});
+
+test("each summary line has its own id", () => {
+  const grid = weekGrid(
+    rollup([row({ issueKey: "ABC-1", summary: "a" }), row({ issueKey: "ABC-2", summary: "b" })]),
+    noFailures(),
+    noop,
+  );
+  assert.notEqual(summaryOf(grid, 0).id, summaryOf(grid, 1).id);
+});
+
+test("a loading row's cell still opens the dialog with its real, empty summary", () => {
+  const opened: EntryTicket[] = [];
+  const grid = weekGrid(
+    rollup([row({ summary: "" })]),
+    noFailures(),
+    (ticket) => {
+      opened.push(ticket);
+    },
+    new Set(["1:ABC-1"]),
+  );
+
+  cellButton(grid, 0, 1).click();
+
+  assert.equal(opened[0]?.summary, "");
 });

@@ -18,7 +18,7 @@ import { enableRowArrowKeys } from "../table-keys";
 import { toast } from "../toast";
 import { toolbarButton } from "../toolbar-button";
 import type { IssueHit, WeekRollup, WeekRow } from "../types";
-import { failuresIn, noFailures, weekGrid } from "../week-grid";
+import { failuresIn, noFailures, ticketKey, weekGrid } from "../week-grid";
 import type { Failures } from "../week-grid";
 import { weekLabel } from "../week-label";
 
@@ -27,12 +27,6 @@ import { weekLabel } from "../week-label";
  *  rather than by which read produced them. */
 function failuresKey(value: Failures): string {
   return `${[...value.cells].sort().join(",")}|${[...value.days].sort().join(",")}`;
-}
-
-/** Identifies a row the way the server's own sort and this view's merge both
- *  do: by instance and issue key, the pair `rollup.rows` is keyed on. */
-function ticketKey(instanceId: number, issueKey: string): string {
-  return `${String(instanceId)}:${issueKey}`;
 }
 
 /** What a search result needs to draw an empty row — everything `syntheticRow`
@@ -302,33 +296,107 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   let lastRollup: WeekRollup | null = null;
   let lastMarked: Failures = noFailures();
   const lookups = new AbortController();
+  // A summary the server had none cached for, by ticketKey: settled ("" for a
+  // miss or an error) and still in flight. Both outlive a repaint, so a
+  // re-read never searches for a ticket twice.
+  const summaries = new Map<string, string>();
+  const inFlight = new Map<string, Promise<string>>();
 
-  /** `rollup.rows` merged with whatever search has added — see `mergeRows`.
+  /** `rollup.rows` merged with whatever search has added — see `mergeRows` —
+   *  and any summary a lookup has settled for a row that came without one.
    *  Both a genuine read and the add-to-week control need this same object,
    *  once to compare against `painted` and once to hand `paintWeek`, so it
    *  is built here rather than each repeating its own merge-and-stringify. */
   function paintingFor(rollup: WeekRollup): WeekRollup {
-    return { ...rollup, rows: mergeRows(rollup.rows, addedTickets) };
+    const rows = mergeRows(rollup.rows, addedTickets).map((row) => {
+      const settled =
+        row.summary === "" ? summaries.get(ticketKey(row.instanceId, row.issueKey)) : undefined;
+
+      return settled === undefined ? row : { ...row, summary: settled };
+    });
+
+    return { ...rollup, rows };
+  }
+
+  function lookUpSummary(row: WeekRow): void {
+    const key = ticketKey(row.instanceId, row.issueKey);
+    const lookup = lookUpIssue(row.instanceId, row.issueKey, lookups.signal).then(
+      (hit) => hit?.summary ?? "",
+      (error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") throw error;
+
+        return "";
+      },
+    );
+    inFlight.set(key, lookup);
+    lookup.then(
+      (summary) => {
+        summaries.set(key, summary);
+        inFlight.delete(key);
+        if (lastRollup && painted !== null) repaint(lastRollup, lastMarked);
+      },
+      () => {},
+    );
+  }
+
+  /** The same row and column in the grid now on screen, for an opener the
+   *  repaint has replaced. A detached node keeps its old parents, so its
+   *  position can still be read. */
+  function refocusCell(opener: Element | null): void {
+    const cell = opener?.closest("td");
+    const tr = cell?.closest("tr");
+    if (!cell || !tr) return;
+
+    const rowIndex = [...(tr.parentElement?.children ?? [])].indexOf(tr);
+    const cellIndex = [...tr.children].indexOf(cell);
+    const target = grid.querySelectorAll("tbody tr")[rowIndex]?.children[cellIndex];
+    target?.querySelector("button")?.focus();
+  }
+
+  function repaint(rollup: WeekRollup, marked: Failures): void {
+    const painting = paintingFor(rollup);
+    paintWeek(painting, marked);
+    painted = { rollup: JSON.stringify(painting), failures: failuresKey(marked) };
   }
 
   /** Paints an already-merged rollup — see `paintingFor`. Used by a genuine
    *  read below and directly by the add-to-week control, which has no read
    *  of its own to trigger one from. */
   function paintWeek(painting: WeekRollup, marked: Failures): void {
+    for (const row of painting.rows) {
+      const key = ticketKey(row.instanceId, row.issueKey);
+      if (row.summary === "" && !summaries.has(key) && !inFlight.has(key)) lookUpSummary(row);
+    }
     label.textContent = periodLabel(painting);
     controls.replaceChildren(...weekControls(painting));
     grid.replaceChildren(
-      weekGrid(painting, marked, (ticket) => {
-        const dialog = openEntryDialog(root, ticket);
-        if (ticket.summary === "") {
-          void lookUpIssue(ticket.instanceId, ticket.issueKey, lookups.signal).then(
-            (hit) => {
-              if (hit) dialog.showSummary(hit.summary);
+      weekGrid(
+        painting,
+        marked,
+        (ticket) => {
+          const opener = document.activeElement;
+          const dialog = openEntryDialog(root, ticket);
+          // A lookup landing under the open dialog repaints the grid, so the
+          // native focus return would find its opener detached.
+          // `close` does not bubble and `dialog` is the host element, so only a
+          // capture listener sees the inner dialog's close.
+          dialog.addEventListener(
+            "close",
+            () => {
+              if (!opener || opener.isConnected) return;
+              refocusCell(opener);
             },
-            () => {},
+            { capture: true },
           );
-        }
-      }),
+          if (ticket.summary === "") {
+            void inFlight.get(ticketKey(ticket.instanceId, ticket.issueKey))?.then(
+              (summary) => dialog.showSummary(summary),
+              () => {},
+            );
+          }
+        },
+        new Set(inFlight.keys()),
+      ),
     );
   }
 
@@ -349,9 +417,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     }
     if (!lastRollup) return;
 
-    const painting = paintingFor(lastRollup);
-    paintWeek(painting, lastMarked);
-    painted = { rollup: JSON.stringify(painting), failures: failuresKey(lastMarked) };
+    repaint(lastRollup, lastMarked);
   }
 
   /** Week draws no pin mark of its own (decision 1: a pinned row and a

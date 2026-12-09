@@ -1380,11 +1380,11 @@ test("a header cell wears the drawn type, its own 9px bottom padding, and a hair
 });
 
 /**
- * CB#117 task 9, W6: a tbody row is 46px tall; a cell's trigger carries the
+ * CB#117 task 9, W6: a tbody row is 58px tall; a cell's trigger carries the
  * drawing's 9px/13px padding given back as the same negative margin; tfoot
  * carries a 12px block padding.
  */
-test("a body row is 46px, a cell's trigger carries the drawn padding, and tfoot is padded 12px", async ({
+test("a body row is 58px, a cell's trigger carries the drawn padding, and tfoot is padded 12px", async ({
   page,
 }) => {
   await openWeek(page, {
@@ -1396,7 +1396,7 @@ test("a body row is 46px, a cell's trigger carries the drawn padding, and tfoot 
   const height = await ticketRow(page, "RIDGE-1").evaluate(
     (element) => element.getBoundingClientRect().height,
   );
-  expect(Math.round(height)).toBe(46);
+  expect(Math.round(height)).toBe(58);
 
   const trigger = ticketRow(page, "RIDGE-1").locator("td").first().locator("button");
   const cell = await trigger.evaluate((element) => {
@@ -1737,6 +1737,8 @@ test("a cell takes the hover wash on keyboard focus as well as pointer hover", a
 
   await keyLink.focus();
   await page.keyboard.press("Tab");
+  await expect(ticketRow(page, "RIDGE-1").locator('[id^="that-week-summary-"]')).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(trigger).toBeFocused();
   const focused = await trigger.evaluate((element) => getComputedStyle(element).backgroundColor);
 
@@ -1802,11 +1804,15 @@ test("the week header keeps the drawn 10px gap above the grid", async ({ page })
 test("columns keep their drawn 10px gap, Ticket stays content-width, and a row's own total sits 18px off it", async ({
   page,
 }) => {
+  await page.route("**/api/issues/search**", (route) =>
+    route.fulfill({ status: 200, json: { results: [], errors: [] } }),
+  );
   await openWeek(page, {
     [THIS_WEEK]: rollup(THIS_WEEK, [
-      row("RIDGE-1", [{ at: 0, seconds: 3600, pushState: "pushed" }]),
+      row("RIDGE-1", [{ at: 0, seconds: 3600, pushState: "pushed" }], 1, undefined, ""),
     ]),
   });
+  await expect(page.locator('tbody [id^="that-week-summary-"]')).toHaveText("");
 
   const tkHeader = page.locator("table thead th").first();
   const dayHeader = page.locator("table thead th").nth(1);
@@ -1819,6 +1825,8 @@ test("columns keep their drawn 10px gap, Ticket stays content-width, and a row's
   expect(tk.paddingRight).toBe(10);
   expect(tk.whiteSpace).toBe("nowrap");
 
+  // An empty summary, so the column is as wide as its key alone: a summary
+  // widens the Ticket column, which the drawing's width: 1% lets it.
   const tkWidth = (await tkHeader.boundingBox())?.width ?? 0;
   const dayWidth = (await dayHeader.boundingBox())?.width ?? 0;
   expect(tkWidth).toBeLessThan(dayWidth);
@@ -2401,6 +2409,9 @@ test.describe("Week's own search", () => {
       ["—", "—", "—", "—", "—", "—", "—", "—"],
       { useInnerText: true },
     );
+    await expect(ticketRow(page, "RIDGE-9001").locator('[id^="that-week-summary-"]')).toHaveText(
+      "Draft the onboarding checklist",
+    );
 
     // Log an hour into Wednesday. The cell does the logging — the panel
     // never did, and never offered to.
@@ -2688,9 +2699,12 @@ test.describe("Week's own search", () => {
   });
 });
 
-test.describe("the dialog's summary", () => {
+test.describe("the summary lookup", () => {
   const SUMMARY = "#that-entry-dialog-day + #that-entry-dialog-summary";
   const dialogOf = (page: Page) => page.locator("dialog[open]");
+  const lineOf = (page: Page, issueKey: string) =>
+    ticketRow(page, issueKey).locator('[id^="that-week-summary-"]');
+  const logged: Logged[] = [{ at: 0, seconds: 3600, pushState: "pushed" }];
 
   async function openRow(page: Page, rows: StubRow[]): Promise<void> {
     await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, rows) });
@@ -2698,9 +2712,28 @@ test.describe("the dialog's summary", () => {
     await expect(dialogOf(page)).toBeVisible();
   }
 
-  const logged: Logged[] = [{ at: 0, seconds: 3600, pushState: "pushed" }];
+  /** Holds every search until `release()`, counting the requests it saw. */
+  async function gateSearch(page: Page, summary = "Gated summary") {
+    const queries: string[] = [];
+    const released = { count: 0 };
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/issues/search**", async (route) => {
+      queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+      await gate;
+      released.count += 1;
+      await route.fulfill({
+        status: 200,
+        json: { results: [searchHit("RIDGE-1", summary)], errors: [] },
+      }).catch(() => {});
+    });
 
-  test("a row's summary shows beneath the day line, and costs no search", async ({ page }) => {
+    return { queries, released, release: () => release() };
+  }
+
+  test("a row with a summary costs no search", async ({ page }) => {
     const searches: string[] = [];
     page.on("request", (request) => {
       if (request.url().includes("/api/issues/search")) searches.push(request.url());
@@ -2712,12 +2745,18 @@ test.describe("the dialog's summary", () => {
     expect(searches).toHaveLength(0);
   });
 
-  test("a row with no cached summary is looked up, matched on instance and key", async ({ page }) => {
+  test("a row with no cached summary reads Loading…, then its summary, matched on instance and key", async ({
+    page,
+  }) => {
     const queries: string[] = [];
-    await page.route("**/api/issues/search**", (route) => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/issues/search**", async (route) => {
       queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
-
-      return route.fulfill({
+      await gate;
+      await route.fulfill({
         status: 200,
         json: {
           results: [
@@ -2729,17 +2768,123 @@ test.describe("the dialog's summary", () => {
       });
     });
 
-    await openRow(page, [row("RIDGE-1", logged, 1, undefined, "")]);
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Loading…");
 
-    await expect(dialogOf(page).locator(SUMMARY)).toHaveText("<b>Right</b> one");
+    release();
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("<b>Right</b> one");
     expect(queries).toEqual(["RIDGE-1"]);
+  });
+
+  test("a re-read of the week does not search again", async ({ page }) => {
+    let searches = 0;
+    await page.route("**/api/issues/search**", (route) => {
+      searches += 1;
+
+      return route.fulfill({
+        status: 200,
+        json: { results: [searchHit("RIDGE-1", "Looked up")], errors: [] },
+      });
+    });
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Looked up");
+
+    const reread = page.waitForResponse("**/api/week**");
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await reread;
+
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Looked up");
+    expect(searches).toBe(1);
+  });
+
+  test("the dialog shows the same result", async ({ page }) => {
+    let searches = 0;
+    await page.route("**/api/issues/search**", (route) => {
+      searches += 1;
+
+      return route.fulfill({
+        status: 200,
+        json: { results: [searchHit("RIDGE-1", "Looked up")], errors: [] },
+      });
+    });
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Looked up");
+
+    await ticketRow(page, "RIDGE-1").locator("td").nth(0).locator("button").click();
+
+    await expect(dialogOf(page).locator(SUMMARY)).toHaveText("Looked up");
+    expect(searches).toBe(1);
+  });
+
+  test("a dialog opened mid-lookup fills in from the same lookup", async ({ page }) => {
+    const search = await gateSearch(page, "From the one lookup");
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Loading…");
+
+    await ticketRow(page, "RIDGE-1").locator("td").nth(0).locator("button").click();
+    await expect(dialogOf(page)).toBeVisible();
+    await expect(dialogOf(page).locator("#that-entry-dialog-summary")).toHaveCount(0);
+    expect(await dialogOf(page).innerText()).not.toContain("Loading…");
+
+    search.release();
+    await expect(dialogOf(page).locator(SUMMARY)).toHaveText("From the one lookup");
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("From the one lookup");
+    expect(search.queries).toEqual(["RIDGE-1"]);
+  });
+
+  test("a repaint mid-lookup does not search again", async ({ page }) => {
+    const queries: string[] = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/issues/search**", async (route) => {
+      const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+      queries.push(q);
+      if (q === "ridge") {
+        return route.fulfill({ status: 200, json: { results: [searchHit("RIDGE-9001", "Added")], errors: [] } });
+      }
+      await gate;
+
+      return route.fulfill({ status: 200, json: { results: [searchHit("RIDGE-1", "Held")], errors: [] } });
+    });
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Loading…");
+
+    await weekSearchField(page).fill("ridge");
+    await weekSearchResultRow(page, "RIDGE-9001")
+      .getByRole("button", { name: "Add RIDGE-9001 to this week", exact: true })
+      .click();
+    await expect(lineOf(page, "RIDGE-9001")).toHaveText("Added");
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Loading…");
+
+    release();
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Held");
+    expect(queries.filter((q) => q === "RIDGE-1")).toHaveLength(1);
+  });
+
+  test("a lookup that lands under an open dialog leaves focus on the row's cell when it closes", async ({
+    page,
+  }) => {
+    const search = await gateSearch(page, "Landed");
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await ticketRow(page, "RIDGE-1").locator("td").nth(0).locator("button").click();
+    await expect(dialogOf(page)).toBeVisible();
+
+    search.release();
+    await expect(dialogOf(page).locator(SUMMARY)).toHaveText("Landed");
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Landed");
+    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await expect(dialogOf(page)).toHaveCount(0);
+
+    await expect(ticketRow(page, "RIDGE-1").locator("td").nth(0).locator("button")).toBeFocused();
   });
 
   for (const [name, fulfil] of [
     ["fails", { status: 500, json: { code: "internal", message: "boom" } }],
     ["finds nothing", { status: 200, json: { results: [], errors: [] } }],
   ] as const) {
-    test(`a lookup that ${name} leaves the summary blank and the dialog usable`, async ({ page }) => {
+    test(`a lookup that ${name} leaves the line empty and the dialog usable`, async ({ page }) => {
       const searched = page.waitForRequest("**/api/issues/search**");
       await page.route("**/api/issues/search**", (route) => route.fulfill(fulfil));
       let posted = 0;
@@ -2750,6 +2895,7 @@ test.describe("the dialog's summary", () => {
       await openRow(page, [row("RIDGE-1", logged, 1, undefined, "")]);
       await searched;
 
+      await expect(lineOf(page, "RIDGE-1")).toHaveText("");
       const dialog = dialogOf(page);
       await expect(dialog.locator("#that-entry-dialog-summary")).toHaveCount(0);
       await dialog.getByLabel("Duration").fill("60");
@@ -2758,6 +2904,25 @@ test.describe("the dialog's summary", () => {
       await expect.poll(() => posted).toBe(1);
     });
   }
+
+  test("a lookup that lands after a failed re-read leaves the alert", async ({ page }) => {
+    const search = await gateSearch(page);
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Loading…");
+
+    await page.route("**/api/week**", (route) =>
+      route.fulfill({ status: 500, json: { code: "internal", message: "could not read the stored week" } }),
+    );
+    await page.getByRole("button", { name: "Refresh" }).click();
+    const alert = page.locator("#view that-alert", { hasText: "could not read the stored week" });
+    await expect(alert).toBeVisible();
+
+    search.release();
+    await expect.poll(() => search.queries.length).toBe(1);
+    await page.waitForTimeout(200);
+    await expect(alert).toBeVisible();
+    await expect(page.locator("tbody tr")).toHaveCount(0);
+  });
 
   test("a second summary does not stack on the first", async ({ page }) => {
     await page.route("**/api/issues/search**", (route) =>
@@ -2813,5 +2978,218 @@ test.describe("the dialog's summary", () => {
     await expect(dialogOf(page).locator("#that-entry-dialog-summary")).toHaveCount(1);
     await expect(dialogOf(page).locator(SUMMARY)).toHaveText("Has one");
     expect(errors).toEqual([]);
+  });
+
+  test("leaving Week mid-lookup throws nothing", async ({ page }) => {
+    const errors: Error[] = [];
+    page.on("pageerror", (error) => errors.push(error));
+    await page.route("**/api/issues", (route) => route.fulfill({ status: 200, json: { instances: [] } }));
+    await page.route("**/api/pins**", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ status: 200, json: [] }) : route.fallback(),
+    );
+    const search = await gateSearch(page);
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, [row("RIDGE-1", logged, 1, undefined, "")]) });
+    await expect(lineOf(page, "RIDGE-1")).toHaveText("Loading…");
+
+    await page.getByRole("link", { name: "Today", exact: true }).click();
+    await expect(page).toHaveURL(/\/today$/);
+    search.release();
+    await expect.poll(() => search.released.count).toBe(1);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+    expect(errors).toEqual([]);
+  });
+
+  test("a row added by search with an empty summary is looked up too", async ({ page }) => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/issues/search**", async (route) => {
+      const q = new URL(route.request().url()).searchParams.get("q");
+      if (q === "ridge") {
+        return route.fulfill({
+          status: 200,
+          json: { results: [searchHit("RIDGE-9001", "")], errors: [] },
+        });
+      }
+      await gate;
+
+      return route.fulfill({
+        status: 200,
+        json: { results: [searchHit("RIDGE-9001", "Draft the onboarding checklist")], errors: [] },
+      });
+    });
+    await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, []) });
+
+    await weekSearchField(page).fill("ridge");
+    await weekSearchResultRow(page, "RIDGE-9001")
+      .getByRole("button", { name: "Add RIDGE-9001 to this week", exact: true })
+      .click();
+    await expect(lineOf(page, "RIDGE-9001")).toHaveText("Loading…");
+
+    release();
+    await expect(lineOf(page, "RIDGE-9001")).toHaveText("Draft the onboarding checklist");
+  });
+});
+
+test.describe("the summary line", () => {
+  const LONG =
+    "Timesheet export drops the last day of the month when the month ends on a Sunday and the locale uses a week that starts on Monday";
+  const summaryIn = (page: Page, issueKey: string) =>
+    ticketRow(page, issueKey).locator('[id^="that-week-summary-"]');
+  const none: Logged[] = [];
+
+  test("the line sits beneath the key, lined up with the key text, at 13px in ink-muted", async ({
+    page,
+  }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, "Rebuild the worklog sync queue"),
+      ]),
+    });
+
+    const line = summaryIn(page, "RIDGE-1");
+    const key = ticketRow(page, "RIDGE-1").locator("th a");
+    const [lineBox, keyBox] = await Promise.all([
+      line.boundingBox(),
+      key.boundingBox(),
+    ]);
+    expect(lineBox).not.toBeNull();
+    expect(keyBox).not.toBeNull();
+    // The line's box starts at the th's content edge; its 15px of padding
+    // (dot 7px + gap 8px) brings the text to where the key's text starts.
+    const padding = await line.evaluate((element) =>
+      parseFloat(getComputedStyle(element).paddingLeft),
+    );
+    expect(
+      Math.abs((lineBox?.x ?? 0) + padding - (keyBox?.x ?? 99)),
+    ).toBeLessThanOrEqual(0.5);
+    expect(lineBox?.y ?? 0).toBeGreaterThan(
+      (keyBox?.y ?? 0) + (keyBox?.height ?? 0) - 1,
+    );
+    await expect(line).toHaveCSS("font-size", "13px");
+    const resting = await key.evaluate(
+      (element) => getComputedStyle(element).color,
+    );
+    await expect(line).toHaveCSS("color", resting);
+    const height = await ticketRow(page, "RIDGE-1").evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    expect(Math.round(height)).toBe(58);
+  });
+
+  test("a row with an empty summary keeps the two-line height and the key does not move", async ({
+    page,
+  }) => {
+    await page.route("**/api/issues/search**", (route) =>
+      route.fulfill({ status: 200, json: { results: [], errors: [] } }),
+    );
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, "Has a summary"),
+        row("RIDGE-2", none, 1, undefined, ""),
+      ]),
+    });
+
+    // The empty answer repaints the grid; reading a box before it lands reads a detached row.
+    await expect(summaryIn(page, "RIDGE-2")).toHaveText("");
+
+    const offsets = [];
+    for (const issueKey of ["RIDGE-1", "RIDGE-2"]) {
+      const tr = ticketRow(page, issueKey);
+      const [rowBox, keyBox] = await Promise.all([
+        tr.boundingBox(),
+        tr.locator("th a").boundingBox(),
+      ]);
+      expect(Math.round(rowBox?.height ?? 0)).toBe(58);
+      offsets.push((keyBox?.y ?? 0) - (rowBox?.y ?? 0));
+    }
+    expect(
+      Math.abs((offsets[0] ?? 0) - (offsets[1] ?? 99)),
+    ).toBeLessThanOrEqual(0.5);
+  });
+
+  test("a long summary is cut with an ellipsis, and its full text opens by pointer and by keyboard", async ({
+    page,
+  }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, LONG),
+      ]),
+    });
+
+    const line = summaryIn(page, "RIDGE-1");
+    const cut = await line.evaluate((element) => ({
+      scroll: element.scrollWidth,
+      client: element.clientWidth,
+      overflow: getComputedStyle(element).textOverflow,
+    }));
+    expect(cut.scroll).toBeGreaterThan(cut.client);
+    expect(cut.client).toBeLessThanOrEqual(300);
+    expect(cut.overflow).toBe("ellipsis");
+
+    const id = await line.getAttribute("id");
+    const tooltip = page.locator(`that-tooltip[for="${id}"]`);
+    await line.hover();
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toHaveText(LONG);
+
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toBeHidden();
+    await ticketRow(page, "RIDGE-1").locator("th a").focus();
+    await page.keyboard.press("Tab");
+    await expect(line).toBeFocused();
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(
+      ticketRow(page, "RIDGE-1").locator("td button").first(),
+    ).toBeFocused();
+  });
+
+  test("a short summary opens no tooltip", async ({ page }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, "Review the Q3 capacity plan"),
+      ]),
+    });
+
+    const line = summaryIn(page, "RIDGE-1");
+    const id = await line.getAttribute("id");
+    await line.hover();
+    await expect(page.locator(`that-tooltip[for="${id}"]`)).toBeHidden();
+  });
+
+  test("the summary is plain text", async ({ page }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row("RIDGE-1", none, 1, undefined, "Rebuild the worklog sync queue"),
+      ]),
+    });
+
+    const line = summaryIn(page, "RIDGE-1");
+    await expect(
+      line.locator("xpath=ancestor::*[self::a or self::button]"),
+    ).toHaveCount(0);
+    await expect(line).not.toHaveAttribute("role", /.*/);
+    await line.click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(1);
+  });
+
+  test("pinned and zero-time rows draw their line too", async ({ page }) => {
+    await openWeek(page, {
+      [THIS_WEEK]: rollup(THIS_WEEK, [
+        row(
+          "RIDGE-1",
+          [{ at: 0, seconds: 0, pushState: "pushed" }],
+          1,
+          undefined,
+          "Nothing logged yet",
+        ),
+      ]),
+    });
+
+    await expect(summaryIn(page, "RIDGE-1")).toHaveText("Nothing logged yet");
   });
 });

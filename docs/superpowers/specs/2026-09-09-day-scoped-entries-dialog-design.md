@@ -25,7 +25,8 @@ dialog's subject rather than one fact in it. That reasoning held only while the 
 today.
 
 Three placements went up on the browser companion, each drawn as the dialog Week opens: no summary
-line, because Week's rows carry keys only.
+line, because Week's rows then carried keys only. Week's rows now show the summary beneath
+the key (owner decision 2026-11-04, #30), so the dialog Week opens draws the line as Today's does.
 
 ## Decision 1 — the day takes the line under the key
 
