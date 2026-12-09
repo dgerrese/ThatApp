@@ -8,8 +8,10 @@ import { serialDebounce } from "./tools/serial-debounce.mjs";
 
 const watch = process.argv.includes("--watch");
 
+// The installed binary, not npx: npm 11's `npx --no` still falls back to the
+// registry, so a missing package must be an ENOENT here instead of a download.
+const tailwindBin = "node_modules/.bin/tailwindcss";
 const tailwindArgs = [
-  "@tailwindcss/cli",
   "-i", "src/styles.css",
   "-o", "dist/app.css",
   "--minify",
@@ -135,13 +137,13 @@ if (watch) {
   // One blocking pass before handing off to the watcher below: buildWorker()
   // now reads dist/app.css too, and without this it does not exist yet when
   // esbuild's own initial build fires the rebuild-worker plugin.
-  execFileSync("npx", tailwindArgs, { stdio: "inherit" });
+  execFileSync(tailwindBin, tailwindArgs, { stdio: "inherit" });
 
   // Tailwind's own watcher rescans the @source globs, so a class added to
   // index.html or a .ts file rebuilds app.css. `always` is required because
   // plain --watch quits the moment stdin reaches EOF, which it does immediately
   // in a container started by `docker compose up`.
-  const css = spawn("npx", [...tailwindArgs, "--watch=always"], { stdio: "inherit" });
+  const css = spawn(tailwindBin, [...tailwindArgs, "--watch=always"], { stdio: "inherit" });
 
   // Every watch below funnels into this one queue, so worker rebuilds never
   // overlap and the last trigger's rebuild is the last to write dist/sw.js.
@@ -205,7 +207,7 @@ if (watch) {
 
   console.log("watching for changes");
 } else {
-  execFileSync("npx", tailwindArgs, { stdio: "inherit" });
+  execFileSync(tailwindBin, tailwindArgs, { stdio: "inherit" });
   await esbuild.build(jsOptions);
   await buildWorker(assetPaths);
 }
