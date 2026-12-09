@@ -1,5 +1,12 @@
 import { toolbarButton } from "./toolbar-button.ts";
-import type { ChoiceCounts, FilterChoice, FilterOptions } from "./today-filter.ts";
+import {
+  NO_FILTER,
+  toggleChoice,
+  type ChoiceChange,
+  type ChoiceCounts,
+  type FilterChoice,
+  type FilterOptions,
+} from "./today-filter.ts";
 
 export interface FilterMenuModel {
   options: FilterOptions;
@@ -8,6 +15,8 @@ export interface FilterMenuModel {
   active: number;
   shown: number;
   total: number;
+  /** False until the first entries read: the Today section is left out until then. */
+  loggedKnown: boolean;
 }
 export interface FilterMenuParts {
   button: HTMLButtonElement;
@@ -106,64 +115,213 @@ function sectionOf(heading: string, id: string, choices: Choice[], first: boolea
   return group;
 }
 
-export function paintFilterMenu(parts: FilterMenuParts, model: FilterMenuModel): void {
-  const { options, counts, choice } = model;
-  const prefix = parts.panel.id;
+interface Section {
+  heading: string;
+  key: string;
+  choices: Choice[];
+}
 
-  parts.label.textContent = model.active > 0 ? `Filter · ${String(model.active)}` : "Filter";
-  for (const name of ["bg-primary/16", "text-ink", "hover:bg-primary/16"]) {
-    parts.button.classList.toggle(name, model.active > 0);
-  }
-
-  parts.cue.hidden = model.active === 0;
-  parts.cue.replaceChildren();
-  if (model.active > 0) {
-    parts.cue.append(
-      `Showing ${String(model.shown)} of ${String(model.total)} · `,
-      clearButton("Clear"),
-    );
-  }
-
-  const sections: HTMLElement[] = [];
-  const add = (heading: string, key: string, choices: Choice[]) => {
-    if (choices.length === 0) return;
-    sections.push(sectionOf(heading, `${prefix}-${key}`, choices, sections.length === 0));
-  };
-  add(
-    "Status",
-    "status",
-    options.statuses.map(({ key, label }) => ({
-      section: "status",
-      value: key,
-      text: label,
-      count: counts.statuses.get(key) ?? 0,
-      checked: choice.statuses.includes(key),
-    })),
-  );
-  add(
-    "Instance",
-    "instance",
-    options.instances.map(({ id, name }) => ({
-      section: "instance",
-      value: String(id),
-      text: name,
-      count: counts.instances.get(id) ?? 0,
-      checked: choice.instances.includes(id),
-    })),
-  );
-  add("Today", "today", [
+function sectionsOf({ options, counts, choice, loggedKnown }: FilterMenuModel): Section[] {
+  const sections: Section[] = [
     {
-      section: "loggedToday",
-      value: "logged",
-      text: "Logged today",
-      count: counts.loggedToday,
-      checked: choice.loggedToday,
+      heading: "Status",
+      key: "status",
+      choices: options.statuses.map(({ key, label }) => ({
+        section: "status",
+        value: key,
+        text: label,
+        count: counts.statuses.get(key) ?? 0,
+        checked: choice.statuses.includes(key),
+      })),
     },
-  ]);
+    {
+      heading: "Instance",
+      key: "instance",
+      choices: options.instances.map(({ id, name }) => ({
+        section: "instance",
+        value: String(id),
+        text: name,
+        count: counts.instances.get(id) ?? 0,
+        checked: choice.instances.includes(id),
+      })),
+    },
+  ];
+  if (loggedKnown) {
+    sections.push({
+      heading: "Today",
+      key: "today",
+      choices: [
+        {
+          section: "loggedToday",
+          value: "logged",
+          text: "Logged today",
+          count: counts.loggedToday,
+          checked: choice.loggedToday,
+        },
+      ],
+    });
+  }
+  return sections.filter((section) => section.choices.length > 0);
+}
 
+function paintChrome(parts: FilterMenuParts, model: FilterMenuModel): void {
+  const active = model.active > 0;
+  parts.label.textContent = active ? `Filter · ${String(model.active)}` : "Filter";
+  for (const name of ["bg-primary/16", "text-ink", "hover:bg-primary/16"]) {
+    parts.button.classList.toggle(name, active);
+  }
+
+  parts.cue.hidden = !active;
+  if (!active) {
+    parts.cue.replaceChildren();
+    return;
+  }
+  const text = `Showing ${String(model.shown)} of ${String(model.total)} · `;
+  const first = parts.cue.firstChild;
+  if (first?.nodeType === 3) {
+    first.textContent = text;
+    return;
+  }
+  const clear = clearButton("Clear");
+  clear.dataset["clear"] = "cue";
+  parts.cue.replaceChildren(text, clear);
+}
+
+/** Rebuilds the panel. Task 5's `patchFilterMenu` is the in-place update for an unchanged list. */
+export function paintFilterMenu(parts: FilterMenuParts, model: FilterMenuModel): void {
+  paintChrome(parts, model);
+
+  const sections = sectionsOf(model).map((section, index) =>
+    sectionOf(section.heading, `${parts.panel.id}-${section.key}`, section.choices, index === 0),
+  );
   const foot = document.createElement("div");
   foot.className = "border-edge mt-1 flex justify-end border-t px-1 pt-1.5 pb-0.5";
-  foot.append(clearButton("Clear all"));
-
+  const clearAll = clearButton("Clear all");
+  clearAll.dataset["clear"] = "all";
+  foot.append(clearAll);
   parts.panel.replaceChildren(...sections, foot);
+}
+
+function boxOf(panel: HTMLElement, choice: Choice): HTMLInputElement | null {
+  return panel.querySelector<HTMLInputElement>(
+    `input[data-section="${choice.section}"][data-value="${choice.value}"]`,
+  );
+}
+
+/** The same options as last time, so update what changed and leave every element where it is. */
+function patchFilterMenu(parts: FilterMenuParts, model: FilterMenuModel): void {
+  paintChrome(parts, model);
+  for (const { choices } of sectionsOf(model)) {
+    for (const choice of choices) {
+      const box = boxOf(parts.panel, choice);
+      if (!box) continue;
+      box.checked = choice.checked;
+      const label = box.closest("label");
+      label?.classList.toggle("opacity-50", choice.count === 0);
+      const count = label?.querySelector(".font-mono");
+      if (count) count.textContent = String(choice.count);
+    }
+  }
+}
+
+function listOf(model: FilterMenuModel): string {
+  return JSON.stringify(sectionsOf(model).map((s) => [s.key, s.choices.map((c) => c.value)]));
+}
+
+function changeOf(box: HTMLInputElement): ChoiceChange | null {
+  const value = box.dataset["value"] ?? "";
+  switch (box.dataset["section"]) {
+    case "status":
+      return { section: "status", key: value };
+    case "instance":
+      return { section: "instance", id: Number(value) };
+    case "loggedToday":
+      return { section: "loggedToday" };
+    default:
+      return null;
+  }
+}
+
+export const FILTER_CHOICE = "that-filter-choice";
+
+export function mountFilterMenu(host: HTMLElement): {
+  paint(model: FilterMenuModel): void;
+  focusButton(): void;
+} {
+  const parts = buildFilterMenu(host);
+  const { button, panel, live } = parts;
+  let model: FilterMenuModel | null = null;
+  let list = "";
+  let rebuilding = false;
+  let lastShown = -1;
+  let lastActive = 0;
+
+  const setOpen = (open: boolean) => {
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  };
+  const report = (choice: FilterChoice) =>
+    host.dispatchEvent(new CustomEvent(FILTER_CHOICE, { detail: choice, bubbles: true }));
+
+  button.addEventListener("click", () => setOpen(panel.hidden));
+
+  host.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || panel.hidden) return;
+    event.preventDefault();
+    setOpen(false);
+    button.focus();
+  });
+
+  host.addEventListener("focusout", (event) => {
+    if (rebuilding) return;
+    const next = event.relatedTarget;
+    if (next instanceof Node && host.contains(next)) return;
+    setOpen(false);
+  });
+
+  host.addEventListener("change", (event) => {
+    const box = event.target;
+    if (!(box instanceof HTMLInputElement) || !model) return;
+    const change = changeOf(box);
+    if (change) report(toggleChoice(model.choice, change, box.checked));
+  });
+
+  host.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-clear]") : null;
+    if (!target) return;
+    report(NO_FILTER);
+    if (target instanceof HTMLElement && target.dataset["clear"] === "cue") button.focus();
+  });
+
+  return {
+    paint(next) {
+      const announce =
+        lastShown >= 0 && next.shown !== lastShown && (next.active > 0 || lastActive > 0);
+      model = next;
+      const nextList = listOf(next);
+      if (nextList === list) {
+        patchFilterMenu(parts, next);
+      } else {
+        const focused = document.activeElement;
+        const inside = focused instanceof HTMLElement && panel.contains(focused) ? focused : null;
+        const section = inside?.dataset["section"];
+        const value = inside?.dataset["value"];
+        rebuilding = true;
+        paintFilterMenu(parts, next);
+        const same = section
+          ? panel.querySelector<HTMLElement>(
+              `[data-section="${section}"][data-value="${value ?? ""}"]`,
+            )
+          : null;
+        if (inside) (same ?? button).focus();
+        rebuilding = false;
+        list = nextList;
+      }
+      if (announce)
+        live.textContent = `Showing ${String(next.shown)} of ${String(next.total)} assigned issues`;
+      lastShown = next.shown;
+      lastActive = next.active;
+    },
+    focusButton: () => button.focus(),
+  };
 }
