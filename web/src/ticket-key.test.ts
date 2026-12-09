@@ -78,6 +78,24 @@ test("a Ctrl-click opens nothing and leaves the link alone", () => {
   assert.equal(event.defaultPrevented, false);
 });
 
+test("a Meta-click opens nothing and leaves the link alone", () => {
+  opened.length = 0;
+  const { inner } = harness("a");
+  const event = click({ metaKey: true });
+  inner.dispatchEvent(event);
+  assert.equal(opened.length, 0);
+  assert.equal(event.defaultPrevented, false);
+});
+
+test("a middle-click (auxclick) opens nothing and leaves the link alone", () => {
+  opened.length = 0;
+  const { inner } = harness("a");
+  const event = new dom.MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 });
+  inner.dispatchEvent(event as unknown as Event);
+  assert.equal(opened.length, 0);
+  assert.equal(event.defaultPrevented, false);
+});
+
 test("Enter and Space open a marked span, but Enter on an anchor does not", () => {
   const press = (target: Element, key: string) => {
     const event = new dom.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });

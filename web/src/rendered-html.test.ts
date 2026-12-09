@@ -62,9 +62,11 @@ test("mailto stays, other schemes become text", () => {
   assert.equal(root.textContent, "mfj");
 });
 
-test("without setHTML the description is its text, with no elements", () => {
+test("without setHTML the description is its text, with no elements", (t) => {
   const w = new Window();
+  const saved = { document: globalThis.document, DOMParser: globalThis.DOMParser, Element: globalThis.Element };
   Object.assign(globalThis, { document: w.document, DOMParser: w.DOMParser, Element: w.Element });
+  t.after(() => Object.assign(globalThis, saved));
   const fragment = renderedDescription("<p>Hello <b>there</b></p>", 3, SITE);
   assert.equal(fragment.textContent, "Hello there");
   assert.equal(fragment.childNodes.length, 1);
