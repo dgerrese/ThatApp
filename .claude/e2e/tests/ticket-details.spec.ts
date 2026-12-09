@@ -475,6 +475,27 @@ test("opened from a Today card, the header carries the instance's dot, and the k
 // Task 10: every other key opens the modal too.
 const headerDot = (m: Locator): Locator => m.locator("> div:first-child i");
 
+// Position 1 paints hue 175, position 0 hue 265 (instance-hue.ts); the dot is the one in the header.
+async function expectHeaderDot(m: Locator, hue = 175): Promise<void> {
+  await expect(headerDot(m)).toHaveCount(1);
+  await expect(headerDot(m)).toHaveAttribute("style", new RegExp(`--h:\\s*${hue}\\b`));
+}
+
+/** The aria-label of the dialog on top at the middle of m. */
+async function dialogOnTopAtCentreOf(page: Page, m: Locator): Promise<string> {
+  const box = await m.boundingBox();
+  if (box === null) throw new Error("the modal has no box");
+
+  return page.evaluate(
+    ([x, y]) => {
+      if (x === undefined || y === undefined) return "";
+
+      return document.elementFromPoint(x, y)?.closest("dialog")?.ariaLabel ?? "";
+    },
+    [box.x + box.width / 2, box.y + box.height / 2],
+  );
+}
+
 const WEEK = "2026-09-07";
 const DAYS = ["07", "08", "09", "10", "11", "12", "13"].map((d) => `2026-09-${d}`);
 
@@ -514,7 +535,7 @@ test.describe("Week key", () => {
     await page.goto("/week");
     await key(page, "NW-812").click();
     await expect(modal(page, "NW-812")).toBeVisible();
-    await expect(headerDot(modal(page, "NW-812"))).toHaveCount(1);
+    await expectHeaderDot(modal(page, "NW-812"));
   });
 
   test("Ctrl-click opens Jira, not the modal", async ({ page, context }) => {
@@ -592,7 +613,7 @@ test.describe("search key", () => {
     await key(page, "SRCH-1").click();
     const m = modal(page, "SRCH-1");
     await expect(m).toBeVisible();
-    await expect(headerDot(m)).toHaveCount(1);
+    await expectHeaderDot(m);
     await expect(page.locator("dialog[open]")).toHaveCount(1);
   });
 
@@ -678,13 +699,8 @@ test.describe("entry dialog key, stacked", () => {
     await k.click();
     const m = modal(page, "NW-812");
     await expect(m).toBeVisible();
-    await expect(headerDot(m)).toHaveCount(1);
-    const box = (await m.boundingBox())!;
-    const onTop = await page.evaluate(
-      ([x, y]) => document.elementFromPoint(x!, y!)?.closest("dialog")?.ariaLabel ?? "",
-      [box.x + box.width / 2, box.y + box.height / 2],
-    );
-    expect(onTop).toBe("NW-812 details");
+    await expectHeaderDot(m, 265);
+    expect(await dialogOnTopAtCentreOf(page, m)).toBe("NW-812 details");
 
     await page.keyboard.press("Escape");
     await expect(m).toHaveCount(0);
@@ -744,7 +760,7 @@ test("the rail's key opens the modal; its loading header has the key and instanc
   await expect(m).toContainText("NW-812");
   await expect(m).toContainText("Ridgeline");
   await expect(m.locator("h2")).toHaveCount(0);
-  await expect(headerDot(m)).toHaveCount(1);
+  await expectHeaderDot(m);
   hold.release();
   await expect(m).toContainText("Description of NW-812");
 });
@@ -762,13 +778,8 @@ test("the stop dialog's key opens the modal above it, and Escape closes only the
   await k.click();
   const m = modal(page, "NW-812");
   await expect(m).toBeVisible();
-  await expect(headerDot(m)).toHaveCount(1);
-  const box = (await m.boundingBox())!;
-  const onTop = await page.evaluate(
-    ([x, y]) => document.elementFromPoint(x!, y!)?.closest("dialog")?.ariaLabel ?? "",
-    [box.x + box.width / 2, box.y + box.height / 2],
-  );
-  expect(onTop).toBe("NW-812 details");
+  await expectHeaderDot(m);
+  expect(await dialogOnTopAtCentreOf(page, m)).toBe("NW-812 details");
   await page.keyboard.press("Escape");
   await expect(m).toHaveCount(0);
   await expect(stop).toHaveAttribute("open", "");
