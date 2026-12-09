@@ -333,6 +333,28 @@
   .btn.quiet { color: var(--ink-muted); }
   .btn.quiet:hover { background: var(--hover); color: var(--ink); }
 
+  /* The estimate bar (#27): a fixed 8h estimate in this prototype. Past it the excess is outlined, never recoloured, so no part loses its meaning. */
+  .m-est { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .m-bar { display: flex; height: 9px; border-radius: 999px; overflow: hidden; background: var(--edge); }
+  .m-bar i { display: block; height: 100%; }
+  .m-bar i + i { box-shadow: inset 1px 0 0 var(--raised); }
+  .m-jira { background: color-mix(in oklab, var(--ink-muted) 35%, transparent); }
+  .m-unp { background: color-mix(in oklab, var(--pend) 55%, transparent); }
+  .m-this { background: color-mix(in oklab, var(--ink-muted) 85%, transparent); }
+  .m-barwrap { position: relative; display: block; outline: none; border-radius: 4px; cursor: default; }
+  .m-barwrap:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--pri); }
+  .m-ol { position: absolute; top: -3px; height: 15px; box-sizing: border-box; pointer-events: none; border: 2px solid var(--fail); border-radius: 0 6px 6px 0; }
+  .m-mark { position: absolute; top: -5px; width: 2px; height: 19px; z-index: 1; border-radius: 1px; background: var(--ink); transform: translateX(-50%); }
+  .m-estline { font-size: 13px; color: var(--ink-muted); display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: center; }
+  .m-estline b { font-family: 'Chivo Mono', monospace; font-weight: 700; color: var(--ink); }
+  .m-estline .m-over { color: var(--fail); font-weight: 700; }
+  .m-key { display: inline-flex; align-items: center; gap: 5px; }
+  .m-key i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .m-legend { display: flex; gap: 12px; white-space: nowrap; left: 0; transform: none; top: calc(100% + 10px); font-size: 12.5px; }
+  .m-legend .m-key b { color: inherit; }
+  .m-legend::after { left: 24px; }
+  .m-barwrap:hover .m-legend, .m-barwrap:focus-visible .m-legend { opacity: 1; }
+  .ssheet .m-est { margin: 0 0 16px; }
   .stopdemo { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 28px; color: var(--ink); }
   .m-wkstrip { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 28px; color: var(--ink); background: var(--surface); padding: 20px; border-radius: var(--r-md); }
   .m-wkcap { font-size: 13px; color: var(--ink-muted); margin: 0 0 34px; }
@@ -515,6 +537,7 @@
         <button class="iconbtn" id="e-close" style="margin-right:0" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#p-close"/></svg></button>
       </div>
       <div class="etitle" id="e-sum">Timesheet export drops the last day of the month</div>
+      <div class="m-est"><span class="m-barwrap" tabindex="0" aria-label="Time logged: 9h 00m in Jira, 1h 00m not pushed, 0h 30m this entry."><span class="m-bar" aria-hidden="true"><i class="m-jira" style="width:76.19047619047619%"></i><i class="m-jira m-x" style="width:9.523809523809524%"></i><i class="m-unp m-x" style="width:9.523809523809524%"></i><i class="m-this m-xthis" style="width:4.761904761904762%"></i></span><span class="m-mark" style="left:76.19047619047619%"></span><span class="m-ol" style="left:76.19047619047619%;width:calc(23.809523809523807% + 2px)"></span><span class="m-legend tip below" role="tooltip"><span class="m-key"><i class="m-jira"></i><b>9h 00m</b> in Jira</span><span class="m-key"><i class="m-unp"></i><b>1h 00m</b> not pushed</span><span class="m-key"><i class="m-this"></i><b>0h 30m</b> this entry</span></span></span><span class="m-estline"><span class="m-over">2h 30m over</span><span>the 8h 00m estimate</span></span></div>
     </div>
 
     <ul class="elist" id="e-list"></ul>
@@ -539,6 +562,7 @@
   <div class="sheet ssheet">
     <h3 class="sh">Stop the timer?</h3>
     <p class="srun"><span class="ekey">RIDGE-5325</span> ran <span class="mono">0:20</span></p>
+    <div class="m-est"><span class="m-barwrap" tabindex="0" aria-label="Time logged: 4h 30m in Jira, 1h 00m not pushed, 0h 30m this run."><span class="m-bar" aria-hidden="true"><i class="m-jira" style="width:56.25%"></i><i class="m-unp" style="width:12.5%"></i><i class="m-this" style="width:6.25%"></i></span><span class="m-legend tip below" role="tooltip"><span class="m-key"><i class="m-jira"></i><b>4h 30m</b> in Jira</span><span class="m-key"><i class="m-unp"></i><b>1h 00m</b> not pushed</span><span class="m-key"><i class="m-this"></i><b>0h 30m</b> this run</span></span></span><span class="m-estline"><span><b>2h 00m</b> left of the <b>8h 00m</b> estimate</span></span></div>
     <label class="sdesc"><span class="seyebrow">Description</span>
       <input class="ecomment-in" placeholder="Optional — becomes the Jira worklog comment"></label>
     <div class="sacts">
@@ -550,6 +574,7 @@
   <div class="sheet ssheet">
     <h3 class="sh">Stop the timer?</h3>
     <p class="srun"><span class="ekey">RIDGE-5325</span> ran <span class="mono">0:07</span></p>
+    <div class="m-est"><span class="m-barwrap" tabindex="0" aria-label="Time logged: 7h 00m in Jira, 1h 00m not pushed, 0h 15m this run."><span class="m-bar" aria-hidden="true"><i class="m-jira" style="width:84.84848484848484%"></i><i class="m-unp" style="width:12.121212121212121%"></i><i class="m-this m-xthis" style="width:3.0303030303030303%"></i></span><span class="m-mark" style="left:96.96969696969697%"></span><span class="m-ol" style="left:96.96969696969697%;width:calc(3.0303030303030303% + 2px)"></span><span class="m-legend tip below" role="tooltip"><span class="m-key"><i class="m-jira"></i><b>7h 00m</b> in Jira</span><span class="m-key"><i class="m-unp"></i><b>1h 00m</b> not pushed</span><span class="m-key"><i class="m-this"></i><b>0h 15m</b> this run</span></span></span><span class="m-estline"><span class="m-over">0h 15m over</span><span>the 8h 00m estimate</span></span></div>
     <label class="sdesc"><span class="seyebrow">Description</span>
       <input class="ecomment-in" placeholder="Optional — becomes the Jira worklog comment"></label>
     <div class="sacts">
