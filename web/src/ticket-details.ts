@@ -125,11 +125,18 @@ function toggleFor(layout: DetailsLayout, toggle: () => void): [HTMLElement, HTM
   return [button, tooltip];
 }
 
+/** One built description per fragment: a repaint moves it, so its images are not loaded again. */
+const built = new WeakMap<DocumentFragment, HTMLElement>();
+
 function descriptionSection(description: DocumentFragment): HTMLElement {
-  const empty = !description.textContent?.trim() && description.querySelector("img") === null;
-  const rich = empty
-    ? el("div", "text-sm text-ink-muted", "No description.")
-    : el("div", "that-rich", description.cloneNode(true));
+  let rich = built.get(description);
+  if (rich === undefined) {
+    const empty = !description.textContent?.trim() && description.querySelector("img") === null;
+    rich = empty
+      ? el("div", "text-sm text-ink-muted", "No description.")
+      : el("div", "that-rich", description);
+    built.set(description, rich);
+  }
 
   return el("section", "pt-4", el("h3", `${LABEL} mb-2`, "Description"), rich);
 }

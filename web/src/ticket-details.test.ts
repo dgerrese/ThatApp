@@ -186,3 +186,13 @@ test("painting the same loaded state twice shows the description both times", ()
   paintBody(dialog, state, "beside", noop);
   assert.equal(text(dialog, ".that-rich"), "Body text");
 });
+
+test("a repaint moves the description's image instead of building it again", () => {
+  const state = loaded({}, '<p>x<img src="/a.png"></p>');
+  const dialog = doc.createElement("dialog") as unknown as HTMLDialogElement;
+  paintBody(dialog, state, "above", noop);
+  const first = dialog.querySelector("img");
+  paintBody(dialog, state, "beside", noop);
+  assert.equal(dialog.querySelector("img") === first, true);
+  assert.equal(first === null, false);
+});

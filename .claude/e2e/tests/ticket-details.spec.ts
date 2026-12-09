@@ -242,25 +242,204 @@ test("focus moves into the modal, Escape closes it, and focus returns to the key
   await expect(key(page, "NW-812")).toBeFocused();
 });
 
-test("a script and an onerror in a description do not run when the modal opens", async ({
-  page,
-}) => {
-  await page.route("**/api/instances/1/image**", (route) => route.fulfill({ status: 404, body: "" }));
-  await detailsRoute(
-    page,
-    "NW-812",
-    ok("NW-812", {
-      descriptionHtml:
-        '<p>kept text</p><script>window.__ran = "script"</script>' +
-        '<img src="/secure/attachment/10/a.png" alt="shot" onerror="window.__ran = \'onerror\'">',
-    }),
-  );
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** Opens NW-812 on Today with the given description and returns its modal. */
+async function openWith(page: Page, descriptionHtml: string): Promise<Locator> {
+  await detailsRoute(page, "NW-812", ok("NW-812", { descriptionHtml }));
   await page.goto("/today");
   await key(page, "NW-812").click();
   const m = modal(page, "NW-812");
-  await expect(m).toContainText("kept text");
+  await expect(m.locator("[data-details-body]")).not.toContainText("Loading…");
+
+  return m;
+}
+
+const LONG = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} of a long description.</p>`).join("");
+
+test("the layout toggle switches, and the choice is remembered", async ({ page }) => {
+  const m = await openWith(page, "<p>Body</p>");
+  const toggle = m.getByRole("button", { name: "show details beside" });
+  expect((await m.boundingBox())?.width).toBe(680);
+  const row = m.locator("dl").locator("xpath=..");
+  const rowBox = await row.boundingBox();
+  const toggleBox = await toggle.boundingBox();
+  if (rowBox === null || toggleBox === null) throw new Error("no boxes");
+  expect(Math.abs(toggleBox.x + toggleBox.width - (rowBox.x + rowBox.width))).toBeLessThanOrEqual(8);
+
+  await toggle.click();
+  const beside = m.getByRole("button", { name: "show details above" });
+  await expect(beside).toBeVisible();
+  expect((await m.boundingBox())?.width).toBe(920);
+  const aside = m.locator("aside");
+  const asideBox = await aside.boundingBox();
+  const besideBox = await beside.boundingBox();
+  if (asideBox === null || besideBox === null) throw new Error("no boxes");
+  expect(asideBox.width).toBe(260);
+  expect(besideBox.y - asideBox.y).toBeLessThan(16);
+  expect(asideBox.x + asideBox.width - (besideBox.x + besideBox.width)).toBeLessThan(16);
+
+  await page.reload();
+  await key(page, "NW-812").click();
+  await expect(modal(page, "NW-812").locator("aside")).toBeVisible();
+  expect((await modal(page, "NW-812").boundingBox())?.width).toBe(920);
+});
+
+for (const layout of ["above", "beside"] as const) {
+  test(`the toggle's tooltip is fully visible in details ${layout === "above" ? "above" : "beside"}`, async ({
+    page,
+  }) => {
+    await page.addInitScript((l) => localStorage.setItem("ticket-details-layout", l), layout);
+    const m = await openWith(page, LONG);
+    const toggle = m.locator("[data-details-body] button[aria-label^='show details']");
+    await toggle.hover();
+    const tip = m.locator("that-tooltip").filter({ hasText: /^show details/ });
+    await expect(tip).toBeVisible();
+    const tipBox = await tip.boundingBox();
+    const toggleBox = await toggle.boundingBox();
+    const view = page.viewportSize();
+    if (tipBox === null || toggleBox === null || view === null) throw new Error("no boxes");
+    expect(tipBox.x).toBeGreaterThanOrEqual(0);
+    expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(view.width);
+    expect(tipBox.y).toBeGreaterThanOrEqual(toggleBox.y + toggleBox.height - 1);
+    expect(tipBox.y + tipBox.height).toBeLessThanOrEqual(view.height);
+    // pointer-events: none keeps it out of elementsFromPoint; the top layer is what stops clipping.
+    expect(await tip.evaluate((e) => e.matches(":popover-open"))).toBe(true);
+  });
+}
+
+test("in details beside, the text scrolls and the details stay", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ticket-details-layout", "beside"));
+  const m = await openWith(page, LONG);
+  const aside = m.locator("aside");
+  const column = m.locator("[data-details-body] > div").first();
+  const before = (await aside.boundingBox())?.y;
+  await column.evaluate((e) => e.scrollBy(0, 400));
+  expect(await column.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect((await aside.boundingBox())?.y).toBe(before);
+});
+
+test("the modal stops at the window's height", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const m = await openWith(page, LONG);
+  expect((await m.boundingBox())?.height).toBeLessThanOrEqual(700 - 64);
+  const scroller = m.locator("[data-details-body]");
+  expect(await scroller.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+});
+
+test("code blocks keep their line breaks", async ({ page }) => {
+  const m = await openWith(page, "<pre><code>a\nb</code></pre>");
+  const pre = m.locator(".that-rich pre");
+  expect(await pre.evaluate((e) => getComputedStyle(e).whiteSpace)).toMatch(/^pre/);
+  const lineHeight = await pre.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+  expect((await pre.boundingBox())?.height).toBeGreaterThan(lineHeight * 1.5);
+});
+
+test("the description is sanitised", async ({ page }) => {
+  const evil: string[] = [];
+  page.on("request", (r) => {
+    if (/evil\.test|jira\.example\.test\/(secure|f)/.test(r.url())) evil.push(r.url());
+  });
+  await page.route("**/api/instances/1/image**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: PNG }),
+  );
+  await page.goto("/today");
+  expect(await page.evaluate(() => typeof Element.prototype.setHTML)).toBe("function");
+
+  const m = await openWith(
+    page,
+    '<p id="keep">ok</p><script>window.__p="script"</script>' +
+      '<img src="/secure/attachment/10/a.png" alt="shot" onerror="window.__p=\'onerror\'">' +
+      '<a id="js" href="javascript:window.__p=\'js\'">j-link</a>' +
+      '<iframe src="https://evil.test/f"></iframe>' +
+      '<b id="b" onclick="window.__p=\'onclick\'">bold</b>' +
+      '<svg><circle r="1"></circle></svg><math><mi>x</mi></math>',
+  );
+  const rich = m.locator(".that-rich");
+  await rich.locator("b").click();
+  await rich.getByText("j-link").click();
   await page.waitForTimeout(300);
-  expect(await page.evaluate(() => (window as unknown as { __ran?: string }).__ran)).toBeUndefined();
-  await expect(m.locator("script")).toHaveCount(0);
-  await expect(m.locator("[onerror]")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __p?: string }).__p)).toBeUndefined();
+  await expect(rich.locator("script")).toHaveCount(0);
+  await expect(rich.locator("iframe")).toHaveCount(0);
+  await expect(rich.locator("svg, math")).toHaveCount(0);
+  expect(await rich.evaluate((e) => e.querySelectorAll("[onerror],[onclick]").length)).toBe(0);
+  expect(await rich.evaluate((e) => e.innerHTML.includes("javascript:"))).toBe(false);
+  await expect(rich).toContainText("j-link");
+  // A legitimate image survives, pointing at the proxy.
+  await expect(rich.locator("img")).toHaveAttribute(
+    "src",
+    "/api/instances/1/image?src=%2Fsecure%2Fattachment%2F10%2Fa.png",
+  );
+  expect(evil).toEqual([]);
+});
+
+test("elements the sanitiser does not know keep their text", async ({ page }) => {
+  const m = await openWith(
+    page,
+    '<font color="red">f-text</font><time>t-text</time><details><summary>s-text</summary>d-text</details>',
+  );
+  const rich = m.locator(".that-rich");
+  for (const word of ["f-text", "t-text", "s-text", "d-text"]) await expect(rich).toContainText(word);
+});
+
+test("an image renders inline through the endpoint and never from Jira", async ({ page }) => {
+  // The raw src is relative: before the rewrite it would resolve against the app or the site.
+  const raw: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/secure/")) raw.push(r.url());
+  });
+  const proxied: string[] = [];
+  await page.route("**/api/instances/1/image**", (route) => {
+    proxied.push(new URL(route.request().url()).searchParams.get("src") ?? "");
+    return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+  });
+  const m = await openWith(
+    page,
+    '<p><img src="/secure/attachment/10001/shot.png" srcset="/secure/attachment/10001/big.png 2x" alt="shot"></p>',
+  );
+  const img = m.locator(".that-rich img");
+  await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(1);
+  expect(proxied).toContain("/secure/attachment/10001/shot.png");
+  expect(raw).toEqual([]);
+
+  // A repaint must keep the loaded image: a rebuilt <img> is not complete for a frame in Firefox.
+  const kept = await page.evaluate(() => {
+    document.querySelector<HTMLElement>("dialog button[aria-label='show details beside']")?.click();
+    const shown = document.querySelector<HTMLImageElement>("dialog .that-rich img");
+
+    return shown?.complete === true && shown.naturalWidth === 1;
+  });
+  expect(kept).toBe(true);
+  expect(proxied).toHaveLength(1);
+});
+
+test("description links open in a new tab, and a relative link without a site is text", async ({
+  page,
+}) => {
+  const m = await openWith(
+    page,
+    '<p><a href="https://other.example.test/x">abs</a> <a href="/browse/NW-1">rel</a></p>',
+  );
+  const abs = m.locator(".that-rich a", { hasText: "abs" });
+  await expect(abs).toHaveAttribute("target", "_blank");
+  await expect(abs).toHaveAttribute("rel", "noopener");
+  await expect(m.locator(".that-rich a", { hasText: "rel" })).toHaveAttribute(
+    "href",
+    "https://jira.example.test/browse/NW-1",
+  );
+
+  await page.keyboard.press("Escape");
+  await detailsRoute(
+    page,
+    "NW-806",
+    ok("NW-806", { siteUrl: "", descriptionHtml: '<p><a href="/browse/NW-1">rel-text</a></p>' }),
+  );
+  await key(page, "NW-806").click();
+  const second = modal(page, "NW-806");
+  await expect(second.locator(".that-rich")).toContainText("rel-text");
+  await expect(second.locator(".that-rich a")).toHaveCount(0);
 });

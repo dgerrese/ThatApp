@@ -130,3 +130,22 @@ test("a second listenForDetailsKeys call on the same document adds nothing", () 
   assert.equal(opened.length - before, 1);
   assert.equal(second.length, 0);
 });
+
+test("a marked key inside a row with its own click handler opens once, and the row still hears it", () => {
+  const row = doc.createElement("div");
+  const key = doc.createElement("span");
+  markDetailsKey(key, TICKET);
+  row.append(key);
+  doc.body.replaceChildren(row);
+  let rowClicks = 0;
+  row.addEventListener("click", () => (rowClicks += 1));
+  opened.length = 0;
+
+  key.dispatchEvent(click({}));
+  assert.equal(opened.length, 1);
+  assert.equal(rowClicks, 1);
+
+  opened.length = 0;
+  row.dispatchEvent(click({}));
+  assert.equal(opened.length, 0);
+});
