@@ -11,8 +11,7 @@ type CachedIssue struct {
 	InstanceID int64
 	IssueKey   string
 	Summary    string
-	// Nil means the writer never read the figures; a writer that did not read
-	// them leaves the stored pair alone.
+	// Pointers because rows cached before the figures were read hold NULL.
 	OriginalEstimateSeconds *int
 	TimeSpentSeconds        *int
 }
@@ -39,10 +38,8 @@ func (s *Store) CacheIssues(ctx context.Context, issues []CachedIssue) error {
 			 VALUES (?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(instance_id, issue_key)
 			 DO UPDATE SET summary = excluded.summary, updated_at = excluded.updated_at,
-			   original_estimate_seconds = CASE WHEN excluded.time_spent_seconds IS NULL
-			     THEN issue_cache.original_estimate_seconds ELSE excluded.original_estimate_seconds END,
-			   time_spent_seconds = CASE WHEN excluded.time_spent_seconds IS NULL
-			     THEN issue_cache.time_spent_seconds ELSE excluded.time_spent_seconds END`,
+			   original_estimate_seconds = excluded.original_estimate_seconds,
+			   time_spent_seconds = excluded.time_spent_seconds`,
 			issue.InstanceID, issue.IssueKey, issue.Summary,
 			issue.OriginalEstimateSeconds, issue.TimeSpentSeconds, updatedAt,
 		); err != nil {
