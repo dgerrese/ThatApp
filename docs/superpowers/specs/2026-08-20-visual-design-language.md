@@ -92,10 +92,11 @@ because it marks a primary action's stale consequence, not an independent state.
 
 **Primary** carries the wordmark, Push, links and focus rings — identity, never state.
 **Running** is the live timer and its stop control, and nothing else. **Not pushed** marks an entry
-still local. **Failed** marks one Jira rejected, an unreachable instance, and time past a ticket's original estimate (#27). It is one meaning: a figure the user is about to send that Jira's own plan refuses. **Dirty** marks an
-entry pushed to Jira and then edited locally, where Jira's copy is stale. It renders as a hollow
-ring, never filled, so shape carries the distinction alongside hue and it cannot be mistaken for
-a primary action.
+still local. **Failed** marks one Jira rejected, an unreachable instance, and time past a ticket's
+original estimate (#27). It is one meaning: a figure the user is about to send that Jira's own plan
+refuses. **Dirty** marks an entry pushed to Jira and then edited locally, where Jira's copy is
+stale. It renders as a hollow ring, never filled, so shape carries the distinction alongside hue
+and it cannot be mistaken for a primary action.
 
 **Deleted at next push** shares Dirty's hue and token: a pending delete is time Jira holds and Jira
 is now wrong about, which is Dirty's reason for its hue (CB#280). Its shape is Dirty's ring with a
@@ -391,8 +392,10 @@ with the duration.
 
 Past the estimate every part keeps its own fill. One 2px `--color-failed` outline surrounds all of
 the excess, drawn outside the bar (15px tall, 3px above it): square at the estimate, rounded at the
-bar's end, with no line between the parts inside it. A 2px `--color-ink` mark, 19px tall, shows
-where the estimate ends, and appears only when the total passes it.
+bar's end. The hairline between adjacent parts continues inside it. (The ticket's wording was "no
+line between the parts inside it"; the build differs, and that is open with the owner.) A 2px
+`--color-ink` mark, 19px tall, shows where the estimate ends, and appears only when the total passes
+it.
 
 One line sits under the bar: "2h 00m left of the 8h 00m estimate", or "2h 30m over the 8h 00m
 estimate" with the whole excess phrase bold in `--color-failed`. The header keeps its own figure.
@@ -408,13 +411,13 @@ the estimate, the remaining estimate as the empty `--color-edge` track, and the 
 **filled** `--color-failed` segment. It is 4px tall. Today draws it beneath the summary at 160px;
 Week draws it beneath the row total at 72px, right-aligned with the figure. Hover or focus shows
 "9h 30m logged · 1h 30m over the 8h 00m estimate", and the accessible name says the same. A ticket
-with no estimate, or never read, has no bar. Rows fill the excess where the dialog outlines it,
-because a 4px bar has no room for an outline.
+with no estimate, or never read, has no bar. Rows fill the excess where the dialog outlines it; the owner chose
+the filled excess.
 
 The owner rejected, in turn: the whole bar turning red; a red underline under the bar; fine and
 bold stripes on the excess; an outline around each excess part; two outline weights; two reds;
 a red figure or a red outline around the key in a row; the row bar under Today's figure (too much
-space); Week's row bar beneath the summary; and a bar shown only near the estimate or in its own
+space); Week's row bar beneath the summary (in the mockup review); and a bar shown only near the estimate or in its own
 column.
 
 ## Measured contrast
