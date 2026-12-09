@@ -104,7 +104,8 @@ interface Regions {
   cards: StackCard[];
   /** Each instance's stack, kept across every redraw so that none moves a card. Empty when Today
    *  opens, and emptied by Refresh and by a filter change — the only three moments placement
-   *  starts over. A hidden card drops out of it, so a card shown again is placed fresh. */
+   *  starts over. At two columns a hidden card drops out of it, so a card shown again is placed
+   *  fresh; at one column nothing is placed and it is left as it was. */
   stackOf: Map<number, Stack>;
   /** Whether the cards were last arranged in two stacks, so a resize acts only on a crossing. */
   twoStacks: boolean;
@@ -1197,6 +1198,9 @@ function arrangeCards(regions: Regions, restart = false): void {
   );
   // Before the one-column return: a restart at one column must still empty the memory, or a
   // later widening would reuse the old stacks.
+  if (restart) regions.stackOf = new Map();
+  if (!regions.twoStacks) return;
+
   const gap = Number.parseFloat(getComputedStyle(left).rowGap) || 0;
   const args = placementArgs(
     regions.cards.map((card) => ({
@@ -1207,9 +1211,6 @@ function arrangeCards(regions: Regions, restart = false): void {
     regions.stackOf,
     restart,
   );
-  regions.stackOf = args.remembered;
-  if (!regions.twoStacks) return;
-
   regions.stackOf = placeInStacks(args.cards, args.remembered);
   moveIntoStack(
     right,
