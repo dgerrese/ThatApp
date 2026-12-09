@@ -1,5 +1,6 @@
 import type {
   ApiErrorBody,
+  CommentPage,
   ConnectionTest,
   EntriesResponse,
   Entry,
@@ -8,7 +9,6 @@ import type {
   ExpectedTimer,
   Instance,
   InstanceDraft,
-  CommentPage,
   IssueDetails,
   IssueHit,
   IssueSearchResponse,

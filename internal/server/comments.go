@@ -32,16 +32,6 @@ func (s *Server) handleGetIssueComments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Digits only: ParseUint rejects the sign Atoi would take.
-	startAt := uint64(0)
-	if v := r.URL.Query().Get("startAt"); v != "" {
-		var err error
-		if startAt, err = strconv.ParseUint(v, 10, 31); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_request", "startAt must be a whole number, 0 or more")
-			return
-		}
-	}
-
 	inst, err := s.db.Instance(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -51,6 +41,16 @@ func (s *Server) handleGetIssueComments(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "store_failed", "could not read the instance")
 
 		return
+	}
+
+	// Digits only: ParseUint rejects the sign Atoi would take.
+	startAt := uint64(0)
+	if v := r.URL.Query().Get("startAt"); v != "" {
+		var err error
+		if startAt, err = strconv.ParseUint(v, 10, 31); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request", "startAt must be a whole number, 0 or more")
+			return
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), issueFetchTimeout)

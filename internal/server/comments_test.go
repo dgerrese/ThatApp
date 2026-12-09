@@ -39,7 +39,7 @@ func TestGetIssueComments(t *testing.T) {
 			name: "paging", query: "?startAt=10", jiraStatus: 200, wantStart: "10", wantStatus: 200,
 			jiraBody: `{"startAt":10,"total":14,"comments":[` + one + `]}`,
 			check: func(t *testing.T, got map[string]any) {
-				if got["startAt"] != float64(10) || got["total"] != float64(14) || len(got["comments"].([]any)) != 1 {
+				if c, ok := got["comments"].([]any); got["startAt"] != float64(10) || got["total"] != float64(14) || !ok || len(c) != 1 {
 					t.Errorf("body = %v", got)
 				}
 			},
@@ -57,8 +57,12 @@ func TestGetIssueComments(t *testing.T) {
 			name: "null author", jiraStatus: 200, wantStart: "0", wantStatus: 200,
 			jiraBody: `{"startAt":0,"total":1,"comments":[` + noAuthor + `]}`,
 			check: func(t *testing.T, got map[string]any) {
-				if c := got["comments"].([]any)[0].(map[string]any); c["author"] != nil {
-					t.Errorf("author = %v, want null", c["author"])
+				list, _ := got["comments"].([]any)
+				if len(list) != 1 {
+					t.Fatalf("comments = %v, want one", got["comments"])
+				}
+				if c, ok := list[0].(map[string]any); !ok || c["author"] != nil {
+					t.Errorf("author = %v, want null", list[0])
 				}
 			},
 		},
@@ -126,6 +130,7 @@ func TestGetIssueCommentsRefusals(t *testing.T) {
 		status           int
 	}{
 		{"unknown instance", "/api/issues/9/NW-1/comments", "instance_not_found", 404},
+		{"bad startAt on unknown instance", "/api/issues/9/NW-1/comments?startAt=x", "instance_not_found", 404},
 		{"non-numeric id", "/api/issues/abc/NW-812/comments", "not_found", 404},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,5 +143,26 @@ func TestGetIssueCommentsRefusals(t *testing.T) {
 				t.Errorf("got %d %q, want %d %q", rec.Code, got.Code, tc.status, tc.code)
 			}
 		})
+	}
+}
+
+func TestGetIssueCommentsEscapesTheKey(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	gotPath := ""
+	jira := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.EscapedPath()
+		_, _ = w.Write([]byte(`{"startAt":0,"total":0,"comments":[]}`))
+	}))
+	t.Cleanup(jira.Close)
+	seedInstance(t, db, sealer, "Ridgeline", "https://x.atlassian.net", jira.URL)
+
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/issues/1/A%2FB%25/comments", nil))
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d; body %s", rec.Code, rec.Body)
+	}
+	if want := "/rest/api/3/issue/A%2FB%25/comment"; gotPath != want {
+		t.Errorf("Jira path = %q, want %q", gotPath, want)
 	}
 }
