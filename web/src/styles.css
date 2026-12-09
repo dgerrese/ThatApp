@@ -209,6 +209,12 @@
   color: light-dark(oklch(0.42 0.12 var(--h)), oklch(0.86 0.08 var(--h)));
 }
 
+.that-avatar-lg {
+  width: 30px;
+  height: 30px;
+  font-size: 11.5px;
+}
+
 /* The instance split's bar. Each segment wears the same hue as the dot beside
    its figure, because it is the same identity — but it is sized by the time it
    stands for, so the fixed 7px square of .that-dot cannot be reused for it. */
@@ -630,4 +636,15 @@ dd > that-estimate {
 .that-rich img {
   max-width: 100%;
   height: auto;
+}
+.that-rich.that-comment {
+  max-width: none;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.that-comment > :first-child {
+  margin-top: 2px;
+}
+.that-comment > :last-child {
+  margin-bottom: 0;
 }

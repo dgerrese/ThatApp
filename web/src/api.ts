@@ -8,6 +8,7 @@ import type {
   ExpectedTimer,
   Instance,
   InstanceDraft,
+  CommentPage,
   IssueDetails,
   IssueHit,
   IssueSearchResponse,
@@ -176,6 +177,18 @@ export function getIssueDetails(
   return request<IssueDetails>(`/api/issues/${instanceId}/${encodeURIComponent(issueKey)}`, {
     signal,
   });
+}
+
+export function getIssueComments(
+  instanceId: number,
+  issueKey: string,
+  startAt: number,
+  signal: AbortSignal,
+): Promise<CommentPage> {
+  return request<CommentPage>(
+    `/api/issues/${instanceId}/${encodeURIComponent(issueKey)}/comments?startAt=${startAt}`,
+    { signal },
+  );
 }
 
 /**
