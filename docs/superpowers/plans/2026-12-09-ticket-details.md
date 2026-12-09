@@ -31,6 +31,10 @@
    - Task 4's table-driven Go test proves the endpoint itself against `httptest` servers.
    - If the owner wants the full path in one e2e, that is a separate rig ticket.
 
+## Forced difference for the owner (goes in the PR body)
+
+- **The image criterion is proven in two halves, not one e2e.** The criterion "an image in a description renders inline in the modal through the endpoint (e2e against the fake Jira)" assumes a fake Jira the rig does not have (OPEN QUESTION 2). The build proves it with a browser e2e that stubs `/api/issues/1/{key}` and `/api/instances/1/image` (Task 9b), plus the Go `httptest` table for the endpoint itself (Task 4). The PR body says so, and the box is ticked only with that note beside it, never silently.
+
 ## Builder's calls (the most conservative reading; the owner can reverse any)
 
 - **The image route** is `GET /api/instances/{id}/image?src=<the raw src attribute>`. It is instance-scoped, beside `POST /api/instances/{id}/test`. The server resolves `src` itself, so resolution happens in one place.
@@ -39,12 +43,12 @@
 - **Proxy limits:**
   - Allowed types are `image/png`, `image/jpeg`, `image/gif` and `image/webp`. **SVG is refused**, because served from the app's origin it could carry script.
   - The cap is 10 MiB, read through `io.LimitReader(n+1)`.
-  - Same-host redirects are followed, at most 3. A redirect to another origin is refused.
+  - **Every redirect is refused.** A same-host redirect would carry basic auth across tenants on `api.atlassian.com` (`/ex/jira/c1` → `/ex/jira/c2`). Attachments are fetched with `redirect=false`, so Jira has no reason to redirect.
   - The response carries `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'` and `Cache-Control: no-store` ("Nothing is stored").
-- **The sanitiser config:** `setHTML(html, { sanitizer: { elements, attributes } })`.
-  - `elements`: `p br hr div span strong b em i u s del ins sub sup small tt code pre kbd blockquote q cite mark abbr ul ol li dl dt dd h1 h2 h3 h4 h5 h6 table thead tbody tfoot tr th td caption a img`
-  - `attributes`: `href src alt title colspan rowspan`
-  - `setHTML` always removes unsafe content as well, whatever the config.
+- **The sanitiser config is a remove list, not an allow list:** `setHTML(html, { sanitizer: { removeElements: ["style","template","form","input","button","select","option","textarea","dialog","object","embed","iframe","frame","frameset","video","audio","source","link","meta","base","svg","math"], attributes: ["href","src","alt","title","colspan","rowspan"] } })`.
+  - An `elements` allow list would remove every unlisted element **with its children**, which loses real Jira text: `<font color>` from `{color}`, `<time>`, `<details>`/`<summary>`, `<center>`, `<figure>`, `<label>`. A remove list keeps unknown elements and their text.
+  - MDN's `SanitizerConfig` page confirms the shape: "Either the `elements` or `removeElements` array may be defined, but not both" (a `TypeError` otherwise), and a global `attributes` array may stand beside `removeElements`.
+  - `setHTML` always removes unsafe content as well (`<script>`, `on*` handlers, `javascript:` URLs), whatever the config.
   - Without `Element.prototype.setHTML`, for example on Firefox ESR 140, the description renders as plain text, from the `textContent` of `DOMParser` output.
 - **Links in the description.** `http:`, `https:` and `mailto:` links stay, with `target="_blank" rel="noopener"`. A relative link resolves against `siteUrl`. A link that cannot be resolved, or uses another scheme, is replaced by its text. An `<img>` without a `src` is removed.
 - **Keys that are not links** keep their look and gain `role="button"`, `tabindex="0"`, and Enter and Space to open the modal. This covers the entry dialog, the stop dialog, the rail, and the Today, Week and search keys of an instance with no site URL. All of them open the modal.
@@ -58,7 +62,6 @@
 - **The prototype** gains the modal without the Comments section, which belongs to #34.
 - **"Refreshes its estimate everywhere" means the cache.** The rows behind the modal show the new figures on their next read; the modal does not announce a change to make them re-read.
 - **The details column keeps the drawing's `overflow-y: auto`.** It never overflows at 260px with four fields, so it does not scroll in practice, as the ticket asks.
-- **Elements off the sanitiser allowlist are dropped with their content** (for example `<time>` or `<details>`). This is the Sanitizer API's rule for an `elements` list.
 - **A click on a search hit's key closes the search panel**, through its existing `focusout` rule, as the modal takes focus. Closing the modal then finds the key disconnected, and focus stays where the browser puts it.
 
 ## Global Constraints
@@ -68,7 +71,7 @@
   - web unit: `docker compose run --build --rm --no-deps web node --test src/<file>.test.ts`
   - e2e: `make test-e2e E2E_ARGS=tests/<spec>.ts`
 - Vanilla TypeScript with `strict` and `noUncheckedIndexedAccess`. No `any`, no `as any`, no non-null assertion. The TypeScript in use (5.9.3) has no `setHTML` in `lib.dom.d.ts`, so Task 6 adds an ambient `web/src/sanitizer.d.ts` that declares the method **optional** on `Element`. The fallback then type-checks without a cast.
-- happy-dom has no `setHTML`, so the sanitiser's safety is proven by e2e in both browsers (Task 9). The node tests cover only the rewrite walk.
+- happy-dom has no `setHTML`, so the sanitiser's safety is proven by e2e in both browsers (Task 9b). The node tests cover only the rewrite walk.
 - Playwright 1.63.0 ships Chromium 153 and Firefox 155 (read from its `browsers.json` in the e2e image). MDN browser-compat-data gives `Element.setHTML`, `Document.parseHTML` and `Sanitizer` as Chrome 146 and Firefox 148.
 - Tailwind v4 utilities, plus unlayered rules in `web/src/styles.css` for anything off the ruler and for the foreign description HTML (`.that-rich`). `vocabulary.test.ts` forbids `rounded-[…]` literals in `.ts`.
 - Light DOM. No `*.test.ts` imports a file that defines a custom element, so each element is a thin shell over a plain paint module.
@@ -90,8 +93,8 @@
 ## Review Focus
 
 1. **Another tenant's image through the shared gateway.** `https://api.atlassian.com/ex/jira/<other-cloud>/rest/api/3/attachment/content/1` must be refused, and so must a `..` escape out of the instance's prefix. Pinned in Task 4 (`imageTarget` rows "other cloud id" and "dot-dot escape").
-2. **The original Jira image URL fetched straight from the browser**, before the rewrite or by a `srcset`, which would leak the request and show a broken image. Pinned in Task 9 (e2e: a `context.route` on the site host records nothing).
-3. **A stale answer painting into a newer modal.** Close during the fetch, open another ticket, then release the first response: the new modal shows only its own ticket. Pinned in Task 9.
+2. **The original Jira image URL fetched straight from the browser**, before the rewrite or by a `srcset`, which would leak the request and show a broken image. Pinned in Task 9b (e2e: a `context.route` on the site host records nothing).
+3. **A stale answer painting into a newer modal.** Close during the fetch, open another ticket, then release the first response: the new modal shows only its own ticket. Pinned in Task 9a.
 4. **Modified clicks still reach Jira.** Ctrl/Meta, Shift and middle clicks must not open the modal. Pinned in Task 7 (`isPlainClick` unit cases) and Task 10 (e2e Ctrl-click and middle-click).
 5. **Escape over a stacked dialog.** It closes only the modal, the entry dialog stays open, and focus returns to the key. If a tooltip is open, the first Escape closes the tooltip. Pinned in Task 10.
 
@@ -154,10 +157,10 @@ var (
 // Image GETs target. Basic auth is set only when target's origin equals the client's base origin.
 func (c *Client) Image(ctx context.Context, target string, maxBytes int64) (contentType string, body []byte, err error)
 ```
-- **The request.** It runs on a copy of `c.http` whose `CheckRedirect` refuses a different scheme or host with `ErrRedirectOffHost` and stops after 3 redirects. Go already drops `Authorization` on a cross-host redirect, but this refuses one outright.
+- **The request.** It runs on a copy of `c.http` whose `CheckRedirect` always returns `ErrRedirectOffHost`: no redirect is followed, same host or not, because a same-host redirect on the shared gateway can cross tenants with the credentials attached.
 - **Status mapping** uses `statusError`, so 401, 403, 404, 429 and 5xx keep their sentinels. A transport failure is `ErrUnreachable`, unless it wraps `ErrRedirectOffHost`; check that one first.
 - **Content type.** It is parsed with `mime.ParseMediaType`, and the allowlist is `image/png`, `image/jpeg`, `image/gif` and `image/webp`. Anything else is `ErrNotImage`.
-- **Size.** A `Content-Length` over `maxBytes`, or more than `maxBytes` bytes read through `io.LimitReader(body, maxBytes+1)`, is `ErrImageTooLarge`.
+- **Size.** More than `maxBytes` bytes read through `io.LimitReader(body, maxBytes+1)` is `ErrImageTooLarge`. That is the one guard; there is no `Content-Length` pre-check.
 
 - [ ] **Step 1: Write the failing tests.** `TestImage` is table-driven over `httptest` servers. Base is server A, at `A.URL + "/ex/jira/c1"`. Other is server B.
 
@@ -165,12 +168,11 @@ func (c *Client) Image(ctx context.Context, target string, maxBytes int64) (cont
 | --- | --- | --- | --- |
 | png from the base, with auth | A `/ex/jira/c1/rest/api/3/attachment/content/1?redirect=false` | asserts basic auth, 200 `image/png` | type `image/png`, body equal |
 | png from another origin, no auth | B `/images/icons/emoticons/smile.png` | asserts **no** `Authorization`, 200 `image/png` | ok |
-| same-host redirect | A `/r` → 302 to A `/img` | 200 `image/gif` | ok |
 | redirect to another host | A `/r` → 302 to B `/img` | — | `ErrRedirectOffHost`, and B saw no request |
+| redirect on the same host | A `/ex/jira/c1/r` → 302 to A `/ex/jira/c2/img` | — | `ErrRedirectOffHost`, and `/ex/jira/c2/img` saw no request |
 | html | A | 200 `text/html` | `ErrNotImage` |
 | svg | A | 200 `image/svg+xml` | `ErrNotImage` |
-| too large by length | A | `Content-Length: 11` with `maxBytes` 10 | `ErrImageTooLarge` |
-| too large while streaming (chunked, no length) | A | 11 bytes | `ErrImageTooLarge` |
+| too large | A | 11 bytes with `maxBytes` 10 | `ErrImageTooLarge` |
 | exactly the cap | A | 10 bytes | ok |
 | not found | A | 404 | `ErrNotFound` |
 
@@ -179,9 +181,9 @@ func (c *Client) Image(ctx context.Context, target string, maxBytes int64) (cont
 - [ ] **Step 3: Implement** as in Interfaces. Compare origins with `scheme + "://" + host`.
 
 - [ ] **Step 4: Run the tests and watch them pass**, then `make test-go`. Mutations, restoring after each:
-  - Read through `LimitReader(maxBytes)` instead of `maxBytes+1`. "too large while streaming" fails.
+  - Read through `LimitReader(maxBytes)` instead of `maxBytes+1`. "too large" fails.
   - Always set auth. "no auth" fails.
-  - Return nil from `CheckRedirect`. "redirect to another host" fails.
+  - Return nil from `CheckRedirect`. Both redirect rows fail.
 
 - [ ] **Step 5: Commit** — `git add internal/jira/image.go internal/jira/image_test.go && git commit -m "feat(jira): fetch one image with type, size and redirect guards (#14)"`
 
@@ -243,11 +245,12 @@ func (c *Client) Image(ctx context.Context, target string, maxBytes int64) (cont
 - Produces:
   - `var errImageNotAllowed = errors.New("image not on this instance")`
   - `func imageTarget(inst store.Instance, src string) (target string, err error)`. It is pure, and runs after `forInstance` has filled `inst.APIBaseURL`. Its rules:
-    1. Parse `src`. Refuse userinfo, and refuse a scheme other than http or https once resolved. Resolve a relative `src` against `inst.SiteURL`; with an empty `SiteURL`, a relative `src` is refused.
-    2. Refuse a path where `path.Clean(p) != p`, ignoring one trailing slash. This catches `..` and `//`.
-    3. On the site origin, an attachment path (the regexp below) is re-based to `{APIBaseURL}/rest/api/3/attachment/{content|thumbnail}/{id}?redirect=false`. Any other site path is returned unchanged; it is fetched without credentials.
-    4. A URL starting with `inst.APIBaseURL + "/"` is allowed. An attachment path under it gets `redirect=false` set.
-    5. Anything else is `errImageNotAllowed`.
+    1. Parse `src` into `u`. Resolve a relative `src` (including a scheme-relative `//host/…`) against `inst.SiteURL`; with an empty `SiteURL`, a relative `src` is refused. Refuse userinfo, and refuse a scheme other than http or https once resolved.
+    2. Every check below reads the **parsed** URL, never the raw `src`: the scheme and `u.Host` compared case-insensitively, and the decoded `u.Path`.
+    3. Refuse a `u.Path` where `path.Clean(u.Path) != u.Path`, ignoring one trailing slash. Because `u.Path` is decoded, this catches `..`, `%2e%2e` and `//`.
+    4. On the site origin, an attachment path (the regexp below) is re-based to `{APIBaseURL}/rest/api/3/attachment/{content|thumbnail}/{id}?redirect=false`. Any other site path is returned as `u.String()`; it is fetched without credentials.
+    5. On the gateway origin (scheme and host of `APIBaseURL`), the URL is allowed only when `u.Path` starts with the API base's path plus `/`. An attachment path under it gets `redirect=false` set. The result is `u.String()`.
+    6. Anything else is `errImageNotAllowed`.
   - The attachment regexp, applied to the path after the gateway prefix (or the site root): `^/(?:secure/(attachment|thumbnail)/(\d+)(?:/.*)?|rest/api/[23]/attachment/(content|thumbnail)/(\d+))$`. `secure/attachment` maps to `content`.
   - `GET /api/instances/{id}/image?src=…` returns `200` with the upstream type and bytes, plus `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'` and `Cache-Control: no-store`. Errors:
     - a missing or empty `src` → `400 invalid_request`
@@ -256,6 +259,7 @@ func (c *Client) Image(ctx context.Context, target string, maxBytes int64) (cont
     - Jira 404 → `404 image_not_found`
     - an unknown instance → `404 instance_not_found`
     - anything else → `writeInstanceError`
+  - The handler runs `Image` under `context.WithTimeout(r.Context(), issueFetchTimeout)`, as `handleCreatePin` in `pins.go` does.
   - `var imageMaxBytes int64 = 10 << 20`. It is a `var` only so the test can lower it.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -271,7 +275,10 @@ func (c *Client) Image(ctx context.Context, target string, maxBytes int64) (cont
 | own gateway prefix | `https://api.atlassian.com/ex/jira/c1/rest/api/3/attachment/content/7` | `…?redirect=false` |
 | other cloud id | `https://api.atlassian.com/ex/jira/c2/rest/api/3/attachment/content/7` | `errImageNotAllowed` |
 | dot-dot escape | `https://api.atlassian.com/ex/jira/c1/../c2/rest/api/3/attachment/content/7` | `errImageNotAllowed` |
+| encoded dot-dot escape | `https://api.atlassian.com/ex/jira/c1/%2e%2e/c2/rest/api/3/attachment/content/7` | `errImageNotAllowed` |
+| upper-case gateway host | `https://API.ATLASSIAN.COM/ex/jira/c1/rest/api/3/attachment/content/7` | `https://api.atlassian.com/ex/jira/c1/rest/api/3/attachment/content/7?redirect=false` (allowed; the host compares case-insensitively) |
 | other host | `https://evil.example/x.png` | `errImageNotAllowed` |
+| scheme-relative other host | `//evil.example/x.png` | `errImageNotAllowed` |
 | userinfo | `https://ridge.atlassian.net@evil.example/x.png` | `errImageNotAllowed` |
 | data URL | `data:image/png;base64,AAAA` | `errImageNotAllowed` |
 | relative, no site URL | `/secure/attachment/1/a.png` with `SiteURL ""` | `errImageNotAllowed` |
@@ -293,7 +300,8 @@ func (c *Client) Image(ctx context.Context, target string, maxBytes int64) (cont
 
 - [ ] **Step 4: Run the tests and watch them pass**, then `make test-go`. Mutations, restoring after each:
   - Compare the gateway by host instead of by prefix. "other cloud id" fails.
-  - Drop the `path.Clean` check. "dot-dot escape" fails.
+  - Drop the `path.Clean` check. "dot-dot escape" and "encoded dot-dot escape" fail.
+  - Run the clean check on the raw `src` instead of `u.Path`. "encoded dot-dot escape" fails.
   - Skip the re-base. The gateway sees no request and the site 401s, so the attachment case fails.
 
 - [ ] **Step 5: Commit** — `git add internal/server/image.go internal/server/image_test.go internal/server/server.go docs/superpowers/specs/2026-08-04-thatapp-design.md && git commit -m "feat(server): proxy description images from the instance's own Jira only (#14)"`
@@ -350,7 +358,7 @@ export interface DetailsTicket { instanceId: number; issueKey: string; instanceN
 **Interfaces:**
 - sanitizer.d.ts:
 ```ts
-interface SanitizerConfig { elements?: string[]; attributes?: string[] }
+interface SanitizerConfig { removeElements?: string[]; attributes?: string[] }
 interface SetHTMLOptions { sanitizer?: SanitizerConfig }
 interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
 ```
@@ -363,7 +371,7 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
       - It keeps `http:`, `https:` and `mailto:`. Any other scheme is replaced by its text.
       - It sets `target="_blank"` and `rel="noopener"`.
   - `renderedDescription(html: string, instanceId: number, siteUrl: string): DocumentFragment`:
-    - With `Element.prototype.setHTML`: create `document.implementation.createHTMLDocument("")`, call `holder.setHTML(html, { sanitizer: { elements, attributes } })` on a `div` **of that inert document**, `rewriteRendered(holder, …)`, then move the children into a `DocumentFragment` of the live document with `document.adoptNode`. The inert document has no browsing context, so nothing loads before the rewrite. The `elements` and `attributes` lists are in the header.
+    - With `Element.prototype.setHTML`: create `document.implementation.createHTMLDocument("")`, call `holder.setHTML(html, { sanitizer: { removeElements, attributes } })` on a `div` **of that inert document**, `rewriteRendered(holder, …)`, then move the children into a `DocumentFragment` of the live document with `document.adoptNode`. The inert document has no browsing context, so nothing loads before the rewrite. The `removeElements` and `attributes` lists are in the header.
     - Without `setHTML`: a fragment holding one text node, the `textContent` of `new DOMParser().parseFromString(html, "text/html").body`.
 
 - [ ] **Step 1: Write the failing tests** (happy-dom; build `root` with `innerHTML`, which happy-dom never executes):
@@ -373,7 +381,7 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
   - The same link with the site `""` → there is no `a`, and the text survives.
   - `<a href="mailto:x@y.z">` is kept. `<a href="ftp://x">` becomes text.
   - `renderedDescription` under happy-dom (no `setHTML`) → the fragment's `textContent` equals the HTML's text, and it holds no element nodes.
-  The safety cases (`<script>`, `on*`, `javascript:`, `<iframe>`) need a real browser and are in Task 9.
+  The safety cases (`<script>`, `on*`, `javascript:`, `<iframe>`) need a real browser and are in Task 9b.
 
 - [ ] **Step 2: Stub, then watch them fail.** Export the three functions with stubs: `imageProxyURL` returns `""`, `rewriteRendered` does nothing, and `renderedDescription` returns an empty fragment. Run: `docker compose run --build --rm --no-deps web node --test src/rendered-html.test.ts`. Expected: FAIL on the rewritten `src` (`"/secure/attachment/1/a.png"` is not the proxy URL) and on the fallback's `textContent`.
 
@@ -400,10 +408,9 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
   - `listenForDetailsKeys(root: Document, open: (t: DetailsTicket, opener: HTMLElement) => void): void`:
     - On `click`: `closest("[data-details-key]")`. If `isPlainClick`, call `preventDefault()` and then `open`.
     - On `keydown`: Enter or Space on a marked element that is **not** an `<a>` (an anchor already turns Enter into a click) calls `preventDefault()` and then `open`.
-  - Task 9 wires it into `main.ts`.
+  - Task 9a wires it into `main.ts`.
 
 - [ ] **Step 1: Write the failing tests** in `ticket-key.test.ts`, with happy-dom events:
-  - ticket-key.test.ts, with happy-dom events:
   - `isPlainClick` is true for a plain left click. It is false for `ctrlKey`, `metaKey`, `shiftKey`, `altKey` and `button: 1`.
   - `listenForDetailsKeys`: a plain click on an `<a data-details-key>` calls `open` once, with the ticket from the dataset, and `defaultPrevented` is true. A Ctrl-click calls nothing and does not prevent the default.
   - Enter on a marked span opens. Enter on a marked `<a>` does not open from `keydown`.
@@ -434,7 +441,7 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
   - `paintBody(dialog: HTMLDialogElement, state: DetailsState, layout: DetailsLayout, on: { retry(): void; toggle(): void }): HTMLElement | null`. It returns the `that-estimate` host when loaded, and otherwise null. It sets `dialog.dataset.layout` and the width class.
 - icons.ts gains `"layout-beside"` (`<rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M14.5 4.5v15"/>`) and `"layout-above"` (`… <path d="M4 9.5h16"/>`), as drawn.
 
-**The modal's measurements** — Task 8 paints them and Task 9's e2e measures them:
+**The modal's measurements** — Task 8 paints them and Task 9b's e2e measures them:
 - **The dialog:**
   - `bg-raised text-ink shadow-dialog border-edge rounded-md border m-auto open:flex flex-col p-0`
   - `max-h-[calc(100dvh-64px)]` (the overlay's 28px padding on each side, plus `max-height: calc(100% - 8px)`)
@@ -487,7 +494,6 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
 - **Loading, failure and empty.** The loading line is `text-sm text-ink-muted`, inside the same scroll area. The failure is `that-alert` plus the Retry `that-button` with `mt-3`. An empty description is "No description." in muted text.
 
 - [ ] **Step 1: Write the failing tests** in `ticket-details.test.ts`, on a happy-dom `dialog`:
-  - ticket-details.test.ts, on a happy-dom `dialog`:
   - loading → the body text is "Loading…", there is no toggle, and the header has no "Open in Jira".
   - failed → the alert's `message` attribute is "Could not read NW-812: the Jira site could not be reached", and there is a button labelled "Retry".
   - loaded in A → `dataset.layout` is "above"; there is a `dl` with dt texts `["Status","Reporter","Priority","Estimate"]`; the toggle's `aria-label` is "show details beside"; the description section follows the `dl` in the same scroll area.
@@ -506,7 +512,7 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
 
 ---
 
-### Task 9: `that-ticket-details`, opened from Today's keys
+### Task 9a: `that-ticket-details` opens, loads, fails and closes
 
 **Files:**
 - Create: `web/src/components/that-ticket-details.ts`, `.claude/e2e/tests/ticket-details.spec.ts`
@@ -517,10 +523,10 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
 - main.ts: `listenForDetailsKeys(document, (t, opener) => void import("./components/that-ticket-details").then((m) => m.openTicketDetails(t, opener)))`.
 - components/that-ticket-details.ts:
   - `openTicketDetails(t: DetailsTicket, opener: HTMLElement): void` appends a `that-ticket-details` to `document.body`. That puts it last in the top layer, so it stacks above an open entry or stop dialog. It then calls `showModal()`.
-  - **The read.** It reads with an `AbortController`. On `close` it aborts and refocuses `opener` if `opener.isConnected`, then removes itself.
-  - **A late answer.** A response that lands after close, or after a newer load of this element, is ignored. Check `signal.aborted` and a load counter.
+  - **The read.** `load()` aborts the previous `AbortController`, if any, and starts the read with a new one. Retry calls `load()` too. On `close`, it aborts the current controller, refocuses `opener` if `opener.isConnected`, then removes itself.
+  - **A late answer.** Before painting, check `signal.aborted` on the read's own signal. An aborted read paints nothing. There is no load counter.
   - **The estimate.** After the details land, it calls `listEstimates()`, then `estimate.show(estimateFor(list, id, key))`. If that call fails, the bar stays undrawn, as in #27.
-  - **Retry and toggle.** Retry calls `load()` again. The toggle calls `setDetailsLayout` and repaints the body from the held state, without fetching again. After the repaint, focus goes to the new toggle.
+  - **The toggle** (exercised in Task 9b) calls `setDetailsLayout` and repaints the body from the held state, without fetching again. After the repaint, focus goes to the new toggle.
 - Registers `that-estimate`, `that-alert`, `that-button` and `that-tooltip` by importing them.
 - that-ticket-row.ts: the key, whether link or span, gets `markDetailsKey` with `{instanceId, issueKey, instanceName, instancePosition, summary}` from its attributes. The key tooltip text becomes "show details". Other key sites are Task 10.
 
@@ -530,7 +536,32 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
   - "loading shows the known header and Loading…": hold the route; the header has the key and the summary, and the body is "Loading…". Then release.
   - "failure says what failed, and Retry loads it": 502 `instance_unreachable` → the line and Retry; the next answer is 200, so after Retry the details show.
   - "closing during the fetch ignores the answer": hold, press Escape, then open `NW-806` (its own stub), then release `NW-812`'s response. The open modal names NW-806 only, and there is no page error.
+  - "a Retry supersedes the read before it": hold the first answer, press Retry, answer the second, then release the first. The body shows the second answer.
   - "focus moves into the modal, Escape closes it, and focus returns to the key": on open, `document.activeElement` is inside the `dialog`.
+
+- [ ] **Step 2: Watch them fail on the assertions.** Create the component with `openTicketDetails` as a no-op, and wire `main.ts` and the Today key, so the build loads. Run: `make test-e2e E2E_ARGS=tests/ticket-details.spec.ts`. Expected: FAIL on `expect(page.locator('dialog[aria-label="NW-812 details"]')).toBeVisible()`. The Ctrl-click test may pass already: note it, then confirm it fails under the `isPlainClick` mutation in Step 4.
+
+- [ ] **Step 3: Implement.**
+
+- [ ] **Step 4: Run the tests and watch them pass** in both browsers. Then run `make test-web tsc lint`, then `make test-e2e E2E_ARGS="tests/today.spec.ts tests/tooltip.spec.ts tests/table-keys.spec.ts tests/keyboard-audit.spec.ts tests/estimate.spec.ts"`. Update the assertions that read "open in Jira" on Today to "show details". Mutations, restoring after each:
+  - Don't abort on reload or on close. "closing during the fetch" and "a Retry supersedes" fail.
+  - `isPlainClick` ignores `ctrlKey`. The Ctrl-click e2e fails.
+  - Use a bare `flex` instead of `open:flex`. Confirm which test catches it; if none does, add an assertion that no `dialog` is visible after close.
+  - Call `listEstimates()` beside the details read instead of after it, with the stub answering the figures only once the details route has been hit. The estimate assertion fails.
+
+- [ ] **Step 5: Commit** — `git add web/src/components/that-ticket-details.ts web/src/main.ts web/src/components/that-ticket-row.ts .claude/e2e/tests/ticket-details.spec.ts .claude/e2e/tests/today.spec.ts && git commit -m "feat(web): a key opens the ticket's details in a modal (#14)"`
+
+---
+
+### Task 9b: The two layouts and the description, measured in the browser
+
+**Files:**
+- Modify: `web/src/components/that-ticket-details.ts` (only if a test finds a gap), `.claude/e2e/tests/ticket-details.spec.ts`
+
+**Interfaces:**
+- Consumes: Task 9a's modal, Task 8's measurements, Task 6's `renderedDescription`.
+
+- [ ] **Step 1: Write the failing e2e tests** in `ticket-details.spec.ts`, with Task 9a's stubs:
   - "the layout toggle switches, and the choice is remembered":
     - A is 680px wide, and the toggle sits at the right end of the details row (its box's right edge is within 1px of the `dl`'s).
     - Click it. B is 920px, the aside is 260px, and the toggle is at the top right of the aside.
@@ -538,30 +569,31 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
   - "the toggle's tooltip is fully visible in both layouts": hover the toggle; the tooltip is visible, its box lies inside the viewport, its top is at or below the toggle's bottom (it opens downward), and it is not clipped by the scroll area. Check that `document.elementsFromPoint` at the tooltip's centre includes the tooltip.
   - "in details beside, the text scrolls and the details stay": use a long description. Scroll the left column by 400px; the aside's `boundingBox().y` is unchanged and the column's `scrollTop > 0`.
   - "the modal stops at the window's height": in a 1280×700 viewport, the dialog's height is at most 700−64, and the scroll area scrolls.
+  - "code blocks keep their line breaks": feed `<pre><code>a\nb</code></pre>`; the `pre`'s computed `white-space` is `pre` or `pre-wrap`, and its box is taller than one line.
   - "the description is sanitised":
     - First assert `await page.evaluate(() => typeof Element.prototype.setHTML === "function")` in this project. If it is false, the task is blocked; do not fall back silently.
     - Feed `<p>ok</p><script>window.__p=1</script><img src="x" onerror="window.__p=2"><a href="javascript:window.__p=3">j</a><iframe src="https://jira.example.test/f"></iframe><b onclick="window.__p=4">b</b>`.
     - In `.that-rich`, assert: 0 `script`, 0 `iframe`, no attribute whose name starts with `on`, and an `a` that either has no `href` or one not starting with `javascript:`.
     - Click the `b` and the link. `window.__p` is `undefined`.
+  - "elements the sanitiser does not know keep their text": feed `<font color="red">f</font><time>t</time><details><summary>s</summary>d</details>`; the `.that-rich` text contains `f`, `t`, `s` and `d`.
   - "an image renders inline through the endpoint and never from Jira":
     - Feed `<p><img src="/secure/attachment/10001/shot.png" alt="shot"></p>`, with `context.route("**/jira.example.test/**")` recording requests.
     - Stub `**/api/instances/1/image**` with a 1×1 PNG (a base64 constant), recording its `src` query.
     - The `img` has `naturalWidth` 1, the recorded `src` is `/secure/attachment/10001/shot.png`, and the Jira route recorded nothing.
   - "description links open in a new tab, and relative ones without a site are text".
 
-- [ ] **Step 2: Watch them fail on the assertions.** Create the component with `openTicketDetails` as a no-op, and wire `main.ts` and the Today key, so the build loads. Run: `make test-e2e E2E_ARGS=tests/ticket-details.spec.ts`. Expected: FAIL on `expect(page.locator('dialog[aria-label="NW-812 details"]')).toBeVisible()` (and, for the Ctrl-click test, pass already: note it, then confirm it fails under the `isPlainClick` mutation in Step 4).
+- [ ] **Step 2: Watch them fail on the assertions.** Before running, apply each mutation in Step 4 in turn: the tests are written after Task 9a's implementation, so a RED that the code already satisfies is proven by the mutation instead. Run: `make test-e2e E2E_ARGS=tests/ticket-details.spec.ts`. Any test that fails on the unmutated build names a gap; fix it in Step 3.
 
-- [ ] **Step 3: Implement.**
+- [ ] **Step 3: Implement** whatever the failing tests name.
 
-- [ ] **Step 4: Run the tests and watch them pass** in both browsers. Then run `make test-web tsc lint`, then `make test-e2e E2E_ARGS="tests/today.spec.ts tests/tooltip.spec.ts tests/table-keys.spec.ts tests/keyboard-audit.spec.ts tests/estimate.spec.ts"`. Update the assertions that read "open in Jira" on Today to "show details". Mutations, restoring after each:
-  - Drop the load counter. "closing during the fetch" fails.
+- [ ] **Step 4: Run the tests and watch them pass** in both browsers. Mutations, restoring after each:
   - `setHTML` into a `div` of the **live** document. The "never from Jira" assertion fails.
-  - `isPlainClick` ignores `ctrlKey`. The Ctrl-click e2e fails.
-  - Use a bare `flex` instead of `open:flex`. Confirm which test catches it; if none does, add an assertion that no `dialog` is visible after close.
-  - Call `listEstimates()` beside the details read instead of after it, with the stub answering the figures only once the details route has been hit. The estimate assertion fails.
+  - Restore an `elements` allow list in the sanitiser config. "elements the sanitiser does not know keep their text" fails.
+  - Drop `white-space: pre` from `.that-rich pre`, with Preflight's normal wrapping. The code-block test fails.
+  - Skip `setDetailsLayout` in the toggle. The "remembered" assertion fails.
+  - Give the aside the description too (B paints both into the scrolling column). The "details stay" test fails.
 
-- [ ] **Step 5: Commit** — `git add web/src/components/that-ticket-details.ts web/src/main.ts web/src/components/that-ticket-row.ts .claude/e2e/tests/ticket-details.spec.ts .claude/e2e/tests/today.spec.ts && git commit -m "feat(web): a key opens the ticket's details in a modal, in two layouts (#14)"`
-
+- [ ] **Step 5: Commit** — `git add web/src/components/that-ticket-details.ts .claude/e2e/tests/ticket-details.spec.ts && git commit -m "test(web): the details modal's layouts, sanitiser and images in both browsers (#14)"`
 
 ---
 
@@ -572,7 +604,7 @@ interface Element { setHTML?(html: string, options?: SetHTMLOptions): void }
 - Test: `.claude/e2e/tests/ticket-details.spec.ts`, plus the existing specs that read "open in Jira" (`week.spec.ts`, `search.spec.ts`, `cut-text.spec.ts`)
 
 **Interfaces:**
-- Consumes: `markDetailsKey` (Task 7), the modal (Task 9).
+- Consumes: `markDetailsKey` (Task 7), the modal (Task 9a).
 - **Week** (`keyLink` in `week-grid.ts`): mark the key from the `WeekRow` (instance id, name, position, summary). Its tooltip text becomes "show details".
 - **Search** (`keyLabel` in `that-issue-search.ts`): mark the key from the `IssueHit`. The tooltip becomes "show details". A span key now has `tabindex=0`, so it also gets `data-control-index="key"`, as the link does. Otherwise `captureFocus` drops focus on a repaint (see the comment above `keyLabel`).
 - **The entry dialog:** mark the header's key span from `EntryTicket`.
