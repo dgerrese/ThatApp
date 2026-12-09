@@ -556,6 +556,8 @@ header that act on what the view shows. Its buttons render an icon *and* a label
 `Fetch worklogs` — because a header control acts on everything below it and its consequence is not
 recoverable by looking.
 
+**A toolbar button that holds a choice in force takes a 16% primary ground and full ink, and keeps it on hover.** The Today filter ([#25](https://github.com/dgerrese/ThatApp/issues/25)) is the first.
+
 **An inline control carries a glyph alone.** A control inside a row, a cell, a field or a search
 result is inline: pin and unpin, edit and delete, the duration stepper's two steps. It sits beside
 the thing it acts on, which is what says what it will do, and a label repeated down forty rows is

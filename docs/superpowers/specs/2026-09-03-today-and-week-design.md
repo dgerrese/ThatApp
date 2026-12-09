@@ -3,7 +3,7 @@
 **Date:** 2026-09-03
 **Supersedes:** nothing — it applies
 [`2026-09-03-visual-language-design.md`](2026-09-03-visual-language-design.md) to two views
-**Superseded by:** nothing. *Layout* decision 2 was amended on 2026-10-09 by [CB#144](../../archive/codeberg/144.md) (two stacks).
+**Superseded by:** nothing. *Layout* decision 2 was amended on 2026-10-09 by [CB#144](../../archive/codeberg/144.md) (two stacks) and on 2026-12-09 by [#25](https://github.com/dgerrese/ThatApp/issues/25) (the Today filter).
 
 The language settles the vocabulary. This settles what Today and Week are built out of it.
 
@@ -33,7 +33,7 @@ Settings is **not** in this ticket. It is being redesigned under [CB#89](../../a
    that moment, and a tie goes left. A grid row is as tall as its tallest card, and with one tall
    card it left a hole beside it that a short card would have filled ([CB#144](../../archive/codeberg/144.md)). A card keeps its stack
    on every redraw: a pin added or removed, the pins arriving late, the tab returning, the network
-   returning. Placement is computed again only when Today is opened or Refresh is pressed. An
+   returning. Placement is computed again at three moments only: Today opening, Refresh, and a change of the Today filter (including a clear, and a re-apply that shows or hides a card). A card the filter hides takes no place. An
    instance with no stack yet goes to the shorter one. Document order follows the stacks, the left
    one top to bottom and then the right, so focus and reading order match the screen. Below `xl`
    the cards are one column in instance order. The Pinned / off-list grid above them holds two
@@ -83,6 +83,54 @@ which is the whole thing the spacing rule exists to prevent.
 - Pinned sorts on the same columns as the assigned cards.
 - **The search is a lookup, not a filter** — see CB#84. The list underneath is untouched while results
   are open.
+- **The filter narrows the assigned cards only** ([#25](https://github.com/dgerrese/ThatApp/issues/25);
+  drawn in `today-filter-menu-v3` on the owner's machine, and in the prototype's Today view).
+  - **The control.** One *Filter* button with a 16px funnel stands after Refresh in the *Assigned
+    issues* header, 4px further along, with the cue after it. It opens a menu of check boxes, each
+    with its count, in three sections: *Status* (To Do, In Progress, In Review, Blocked, then any
+    other status in the order first seen), *Instance* (in instance order) and *Today* (one choice,
+    *Logged today*). The menu ends with *Clear all*. It is a disclosure, not an ARIA menu: the
+    button carries `aria-expanded` and `aria-controls` and no `aria-haspopup`; each section is a
+    labelled group; focus stays on the button when the menu opens, Tab enters it, Space toggles a
+    box, Escape closes it and returns focus to the button, and it closes when focus leaves.
+    It stays open while boxes are toggled.
+  - **What it combines.** Choices inside a section combine with OR, sections with AND. A section
+    with nothing ticked does not narrow. A count is what ticking that box would show given the other
+    sections' choices, never its own; a choice at 0 is dimmed (opacity .5) and stays clickable.
+    *Logged today* means the row's figure is above zero, or its ticket has the running timer.
+  - **What it leaves alone.** Pinned and the search results are never filtered. An error card never
+    hides under any filter, so a filter cannot hide a failure. The "No issues assigned." and "All
+    assigned issues are pinned above." cards hide while a filter is active. When no row matches, one
+    line, "No assigned issues match the filter.", with a *Clear the filter* button, shows under the
+    stacks; an error card beside it does not stop the line.
+  - **The cue.** While a choice is active the button reads "Filter · k" on a 16% primary ground with
+    full ink, and "Showing n of m · Clear" follows it. Each visible card's tally reads "n of m issues"
+    (the noun follows m: "1 of 1 issue"), also when n = m; its time stays the whole instance's time.
+    Focus goes to the Filter button after *Clear* in the cue or in the results line; *Clear all* keeps
+    it in the open menu.
+  - **The choice is kept** in `localStorage["thatapp.filter.today"]`, instances by id and statuses by
+    lower-cased name, and an empty choice removes the key. It survives a reload and a visit to Week.
+    **A stale choice** (a status or instance not among the rows after Pinned) is ignored, not erased:
+    not applied, not counted on the button, not in the menu, and applied again when it returns.
+    Storage that throws leaves the filter working for the visit and keeps nothing.
+  - **Live changes.** The filter re-applies when entries change and when a timer run starts or
+    switches ticket (which can only add a row); never on a tick. A stored *Logged today* waits for
+    the first successful entries read and is not applied at all while that read fails. The filter is
+    shown exactly when the cards are: not while loading, with no instances, or while the issues read
+    has failed.
+  - **Announcement.** A visually hidden `role="status"` region reads "Showing n of m assigned issues"
+    when the shown count changes while a filter is active, and on the change that clears one. It is
+    silent at first paint.
+  - **The builder's calls the owner can reverse.** Cards build only their matching rows rather than
+    hiding rows (the same on screen; it keeps the last-row hairline, arrow-key movement and the key
+    column right). The menu uses the app's popover shadow, not the drawing's literal. The key column
+    measures over the visible rows, so its width can change with the filter.
+  - **Open with the owner.** (1) A stopped run that kept no time leaves "Logged today" the moment it
+    stops; one that kept time stays and is judged by the entries read. (2) A stored *Logged today*
+    is not applied until the entries are read, and not at all while that read fails. (3) The
+    nothing-matches line can show beside a visible error card. (4) The dimmed zero choices (opacity .5, as
+    drawn) fall below the 4.5:1 text floor: dark, label 4.76:1 and count 2.74:1; light, label 3.45:1
+    and count 2.26:1, against the panel ground.
 
 ## Week
 
@@ -243,6 +291,9 @@ with no account id has no avatar, and a missing author reads "Anonymous".
 - In every card, a header cell and the cells beneath it share one left edge, and every instance card
   has a header row. **Worth an end-to-end assertion rather than an eye.**
 - Controls are vertically centred in their rows and the row height is unchanged from a text-only row.
+- The Today filter narrows only the assigned cards, combines OR inside a section and AND across them,
+  shows its choice as a cue that cannot be missed, keeps the choice and ignores a stale one, and
+  places the cards afresh when it changes, never hiding an error card.
 - Tooltips are not clipped by any ancestor, including inside a scrolling region.
 - No typed character is used as an icon anywhere in the app; warning and failed no longer share a
   shape.

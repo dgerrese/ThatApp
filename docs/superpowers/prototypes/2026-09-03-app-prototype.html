@@ -438,6 +438,25 @@
   .tnote .lnk { color: var(--pri); font-weight: 700; display: inline-flex; align-items: center; gap: 3px; }
   .cap { font-size: 10.5px; opacity: .64; margin-top: 10px; line-height: 1.7; }
   .cap b { color: oklch(0.80 0.13 85); }
+  /* #25: the Today filter. The menu form of today-filter-menu-v3; its chip form was rejected. */
+  .m-filter { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
+  .m-filter, .m-cue, .m-menu .tbtn { flex: none; white-space: nowrap; }
+  .m-clear { background: none; border: 0; color: var(--pri); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 0 4px; }
+  .m-menu { position: relative; display: inline-block; }
+  .m-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 220px; background: var(--raised); border: 1px solid var(--edge);
+           border-radius: var(--r-md); padding: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.45), 0 18px 40px -16px rgba(0,0,0,.7); display: flex; flex-direction: column; }
+  .m-pop[hidden] { display: none; }
+  .m-sect { font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-muted); padding: 8px 10px 4px; }
+  .m-sect ~ .m-sect { border-top: 1px solid var(--edge); margin-top: 4px; padding-top: 10px; }
+  .m-menu .tbtn.m-active { color: var(--ink); background: color-mix(in oklab, var(--pri) 16%, transparent); }
+  .m-pop label { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-sm); font-size: 14px; cursor: pointer; }
+  .m-pop label:hover { background: var(--hover); }
+  .m-pop label.m-zero { opacity: .5; }
+  .m-pop label .m-n { margin-left: auto; font-family: 'Chivo Mono', monospace; color: var(--ink-muted); font-size: 13px; }
+  .m-pop .m-popfoot { border-top: 1px solid var(--edge); margin-top: 4px; padding: 6px 4px 2px; display: flex; justify-content: flex-end; }
+  .m-cue { font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
+  .m-none { padding: 14px 4px; font-size: 14px; color: var(--ink-muted); }
+  .pt.light .m-pop { box-shadow: 0 6px 16px -8px rgba(0,0,0,.12); }
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -500,6 +519,12 @@
       <div class="pageh" style="margin-top:20px">
         <h3>Assigned issues</h3>
         <button class="tbtn" aria-label="Refresh"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><use href="#p-refresh"/></svg><span>Refresh</span></button>
+<span class="m-filter" id="m-filter">
+  <span class="m-menu" id="m-menu">
+    <button class="tbtn" id="m-menubtn" aria-haspopup="true" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16l-6.2 7.3v5.4l-3.6 1.8v-7.2Z"/></svg><span id="m-menulabel">Filter</span></button>
+    <span class="m-pop" id="m-pop" hidden></span>
+  </span>
+</span><span class="m-cue" id="m-cue"></span>
         <span class="sp"></span><span class="field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#p-search"/></svg>
   <input placeholder="Search all instances">
   <div class="results"><div class="rrows">
@@ -921,4 +946,95 @@
       now.textContent = light ? 'Showing light' : 'Showing dark';
     });
   })();
+</script>
+
+<script>
+(function () {
+  var sel = { status: {}, inst: {}, today: false };
+  var ORDER = ['To Do', 'In Progress', 'In Review', 'Blocked'];
+  function cards() { return ALL || Array.prototype.slice.call(document.querySelectorAll('#v-today .instgrid .inst')); }
+  function instOf(card) { var g = card.querySelector('.grouph'); return g ? g.childNodes[1].textContent.trim() : ''; }
+  function statusOf(tr) { var c = tr.querySelector('.c-status'); return c ? c.textContent.trim() : ''; }
+  function todayOf(tr) { var f = tr.querySelector('.c-today .fig'); return f && f.textContent.trim() !== '0:00'; }
+  function on(group) { return Object.keys(sel[group]).filter(function (k) { return sel[group][k]; }); }
+  function passes(card, tr, except) {
+    var st = on('status'), ins = on('inst');
+    if (except !== 'inst' && ins.length && ins.indexOf(instOf(card)) < 0) return false;
+    if (except !== 'status' && st.length && st.indexOf(statusOf(tr)) < 0) return false;
+    if (except !== 'today' && sel.today && !todayOf(tr)) return false;
+    return true;
+  }
+  function n(kind, allKeys) {
+    var c = {};
+    (allKeys || []).forEach(function (k) { c[k] = 0; });
+    cards().forEach(function (card) { card.querySelectorAll('.tbl tbody tr').forEach(function (tr) {
+      if (!passes(card, tr, kind)) return;
+      var k = kind === 'status' ? statusOf(tr) : kind === 'inst' ? instOf(card) : (todayOf(tr) ? 'yes' : 'no');
+      c[k] = (c[k] || 0) + 1; }); });
+    return c;
+  }
+  var ALL = null, STACKS = null;
+  function repack() {
+    STACKS.forEach(function (st) { while (st.firstChild) st.removeChild(st.firstChild); });
+    var h = [0, 0];
+    ALL.forEach(function (card) {
+      if (card.hidden) { STACKS[0].appendChild(card); return; }
+      var i = h[0] <= h[1] ? 0 : 1;
+      STACKS[i].appendChild(card);
+      h[i] += card.offsetHeight + 16;
+    });
+  }
+  function count() { return on('status').length + on('inst').length + (sel.today ? 1 : 0); }
+  function apply() {
+    var st = on('status'), ins = on('inst'), shown = 0, total = 0;
+    cards().forEach(function (card) {
+      var trs = card.querySelectorAll('.tbl tbody tr'), vis = 0, cardOk = !ins.length || ins.indexOf(instOf(card)) >= 0;
+      trs.forEach(function (tr) {
+        var ok = cardOk && (!st.length || st.indexOf(statusOf(tr)) >= 0) && (!sel.today || todayOf(tr));
+        tr.hidden = !ok; if (ok) vis++; total++;
+      });
+      shown += vis;
+      card.hidden = !cardOk || (!vis && count() > 0);
+      card.querySelector('.grouph .n').textContent = (count() && cardOk ? vis + ' of ' + trs.length : trs.length) + ' issues';
+    });
+    if (ALL) repack();
+    var grid = document.querySelector('#v-today .instgrid'), empty = document.getElementById('m-empty');
+    if (!empty) { empty = document.createElement('p'); empty.id = 'm-empty'; empty.className = 'm-none'; grid.parentNode.insertBefore(empty, grid.nextSibling); }
+    empty.hidden = !(count() && !shown);
+    empty.innerHTML = 'No assigned issues match the filter. <button class="m-clear" id="m-clear2">Clear the filter</button>';
+    document.getElementById('m-clear2').onclick = function () { sel = { status: {}, inst: {}, today: false }; paint(); };
+    var cue = document.getElementById('m-cue');
+    cue.innerHTML = count() ? 'Showing ' + shown + ' of ' + total + ' &middot; <button class="m-clear" id="m-clearbtn">Clear</button>' : '';
+    if (count()) document.getElementById('m-clearbtn').onclick = function () { sel = { status: {}, inst: {}, today: false }; paint(); };
+    document.getElementById('m-menulabel').textContent = count() ? 'Filter · ' + count() : 'Filter';
+    document.getElementById('m-menubtn').classList.toggle('m-active', count() > 0);
+  }
+  function section(title, group, keys, counts) {
+    return '<span class="m-sect">' + title + '</span>' + keys.map(function (k) {
+      return '<label' + (counts[k] ? '' : ' class="m-zero"') + '><input type="checkbox" data-g="' + group + '" data-k="' + k + '"' + (sel[group][k] ? ' checked' : '') + '>' + k + '<span class="m-n">' + counts[k] + '</span></label>';
+    }).join('');
+  }
+  function paint() {
+    var pop = document.getElementById('m-pop');
+    var allStatus = ORDER.filter(function (s) { return cards().some(function (c) { return Array.prototype.some.call(c.querySelectorAll('.tbl tbody tr'), function (tr) { return statusOf(tr) === s; }); }); });
+    var allInst = cards().map(instOf);
+    var sc = n('status', allStatus), ic = n('inst', allInst), tc = n('today');
+    pop.innerHTML =
+      section('Status', 'status', allStatus, sc) +
+      section('Instance', 'inst', allInst, ic) +
+      '<span class="m-sect">Today</span><label><input type="checkbox" data-today' + (sel.today ? ' checked' : '') + '>Logged today<span class="m-n">' + (tc.yes || 0) + '</span></label>' +
+      '<span class="m-popfoot"><button class="m-clear" data-clear>Clear all</button></span>';
+    pop.querySelectorAll('input[data-g]').forEach(function (i) { i.onchange = function () { sel[i.dataset.g][i.dataset.k] = i.checked; paint(); pop.hidden = false; }; });
+    pop.querySelector('input[data-today]').onchange = function (e) { sel.today = e.target.checked; paint(); pop.hidden = false; };
+    pop.querySelector('[data-clear]').onclick = function () { sel = { status: {}, inst: {}, today: false }; paint(); pop.hidden = false; };
+    apply();
+  }
+  window.addEventListener('load', function () {
+    var btn = document.getElementById('m-menubtn'), pop = document.getElementById('m-pop');
+    ALL = Array.prototype.slice.call(document.querySelectorAll('#v-today .instgrid .inst'));
+    STACKS = Array.prototype.slice.call(document.querySelectorAll('#v-today .instgrid > .stack'));
+    btn.onclick = function () { pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); };
+    paint();
+  });
+})();
 </script>
