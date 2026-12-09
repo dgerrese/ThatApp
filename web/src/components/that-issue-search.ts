@@ -590,14 +590,7 @@ export class ThatIssueSearch extends HTMLElement {
     const controls = [
       ...(rowEls[answer.row]?.querySelectorAll<HTMLElement>("[data-control-index]") ?? []),
     ];
-    const vertical = event.key === "ArrowDown" || event.key === "ArrowUp";
-    const sourceValue = vertical && from !== "input" ? from.value : undefined;
-    const matched =
-      sourceValue === undefined
-        ? undefined
-        : controls.find((control) => control.dataset.controlIndex === sourceValue);
-
-    (matched ?? controls[answer.column])?.focus();
+    controls[answer.column]?.focus();
   }
 
   /** Grouped by instance in first-seen order, since the search endpoint fans
