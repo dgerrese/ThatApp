@@ -119,6 +119,8 @@ async function askHowToStop(
   await confirmStop(
     shown.instanceId,
     shown.issueKey,
+    shown.instanceName,
+    shown.instancePosition,
     nextIssueKey,
     elapsedSeconds,
     async (choice) => {

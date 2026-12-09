@@ -221,9 +221,11 @@ POST    /api/instances
 PATCH   /api/instances/:id
 DELETE  /api/instances/:id
 POST    /api/instances/:id/test          verify credentials against Jira
+GET     /api/instances/:id/image?src=    one description image, fetched with the instance's credentials; own site or gateway prefix only (#14)
 
 GET     /api/issues                      assigned issues, all instances, fanned out
 GET     /api/issues/search?q=            issue search, all instances, fanned out
+GET     /api/issues/:instanceId/:key     one ticket's details, read live from Jira; refreshes its issue_cache row (#14)
 
 GET     /api/pins
 POST    /api/pins

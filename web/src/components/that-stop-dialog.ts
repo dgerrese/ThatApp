@@ -5,6 +5,7 @@ import "./that-estimate";
 import { ApiError, listEstimates } from "../api";
 import { fieldFigure, roundedSeconds } from "../duration";
 import { estimateFor } from "../estimate";
+import { markDetailsKey } from "../ticket-key";
 import type { Rounding, StopChoice, TicketEstimate } from "../types";
 import type { ThatDialogBlocks } from "./that-dialog-blocks";
 import type { ThatEstimate } from "./that-estimate";
@@ -28,6 +29,8 @@ import {
 export class ThatStopDialog extends HTMLElement {
   instanceId = 0;
   issueKey = "";
+  instanceName = "";
+  instancePosition = 0;
   nextIssueKey: string | undefined;
   elapsed: () => number = () => 0;
   commit: (choice: StopChoice) => Promise<void> = () => Promise.resolve();
@@ -71,6 +74,12 @@ export class ThatStopDialog extends HTMLElement {
     const key = document.createElement("span");
     key.className = "that-key that-tnum";
     key.textContent = this.issueKey;
+    markDetailsKey(key, {
+      instanceId: this.instanceId,
+      issueKey: this.issueKey,
+      instanceName: this.instanceName,
+      instancePosition: this.instancePosition,
+    });
     const ran = document.createElement("span");
     ran.className = "that-tnum font-mono";
     line.append(key, " ran ", ran);
@@ -211,6 +220,8 @@ customElements.define("that-stop-dialog", ThatStopDialog);
 export function confirmStop(
   instanceId: number,
   issueKey: string,
+  instanceName: string,
+  instancePosition: number,
   nextIssueKey: string | undefined,
   elapsed: () => number,
   commit: (choice: StopChoice) => Promise<void>,
@@ -218,6 +229,8 @@ export function confirmStop(
   const element = document.createElement("that-stop-dialog") as ThatStopDialog;
   element.instanceId = instanceId;
   element.issueKey = issueKey;
+  element.instanceName = instanceName;
+  element.instancePosition = instancePosition;
   element.nextIssueKey = nextIssueKey;
   element.elapsed = elapsed;
   element.commit = commit;

@@ -194,6 +194,21 @@
   background: oklch(0.7 0.13 var(--h));
 }
 
+/* A rule, not a token, for the reason .that-dot gives: --h must resolve on the element. */
+.that-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: light-dark(oklch(0.6 0.13 var(--h) / 0.18), oklch(0.72 0.12 var(--h) / 0.32));
+  color: light-dark(oklch(0.42 0.12 var(--h)), oklch(0.86 0.08 var(--h)));
+}
+
 /* The instance split's bar. Each segment wears the same hue as the dot beside
    its figure, because it is the same identity — but it is sized by the time it
    stands for, so the fixed 7px square of .that-dot cannot be reused for it. */
@@ -552,4 +567,67 @@ that-stop-dialog that-estimate {
   width: 8px;
   height: 8px;
   border-radius: 2px;
+}
+
+/* #14: the details modal. */
+.that-status-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--color-ink-muted) 18%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+}
+/* The drawing's bar sits flush in its cell; the host's own mt-2.5 is for the dialogs. */
+dd > that-estimate {
+  margin-top: 0;
+}
+
+/* Jira's own HTML, which carries no classes to style. Preflight strips list
+   markers and heading sizes, so what the description needs is put back here. */
+.that-rich {
+  max-width: 72ch;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--color-ink);
+}
+.that-rich p {
+  margin: 0 0 10px;
+}
+.that-rich ol,
+.that-rich ul {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.that-rich ol {
+  list-style: decimal;
+}
+.that-rich ul {
+  list-style: disc;
+}
+.that-rich a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.that-rich code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: color-mix(in oklab, var(--color-ink-muted) 16%, transparent);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.that-rich pre {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  overflow-x: auto;
+}
+.that-rich pre code {
+  background: none;
+  padding: 0;
+}
+.that-rich img {
+  max-width: 100%;
+  height: auto;
 }

@@ -39,6 +39,8 @@ export const ICON_NAMES = [
   "plug",
   "check",
   "weekend",
+  "layout-beside",
+  "layout-above",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -114,6 +116,9 @@ const PATHS: Record<IconName, string> = {
   weekend:
     '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18"/>' +
     '<path d="M7 13v4M10.5 13v4M14 13v4"/><path d="M17.5 13v4" stroke-dasharray="1 2.2"/>',
+  // #14's details modal: the layout toggle, drawn in v6. Each shows the layout it switches to.
+  "layout-beside": '<rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M14.5 4.5v15"/>',
+  "layout-above": '<rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M4 9.5h16"/>',
 };
 
 /**

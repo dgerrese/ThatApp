@@ -8,6 +8,7 @@ import type {
   ExpectedTimer,
   Instance,
   InstanceDraft,
+  IssueDetails,
   IssueHit,
   IssueSearchResponse,
   IssuesResponse,
@@ -165,6 +166,16 @@ export async function lookUpIssue(
   const { results } = await searchIssues(issueKey, signal);
 
   return results.find((hit) => hit.instanceId === instanceId && hit.key === issueKey);
+}
+
+export function getIssueDetails(
+  instanceId: number,
+  issueKey: string,
+  signal: AbortSignal,
+): Promise<IssueDetails> {
+  return request<IssueDetails>(`/api/issues/${instanceId}/${encodeURIComponent(issueKey)}`, {
+    signal,
+  });
 }
 
 /**

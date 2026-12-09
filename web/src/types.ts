@@ -289,3 +289,23 @@ export interface TicketEstimate {
   inJiraSeconds: number;
   notPushedSeconds: number;
 }
+
+export interface IssueDetails {
+  instanceId: number;
+  issueKey: string;
+  summary: string;
+  status: string;
+  priority: string;
+  reporter: { accountId: string; displayName: string } | null;
+  descriptionHtml: string;
+  siteUrl: string;
+  url: string;
+}
+
+export interface DetailsTicket {
+  instanceId: number;
+  issueKey: string;
+  instanceName: string;
+  instancePosition?: number;
+  summary?: string;
+}

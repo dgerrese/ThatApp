@@ -118,7 +118,7 @@ test("an issue key links to Jira, and a row with no site URL does not", async ({
   const plainKey = page.getByText("MIGR-3");
   await expect(plainKey).not.toHaveAttribute("title");
   await plainKey.hover();
-  await expect(page.locator("that-tooltip", { hasText: "open in Jira" })).toBeHidden();
+  await expect(page.locator("that-tooltip", { hasText: "show details" })).toBeHidden();
 });
 
 test("an instance with nothing assigned says so", async ({ page }) => {
@@ -605,9 +605,9 @@ test("the loading line sits inside a that-card", async ({ page }) => {
 });
 
 /** T12, updated by CB#143: the key link no longer carries a native title —
- *  it carries the app's own that-tooltip instead, reading "open in Jira",
+ *  it carries the app's own that-tooltip instead, reading "show details",
  *  on hover and on focus. */
-test("a ticket key link carries the app's tooltip reading \"open in Jira\", not a native title", async ({
+test("a ticket key link carries the app's tooltip reading \"show details\", not a native title", async ({
   page,
 }) => {
   await stubIssues(page, [group(1, "Work", [workIssue])]);
@@ -616,7 +616,7 @@ test("a ticket key link carries the app's tooltip reading \"open in Jira\", not 
   const key = page.getByRole("link", { name: "WORK-412" });
   await expect(key).not.toHaveAttribute("title");
 
-  const tooltip = page.locator("that-tooltip", { hasText: "open in Jira" });
+  const tooltip = page.locator("that-tooltip", { hasText: "show details" });
   await expect(tooltip).toBeHidden();
 
   await key.hover();

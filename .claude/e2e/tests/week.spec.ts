@@ -1295,7 +1295,7 @@ test("the ticket key opens the issue in Jira, ink-muted at rest and full ink on 
 /** CB#143: the grid's own key link drops its native title for the app's own
  *  tooltip, the same treatment the week arrows already get (see "the week
  *  arrows carry the drawn popover rather than a native title" above). */
-test("the ticket key carries a tooltip reading exactly \"open in Jira\", not a native title", async ({
+test("the ticket key carries a tooltip reading exactly \"show details\", not a native title", async ({
   page,
 }) => {
   await openWeek(page, {
@@ -1307,7 +1307,7 @@ test("the ticket key carries a tooltip reading exactly \"open in Jira\", not a n
   const key = ticketRow(page, "RIDGE-1").locator(".that-key");
   await expect(key).not.toHaveAttribute("title");
 
-  const tooltip = page.locator("that-tooltip", { hasText: "open in Jira" });
+  const tooltip = page.locator("that-tooltip", { hasText: "show details" });
   await expect(tooltip).toBeHidden();
 
   await key.hover();
@@ -1325,7 +1325,7 @@ test("the ticket key carries a tooltip reading exactly \"open in Jira\", not a n
  * link to, so its row's key stays plain text rather than a dead anchor —
  * the same rule Today's own keyLabel already follows.
  */
-test("a key from an instance with no site URL renders as plain text", async ({ page }) => {
+test("a key from an instance with no site URL is a button, not a link", async ({ page }) => {
   await openWeek(page, {
     [THIS_WEEK]: rollup(THIS_WEEK, [
       row("RIDGE-1", [{ at: 0, seconds: 3600, pushState: "pushed" }], 1, ""),
@@ -1337,11 +1337,11 @@ test("a key from an instance with no site URL renders as plain text", async ({ p
   const tagName = await key.evaluate((element) => element.tagName);
   expect(tagName).toBe("SPAN");
 
-  // Owner, 2026-09-25: an unlinked key gets no tooltip at all, native or
-  // drawn — there is nowhere for it to send anyone.
+  // #14: it still opens the details modal, so it is a button with the tooltip.
+  await expect(key).toHaveAttribute("role", "button");
   await expect(key).not.toHaveAttribute("title");
   await key.hover();
-  await expect(page.locator("that-tooltip", { hasText: "open in Jira" })).toBeHidden();
+  await expect(page.locator("that-tooltip", { hasText: "show details" })).toBeVisible();
 });
 
 /**
@@ -2263,7 +2263,7 @@ test.describe("Week's own search", () => {
   // CB#143: the search panel's own key link drops its native title for the
   // app's own tooltip, the same treatment search.spec.ts's own test gives
   // Today's copy of this component.
-  test("the search result's key link carries a tooltip reading exactly \"open in Jira\", not a native title", async ({
+  test("the search result's key link carries a tooltip reading exactly \"show details\", not a native title", async ({
     page,
   }) => {
     await openWeek(page, { [THIS_WEEK]: rollup(THIS_WEEK, []) });
@@ -2283,7 +2283,7 @@ test.describe("Week's own search", () => {
     // hasText, not :popover-open: the row's own summary carries a cut-text
     // tooltip too (CB#143) — this scopes to the key's own tooltip by its fixed
     // text regardless of whether the summary is also cut.
-    const tooltip = page.locator("that-issue-search that-tooltip", { hasText: "open in Jira" });
+    const tooltip = page.locator("that-issue-search that-tooltip", { hasText: "show details" });
 
     await key.hover();
     await expect(tooltip).toBeVisible();

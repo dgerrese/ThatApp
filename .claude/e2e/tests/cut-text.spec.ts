@@ -97,7 +97,7 @@ test("a cut summary in a Today row shows its full text on hover", async ({ page 
 // Owner, 2026-09-25: the Today row's own summary is its own tab stop now
 // rather than following the key link's focus. It used to follow the key link
 // so a keyboard user reached it too, but that opened both this tooltip and
-// the key's own "open in Jira" one at once, and below ~900px the summary's
+// the key's own "show details" one at once, and below ~900px the summary's
 // covered the key's.
 test("a Today row's key focus shows only the key's own tooltip, not the cut summary's", async ({
   page,
@@ -113,13 +113,13 @@ test("a Today row's key focus shows only the key's own tooltip, not the cut summ
   await page.mouse.move(0, 0);
   await page.keyboard.press("Shift+Tab");
   await expect(key).toBeFocused();
-  await expect(page.locator("that-tooltip", { hasText: "open in Jira" })).toBeVisible();
+  await expect(page.locator("that-tooltip", { hasText: "show details" })).toBeVisible();
   await expect(page.locator("that-tooltip", { hasText: longSummary })).toBeHidden();
 });
 
 // At the same viewport this file already uses (900px) where the owner saw the
 // collision: exactly one tooltip on screen, the key's own.
-test("at 900px, focusing a cut-summary row's key shows exactly one tooltip: open in Jira", async ({
+test("at 900px, focusing a cut-summary row's key shows exactly one tooltip: show details", async ({
   page,
 }) => {
   await stubIssues(page, [group(1, "Work", [issue("WORK-1", longSummary)])]);
@@ -128,7 +128,7 @@ test("at 900px, focusing a cut-summary row's key shows exactly one tooltip: open
 
   const visible = page.locator("that-tooltip:visible");
   await expect(visible).toHaveCount(1);
-  await expect(visible).toHaveText("open in Jira");
+  await expect(visible).toHaveText("show details");
 });
 
 // Task 9 (CB#143): the summary is its own tab stop now, reached by tabbing off
@@ -144,7 +144,7 @@ test("tabbing from a Today row's key link reaches the cut summary and shows its 
   const summary = page.getByText(longSummary, { exact: true }).first();
   await expect(summary).toBeFocused();
   await expect(page.locator("that-tooltip", { hasText: longSummary })).toBeVisible();
-  await expect(page.locator("that-tooltip", { hasText: "open in Jira" })).toBeHidden();
+  await expect(page.locator("that-tooltip", { hasText: "show details" })).toBeHidden();
 });
 
 test("a Today summary that is not cut shows no tooltip on hover or focus", async ({ page }) => {
@@ -210,7 +210,7 @@ test("a failure note that is not cut is still a Tab stop and opens nothing", asy
   await expect(page.locator("that-tooltip:visible")).toHaveCount(0);
 });
 
-// The key link's focus opens only the key's own "open in Jira": the summary
+// The key link's focus opens only the key's own "show details": the summary
 // and the failure note are Tab stops of their own (CB#143 task 9, CB#236), each
 // opening its tooltip on its own focus. Both are cut here, so the only thing
 // that could open them on the key's focus is wiring that must not exist.
@@ -231,7 +231,7 @@ test("focusing a pinned row's key link shows only the key's own tooltip, neither
   await page.mouse.move(0, 0);
   await page.keyboard.press("Shift+Tab");
   await expect(key).toBeFocused();
-  await expect(page.locator("that-tooltip", { hasText: "open in Jira" })).toBeVisible();
+  await expect(page.locator("that-tooltip", { hasText: "show details" })).toBeVisible();
   await expect(page.locator("that-tooltip", { hasText: longSummary })).toBeHidden();
   await expect(page.locator("that-tooltip", { hasText: longFailure })).toBeHidden();
 });
@@ -457,7 +457,7 @@ test("a short comment and \"No comment\" are Tab stops that open nothing", async
 });
 
 // The instance name is the dialog's first Tab stop, so the one real key that
-// reaches it is Shift+Tab from Close (CB#217's rule, run backwards).
+// reaches it is Shift+Tab from the key beside it (CB#217's rule, run backwards).
 test("a cut dialog instance name is its own Tab stop and opens only its own tooltip", async ({
   page,
 }) => {
@@ -467,7 +467,7 @@ test("a cut dialog instance name is its own Tab stop and opens only its own tool
   await openDialog(page);
 
   const dialog = page.locator("that-entry-dialog");
-  await dialog.getByRole("button", { name: "Close" }).focus();
+  await dialog.locator(".that-key").focus();
   await page.mouse.move(0, 0);
   await page.keyboard.press("Shift+Tab");
   await expect(dialog.locator('[id^="that-entry-dialog-instance-"]')).toBeFocused();

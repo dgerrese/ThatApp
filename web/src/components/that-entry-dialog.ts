@@ -21,6 +21,7 @@ import { longDay, totalFigure } from "../format";
 import { iconMarkup } from "../icons";
 import { paintInstanceDot } from "../instance-hue";
 import { PUSH_MARKS, countsInTotals, knownPushState, type PushMark } from "../push-marks";
+import { markDetailsKey } from "../ticket-key";
 import type { Entry, TicketEstimate } from "../types";
 import type { ThatDialogBlocks } from "./that-dialog-blocks";
 import type { ThatDuration } from "./that-duration";
@@ -234,6 +235,15 @@ export class ThatEntryDialog extends HTMLElement {
     const key = document.createElement("span");
     key.className = "that-key that-tnum text-ink-muted shrink-0";
     key.textContent = ticket.issueKey;
+    markDetailsKey(key, {
+      instanceId: ticket.instanceId,
+      issueKey: ticket.issueKey,
+      instanceName: ticket.instanceName,
+      ...(ticket.instancePosition === undefined
+        ? {}
+        : { instancePosition: ticket.instancePosition }),
+      ...(ticket.summary === "" ? {} : { summary: ticket.summary }),
+    });
 
     heading.append(instance, separator, key);
 

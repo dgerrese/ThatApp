@@ -1253,6 +1253,7 @@ function instanceSection(group: InstanceIssues, position: number, pins: Pin[]): 
     row.setAttribute("url", issue.url);
     row.setAttribute("instance-id", String(group.id));
     row.setAttribute("instance-name", group.name);
+    row.setAttribute("details-position", String(position));
     table.body.append(row);
   }
   section.append(table);
