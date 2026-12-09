@@ -194,6 +194,21 @@
   background: oklch(0.7 0.13 var(--h));
 }
 
+/* A rule, not a token, for the reason .that-dot gives: --h must resolve on the element. */
+.that-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: light-dark(oklch(0.6 0.13 var(--h) / 0.18), oklch(0.72 0.12 var(--h) / 0.32));
+  color: light-dark(oklch(0.42 0.12 var(--h)), oklch(0.86 0.08 var(--h)));
+}
+
 /* The instance split's bar. Each segment wears the same hue as the dot beside
    its figure, because it is the same identity — but it is sized by the time it
    stands for, so the fixed 7px square of .that-dot cannot be reused for it. */
