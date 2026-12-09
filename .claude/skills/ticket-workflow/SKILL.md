@@ -94,7 +94,7 @@ running* or *is not in the initial design*. Two consequences that catch most mis
 
 - **The design of record's own tickets are not enhancements.** The 13-ticket sequence *is* the
   initial design, so CB#8, CB#10, CB#11 and [#6](https://github.com/dgerrese/ThatApp/issues/6) carry no type. Neither does a ticket that builds
-  something the visual design language already specifies, such as the phone layout. Building what
+  something the visual design language already specifies. Building what
   was designed is not an addition to it.
 - **The axis is about the product.** A test-rig change, a formatting gate, a refactor or an API
   reference document is not an addition to the app, whatever else it is. Those stay untyped.

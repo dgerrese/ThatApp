@@ -31,7 +31,10 @@ These come from the project owner. They are not preferences and not open to rein
 - **Browser support is Firefox and Chromium.** Firefox is the primary target — it is what the owner
   uses — with Chromium covered for occasional switching. **Safari and WebKit are an explicit
   non-goal**, not an unaddressed gap: do not raise them as missing coverage, and do not add WebKit
-  to the e2e matrix. This also means the phone in ticket 13 is an Android device.
+  to the e2e matrix.
+- **Phones are not supported** (owner, 2026-12-08). There is no phone layout, and phones do not
+  reach the app at all. #6 and #9 were closed as not planned and the Phone milestone was deleted, so
+  do not raise a phone layout or LAN access from a phone as a gap.
 - **One issue, one branch, one pull request.** Project-design changes are the one exception — see
   *Workflow*. A branch cut from another open branch gets a pull request based on that branch, not
   `main`. The `ticket-workflow` skill covers stacking.
