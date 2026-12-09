@@ -89,7 +89,7 @@ function choiceLabel(choice: Choice): HTMLLabelElement {
   const label = document.createElement("label");
   label.className =
     "hover:bg-hover flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-base" +
-    (choice.count === 0 ? " opacity-50" : "");
+    (choice.count === 0 ? " text-ink-muted" : "");
   const box = document.createElement("input");
   box.type = "checkbox";
   box.checked = choice.checked;
@@ -204,10 +204,12 @@ export function paintFilterMenu(parts: FilterMenuParts, model: FilterMenuModel):
   parts.panel.replaceChildren(...sections, foot);
 }
 
-function boxOf(panel: HTMLElement, choice: Choice): HTMLInputElement | null {
-  return panel.querySelector<HTMLInputElement>(
-    `input[data-section="${choice.section}"][data-value="${choice.value}"]`,
-  );
+/** Matches on the data attributes rather than through a selector: a status can hold any text. */
+function boxFor(panel: HTMLElement, section: string, value: string): HTMLInputElement | null {
+  for (const box of panel.querySelectorAll<HTMLInputElement>("input[data-section]")) {
+    if (box.dataset["section"] === section && box.dataset["value"] === value) return box;
+  }
+  return null;
 }
 
 /** The same options as last time, so update what changed and leave every element where it is. */
@@ -215,11 +217,11 @@ function patchFilterMenu(parts: FilterMenuParts, model: FilterMenuModel): void {
   paintChrome(parts, model);
   for (const { choices } of sectionsOf(model)) {
     for (const choice of choices) {
-      const box = boxOf(parts.panel, choice);
+      const box = boxFor(parts.panel, choice.section, choice.value);
       if (!box) continue;
       box.checked = choice.checked;
       const label = box.closest("label");
-      label?.classList.toggle("opacity-50", choice.count === 0);
+      label?.classList.toggle("text-ink-muted", choice.count === 0);
       const count = label?.querySelector(".font-mono");
       if (count) count.textContent = String(choice.count);
     }
@@ -310,11 +312,7 @@ export function mountFilterMenu(host: HTMLElement): {
         const value = inside?.dataset["value"];
         rebuilding = true;
         paintFilterMenu(parts, next);
-        const same = section
-          ? panel.querySelector<HTMLElement>(
-              `[data-section="${section}"][data-value="${value ?? ""}"]`,
-            )
-          : null;
+        const same = section ? boxFor(panel, section, value ?? "") : null;
         if (inside) (same ?? button).focus();
         rebuilding = false;
         list = nextList;

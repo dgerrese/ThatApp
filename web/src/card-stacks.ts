@@ -42,16 +42,15 @@ export interface StackedCard extends CardHeight {
 
 /**
  * What placeInStacks is given: the visible cards only, since a hidden one takes no room in a
- * stack, and an empty memory when `restart` is set — a filter change places the cards afresh.
+ * stack. A filter change empties `remembered` before this is called (arrangeCards).
  */
 export function placementArgs(
   cards: readonly StackedCard[],
   remembered: ReadonlyMap<number, Stack>,
-  restart: boolean,
 ): { cards: CardHeight[]; remembered: Map<number, Stack> } {
   return {
     cards: cards.filter((card) => !card.hidden).map(({ id, height }) => ({ id, height })),
-    remembered: restart ? new Map() : new Map(remembered),
+    remembered: new Map(remembered),
   };
 }
 

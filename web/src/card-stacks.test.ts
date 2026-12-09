@@ -99,20 +99,15 @@ void test("placementArgs", async (t) => {
   const stacked = (...hidden: boolean[]): StackedCard[] =>
     hidden.map((h, index) => ({ id: index + 1, height: 100 * (index + 1), hidden: h }));
 
-  await t.test("a filter change starts over", () => {
-    const got = placementArgs(stacked(false), new Map([[1, "right"]]), true);
-    assert.equal(got.remembered.size, 0);
-  });
-
   await t.test("any other redraw keeps it, as a copy", () => {
     const remembered = new Map<number, Stack>([[1, "right"]]);
-    const got = placementArgs(stacked(false), remembered, false);
+    const got = placementArgs(stacked(false), remembered);
     assert.equal(got.remembered.get(1), "right");
     assert.notEqual(got.remembered, remembered);
   });
 
   await t.test("a hidden card is not placed", () => {
-    const got = placementArgs(stacked(true, false, false), new Map(), false);
+    const got = placementArgs(stacked(true, false, false), new Map());
     assert.deepEqual(
       got.cards.map((card) => card.id),
       [2, 3],
@@ -120,7 +115,7 @@ void test("placementArgs", async (t) => {
   });
 
   await t.test("order and height are kept, and nothing else is passed on", () => {
-    const got = placementArgs(stacked(false, false), new Map(), false);
+    const got = placementArgs(stacked(false, false), new Map());
     assert.deepEqual(got.cards, [
       { id: 1, height: 100 },
       { id: 2, height: 200 },
@@ -133,7 +128,7 @@ void test("placementArgs", async (t) => {
       { id: 2, height: 150, hidden: false },
       { id: 3, height: 60, hidden: false },
     ];
-    const args = placementArgs(hidden, new Map([[2, "right"]]), true);
+    const args = placementArgs(hidden, new Map());
     const placed = placeInStacks(args.cards, args.remembered);
     assert.deepEqual([placed.get(2), placed.get(3), placed.has(1)], ["left", "right", false]);
   });

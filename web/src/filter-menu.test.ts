@@ -118,10 +118,15 @@ void test("the sections, their choices and their counts", () => {
 void test("a choice with a count of zero is dimmed and still enabled", () => {
   const { parts } = painted(modelFor({ ...NO_FILTER, instances: [2] }, 1, 2));
   const label = labelFor(parts.panel, "in progress");
-  assert.equal(label.classList.contains("opacity-50"), true);
+  assert.equal(
+    label.classList.contains("opacity-50"),
+    false,
+    "50% opacity fails the text contrast floor",
+  );
+  assert.equal(label.classList.contains("text-ink-muted"), true);
   assert.equal(label.querySelector(".font-mono")?.textContent, "0");
   assert.equal(label.querySelector("input")?.disabled, false);
-  assert.equal(labelFor(parts.panel, "to do").classList.contains("opacity-50"), false);
+  assert.equal(labelFor(parts.panel, "to do").classList.contains("text-ink-muted"), false);
 });
 
 void test("an active choice tints the button and fills the cue", () => {
@@ -318,4 +323,43 @@ void test("the live region announces a change while filtering, never the first p
   assert.equal(live(), "Showing 5 of 5 assigned issues");
   menu.paint(modelFor(NO_FILTER, 0, 4));
   assert.equal(live(), "Showing 5 of 5 assigned issues", "a Refresh with no filter is silent");
+});
+
+void test("a status with a quote and a backslash is patched and keeps focus", () => {
+  const odd = 'Say "hi" \\ now';
+  const rows = (second: string): FilterInstance[] => [
+    {
+      id: 1,
+      name: "Alpha",
+      failed: false,
+      rows: [
+        { key: "A-1", status: odd, loggedToday: false },
+        { key: "A-2", status: second, loggedToday: false },
+      ],
+    },
+  ];
+  const model = (list: FilterInstance[]): FilterMenuModel => ({
+    options: filterOptions(list),
+    counts: countChoices(list, NO_FILTER),
+    choice: NO_FILTER,
+    active: 0,
+    shown: 2,
+    total: 2,
+    loggedKnown: true,
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const menu = mountFilterMenu(host);
+  menu.paint(model(rows("To Do")));
+  host.querySelector("button")?.click();
+  const oddBox = () =>
+    [...host.querySelectorAll<HTMLInputElement>("input[data-value]")].find(
+      (box) => box.dataset["value"] === odd.toLowerCase(),
+    );
+  assert.ok(oddBox(), "a box for the odd status");
+  oddBox()?.focus();
+  menu.paint(model(rows("To Do")));
+  assert.equal(document.activeElement === oddBox(), true, "patched in place");
+  menu.paint(model(rows("In Review")));
+  assert.equal(document.activeElement === oddBox(), true, "focus survives a rebuild");
 });

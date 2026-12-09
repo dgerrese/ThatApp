@@ -339,8 +339,14 @@ test("sections combine, and an option with nothing to show is dimmed", async ({ 
   await openToday(page);
   await choose(page, /^In Review/, /^Bravo/);
   await expect.poll(() => shownKeys(page)).toEqual(["BRAVO-1"]);
+  // Dimmed by colour, never by opacity: 50% of either ink falls under the 4.5:1 text floor.
   const progress = page.locator("label", { hasText: /^In Progress/ });
-  await expect(progress).toHaveCSS("opacity", "0.5");
+  const muted = await page
+    .getByRole("button", { name: /^Refresh/ })
+    .evaluate((el) => getComputedStyle(el).color);
+  await expect(progress).toHaveCSS("opacity", "1");
+  await expect(progress).toHaveCSS("color", muted);
+  await expect(progress.locator(".font-mono")).toHaveCSS("color", muted);
   await expect(optionCount(page, /^In Progress/)).toHaveText("0");
 
   await box(page, /^In Review/).uncheck();
@@ -675,6 +681,53 @@ test("stopping a timer that logs time keeps the row and moves no card", async ({
   expect(await shownKeys(page)).toEqual(["ALPHA-3", "BRAVO-1"]);
   expect(await placement(page, "Alpha", "Bravo")).toEqual(before);
   expect(await page.evaluate(() => (window as unknown as { rebuilt: number }).rebuilt)).toBeLessThanOrEqual(1);
+});
+
+test("switching the run moves no card and keeps the row the stop logged", async ({ page }) => {
+  const store = await stubToday(page, { groups: instances(2, 2), entries: [entry(1, 2, "BRAVO-1", 600)], pins: [] });
+  store.running = runningSince(1, "ALPHA-1");
+  await page.route("**/api/timer/start", async (route) => {
+    const body = route.request().postDataJSON() as { instanceId: number; issueKey: string };
+    const stopped = entry(900, 1, "ALPHA-1", 900);
+    store.entries.push(stopped);
+    store.running = runningSince(body.instanceId, body.issueKey);
+    await route.fulfill({
+      status: 200,
+      json: {
+        running: {
+          instanceId: body.instanceId,
+          instanceName: NAMES[body.instanceId - 1] ?? "",
+          instancePosition: body.instanceId - 1,
+          issueKey: body.issueKey,
+          startedAt: store.running.startedAt,
+        },
+        stopped,
+        discarded: false,
+      },
+    });
+  });
+  await seed(page, LOGGED_ONLY);
+  await openToday(page);
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-1", "BRAVO-1"]);
+  await page.evaluate(() => {
+    Object.assign(window, { batches: 0 });
+    new MutationObserver((records) => {
+      const added = records.some((record) =>
+        [...record.addedNodes].some((node) => node instanceof HTMLElement && node.tagName === "SECTION"),
+      );
+      if (added) Object.assign(window, { batches: (window as unknown as { batches: number }).batches + 1 });
+    }).observe(document.querySelector("section[aria-labelledby='today-assigned']") ?? document.body, {
+      childList: true,
+      subtree: true,
+    });
+  });
+
+  await page.locator("that-ticket-row[key='BRAVO-1']").getByRole("button", { name: "start timer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Log \d/ }).first().click();
+  await expect(page.locator("that-ticket-row[key='ALPHA-1'] td.c-today")).toContainText("0:15");
+  // Alpha's run stays "logged today" through the switch: no redraw may drop it and bring it back.
+  expect(await page.evaluate(() => (window as unknown as { batches: number }).batches)).toBe(0);
+  expect(await placement(page, "Alpha", "Bravo")).toEqual(["Alpha:left", "Bravo:right"]);
 });
 
 async function logTime(page: Page, key: string): Promise<void> {

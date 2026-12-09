@@ -548,11 +548,11 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // (rail.ts's paintFigures); the instance tallies need the same treatment,
   // since paintTotals otherwise only runs off an entries read and a tick is
   // neither a start, a stop nor a switch.
-  // A start or a switch can only add a row, so it re-applies the filter. A stop does not: its
-  // `setRunning(null)` lands before the entries announcement, so a re-apply here would read the
-  // old totals and the cards would move twice. The entries path takes a stopped row out. A stop
-  // that keeps no time announces no entries change, so a re-apply runs once the stop's own
-  // synchronous announcement has had its chance: without it the row would stay for good.
+  // Any change of run re-applies the filter, but never synchronously: `setRunning` lands before
+  // the entries announcement, so a re-apply here would read the old totals (a stop or a switch
+  // keeps seconds that have not reached them yet) and the cards would move twice. A microtask
+  // lets the stop's own synchronous announcement go first; a start or a run that kept no time
+  // announces nothing, so the re-apply then runs by itself.
   const runKey = (): string => {
     const run = currentTimer();
     return run ? totalKey(run.instanceId, run.issueKey) : "";
@@ -561,16 +561,12 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   const stopTimerListening = onTimerChanged(() => {
     paintInstanceTallies(regions);
     const run = runKey();
-    const started = run !== "" && run !== lastRun;
-    const stopped = run === "" && lastRun !== "";
+    if (run === lastRun) return;
     lastRun = run;
-    if (started) reapplyFilter(regions);
-    if (stopped) {
-      entriesAnnounced = false;
-      queueMicrotask(() => {
-        if (!entriesAnnounced) reapplyFilter(regions);
-      });
-    }
+    entriesAnnounced = false;
+    queueMicrotask(() => {
+      if (!entriesAnnounced) reapplyFilter(regions);
+    });
   });
   registerTeardown(stopTimerListening);
 
@@ -603,6 +599,7 @@ async function refreshTotals(regions: Regions, fresh?: Entry[]): Promise<void> {
     try {
       ({ entries } = await listEntries());
     } catch {
+      reapplyFilter(regions);
       return;
     }
     if (mine !== regions.totalsEpoch) return;
@@ -1392,7 +1389,6 @@ function arrangeCards(regions: Regions, restart = false): void {
       hidden: card.element.hidden,
     })),
     regions.stackOf,
-    restart,
   );
   regions.stackOf = placeInStacks(args.cards, args.remembered);
   moveIntoStack(
