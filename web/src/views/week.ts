@@ -1,8 +1,9 @@
 import "../components/that-alert";
+import "../components/that-estimate-mini";
 import "../components/that-issue-search";
 
 import { alertFor, messageOf } from "../alert";
-import { createPin, fetchWeek, getWeek, lookUpIssue } from "../api";
+import { createPin, fetchWeek, getWeek, listEstimates, lookUpIssue } from "../api";
 import { openEntryDialog } from "../components/that-entry-dialog";
 import type { IssueSearchConfig, ThatIssueSearch } from "../components/that-issue-search";
 import { announceEntriesChanged, onEntriesChanged } from "../entries-changed";
@@ -17,7 +18,7 @@ import type { RegisterTeardown } from "../router";
 import { enableRowArrowKeys } from "../table-keys";
 import { toast } from "../toast";
 import { toolbarButton } from "../toolbar-button";
-import type { IssueHit, WeekRollup, WeekRow } from "../types";
+import type { IssueHit, TicketEstimate, WeekRollup, WeekRow } from "../types";
 import { failuresIn, noFailures, ticketKey, weekGrid, weekendHasTime } from "../week-grid";
 import type { Failures } from "../week-grid";
 import { weekLabel } from "../week-label";
@@ -285,6 +286,12 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // painted nothing yet to compare against.
   let painted: { rollup: string; failures: string } | null = null;
 
+  // The last figures read, by ticketKey. A read whose figures fail keeps these
+  // rather than painting the rows barless, and every repaint draws from them.
+  let estimates: ReadonlyMap<string, TicketEstimate> = new Map();
+  const signatureOf = (painting: WeekRollup): string =>
+    JSON.stringify([painting, [...estimates.values()]]);
+
   // Decision 3, second and settled pass: an add lasts until the view is
   // left, full stop. The key stays here for the life of this mount — nothing
   // ever drops one, and mergeRows puts the row back the moment the rollup no
@@ -373,7 +380,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   function repaint(rollup: WeekRollup, marked: Failures): void {
     const painting = paintingFor(rollup);
     paintWeek(painting, marked);
-    painted = { rollup: JSON.stringify(painting), failures: failuresKey(marked) };
+    painted = { rollup: signatureOf(painting), failures: failuresKey(marked) };
   }
 
   /** Paints an already-merged rollup — see `paintingFor`. Used by a genuine
@@ -415,7 +422,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
             );
           }
         },
-        { loading: new Set(inFlight.keys()), hideWeekend: hidden },
+        { loading: new Set(inFlight.keys()), hideWeekend: hidden, estimates },
       ),
     );
   }
@@ -459,8 +466,10 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     const mine = ++epoch;
 
     let rollup: WeekRollup;
+    let figures: TicketEstimate[] | null;
     try {
-      rollup = await getWeek(showing);
+      // ponytail: the grid waits for the figures; the store answers locally. Paint-first if that stops holding.
+      [rollup, figures] = await Promise.all([getWeek(showing), listEstimates().catch(() => null)]);
     } catch (error) {
       if (mine !== epoch) return null;
       // A first read that fails leaves nothing to navigate by — and
@@ -501,8 +510,11 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     lastRollup = rollup;
     lastMarked = marked;
 
+    if (figures !== null) {
+      estimates = new Map(figures.map((f) => [ticketKey(f.instanceId, f.issueKey), f]));
+    }
     const painting = paintingFor(rollup);
-    const signature = { rollup: JSON.stringify(painting), failures: failuresKey(marked) };
+    const signature = { rollup: signatureOf(painting), failures: failuresKey(marked) };
     if (
       painted === null ||
       painted.rollup !== signature.rollup ||

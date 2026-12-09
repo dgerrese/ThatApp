@@ -560,3 +560,104 @@ test.describe("Today's rows draw the small bar", () => {
     await expect(trigger).toBeFocused();
   });
 });
+
+test.describe("Week's rows draw the small bar", () => {
+  const START = "2026-09-07";
+  const cells = (seconds: number) =>
+    Array.from({ length: 7 }, (_, i) => ({
+      seconds: i === 0 ? seconds : 0,
+      pushState: i === 0 && seconds > 0 ? "pushed" : null,
+    }));
+  const weekRow = (key: string) => ({
+    instanceId: 1,
+    instanceName: "Ridgeline",
+    instancePosition: 0,
+    issueKey: key,
+    summary: `Summary of ${key}`,
+    url: `https://work.atlassian.net/browse/${key}`,
+    cells: cells(2 * H),
+    seconds: 2 * H,
+  });
+
+  async function openWeek(page: Page, estimates: () => Figures[] | number): Promise<void> {
+    await page.route("**/api/estimates", (route) => {
+      const answer = estimates();
+      if (typeof answer === "number") {
+        return route.fulfill({ status: answer, json: { code: "x", message: "no" } });
+      }
+
+      return route.fulfill({ status: 200, json: { estimates: answer } });
+    });
+    await page.route("**/api/entries**", (route) =>
+      route.fulfill({ status: 200, json: { today: START, entries: [] } }),
+    );
+    await page.route("**/api/week**", (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          start: START,
+          end: "2026-09-13",
+          prevStart: "2026-08-31",
+          nextStart: "2026-09-14",
+          weekNumber: 37,
+          days: [0, 1, 2, 3, 4, 5, 6].map((i) => ({
+            day: `2026-09-${String(7 + i).padStart(2, "0")}`,
+            seconds: i === 0 ? 4 * H : 0,
+            pushState: i === 0 ? "pushed" : null,
+          })),
+          rows: [weekRow("WORK-412"), weekRow("WORK-413")],
+          seconds: 4 * H,
+        },
+      }),
+    );
+    await page.goto("/week");
+  }
+
+  const totalCell = (page: Page, key: string): Locator =>
+    page.locator("tbody tr", { hasText: key }).locator("td").last();
+  const weekMini = (page: Page, key: string): Locator =>
+    totalCell(page, key).locator("that-estimate-mini [tabindex='0']");
+
+  test("Week's bar sits beneath the row total, right-aligned with it", async ({ page }) => {
+    await openWeek(page, () => [figures(4.5 * H, H)]);
+    const mini = weekMini(page, "WORK-412");
+    await expect(mini).toBeVisible();
+    await expect(weekMini(page, "WORK-413")).toHaveCount(0);
+
+    const cell = totalCell(page, "WORK-412");
+    const figure = await cell.evaluate((td) => {
+      const range = document.createRange();
+      range.selectNodeContents(td.firstChild as Node);
+      const box = range.getBoundingClientRect();
+
+      return { right: box.right, bottom: box.bottom };
+    });
+    const bar = await cell.locator("that-estimate-mini").boundingBox();
+    const row = await page.locator("tbody tr", { hasText: "WORK-412" }).boundingBox();
+    if (bar === null || row === null) throw new Error("no box");
+    expect(Math.abs(bar.x + bar.width - figure.right)).toBeLessThanOrEqual(1);
+    expect(bar.width).toBe(72);
+    expect(bar.y).toBeGreaterThanOrEqual(figure.bottom);
+    expect(row.height).toBe(58);
+    await expect(mini).toHaveAttribute(
+      "aria-label",
+      "5h 30m logged, 2h 30m left of the 8h 00m estimate.",
+    );
+  });
+
+  test("new figures repaint the bar, and a failed read keeps the last ones", async ({ page }) => {
+    let answer: Figures[] | number = [figures(4.5 * H, H)];
+    await openWeek(page, () => answer);
+    const mini = weekMini(page, "WORK-412");
+    await expect(mini).toHaveAttribute("aria-label", /^5h 30m logged/);
+
+    answer = [figures(5 * H, H)];
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect(mini).toHaveAttribute("aria-label", /^6h 00m logged/);
+
+    answer = 500;
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
+    await expect(mini).toHaveAttribute("aria-label", /^6h 00m logged/);
+  });
+});

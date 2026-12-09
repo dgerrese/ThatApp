@@ -4,7 +4,14 @@ import type { EntryTicket } from "./components/that-entry-dialog.ts";
 import { totalFigure } from "./format.ts";
 import { paintInstanceDot } from "./instance-hue.ts";
 import { PUSH_MARKS, knownPushState, type PushMark } from "./push-marks.ts";
-import type { PushResponse, WeekCell, WeekDay, WeekRollup, WeekRow } from "./types.ts";
+import type {
+  PushResponse,
+  TicketEstimate,
+  WeekCell,
+  WeekDay,
+  WeekRollup,
+  WeekRow,
+} from "./types.ts";
 import { dayHeading, weekLabel } from "./week-label.ts";
 
 /**
@@ -32,6 +39,8 @@ export interface GridOptions {
   loading?: ReadonlySet<string>;
   /** The owner's choice; the grid ignores it when the weekend holds time. */
   hideWeekend?: boolean;
+  /** The store's figures by `ticketKey`; a row whose ticket has an estimate draws the small bar. */
+  estimates?: ReadonlyMap<string, TicketEstimate>;
 }
 
 /** "Time" includes a zero-second pending delete and a push failure, so no weekend mark is ever hidden. */
@@ -170,7 +179,7 @@ function gridTable(
   rollup: WeekRollup,
   failures: Failures,
   openEntry: (ticket: EntryTicket) => void,
-  { loading = new Set(), hideWeekend = false }: GridOptions,
+  { loading = new Set(), hideWeekend = false, estimates = new Map() }: GridOptions,
 ): HTMLTableElement {
   const table = document.createElement("table");
   // that-tnum on the table, so every figure under it is tabular — figures that
@@ -233,7 +242,9 @@ function gridTable(
       const failed = failures.cells.has(cellKey(row.instanceId, row.issueKey, day));
       tr.append(ticketCell(row, index, day, cell, failed, openEntry));
     });
-    tr.append(totalCell(row.seconds, false));
+    tr.append(
+      totalCell(row.seconds, false, estimates.get(ticketKey(row.instanceId, row.issueKey))),
+    );
     body.append(tr);
   }
 
@@ -498,12 +509,22 @@ function dayTotal(day: WeekDay, failed: boolean, isFirst = false): HTMLTableCell
  * all, which is exactly what decision 1 replaces: a transient row search adds
  * reaches this before anything is logged into it.
  */
-function totalCell(seconds: number, foot: boolean): HTMLTableCellElement {
+function totalCell(seconds: number, foot: boolean, figures?: TicketEstimate): HTMLTableCellElement {
   const td = document.createElement("td");
   const gap = foot ? "pl-[10px] py-3" : "pl-[18px] h-[58px]";
   const empty = seconds === 0;
   td.className = `${gap} text-right align-middle font-mono font-bold ${empty ? "text-ink-muted" : ""}`;
   td.textContent = empty ? "—" : totalFigure(seconds);
+  if (figures !== undefined && figures.estimateSeconds !== null) {
+    const mini = document.createElement("that-estimate-mini");
+    // The drawing's m-under-t: 72px, right-aligned beneath the figure. The inner span's own
+    // margin and padding are the Today row's; ! beats the unlayered .est-mini rule.
+    mini.className = "mt-[5px] ml-auto block w-[72px] [&_.est-mini]:m-0! [&_.est-mini]:py-[2px]!";
+    mini.setAttribute("estimate", String(figures.estimateSeconds));
+    mini.setAttribute("logged", String(figures.inJiraSeconds + figures.notPushedSeconds));
+    mini.setAttribute("anchor", "end");
+    td.append(mini);
+  }
 
   return td;
 }
