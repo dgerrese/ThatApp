@@ -392,6 +392,17 @@ test("the description is sanitised", async ({ page }) => {
   expect(evil).toEqual([]);
 });
 
+test("data attributes do not survive the sanitiser, so a description cannot open a details modal", async ({
+  page,
+}) => {
+  const m = await openWith(page, '<span id="trap" data-details-key="X-1">x</span>');
+  const rich = m.locator(".that-rich");
+  await expect(rich).toContainText("x");
+  await expect(m.locator("[data-details-key]")).toHaveCount(0);
+  await rich.getByText("x", { exact: true }).click();
+  await expect(page.locator("that-ticket-details")).toHaveCount(1);
+});
+
 test("elements the sanitiser does not know keep their text", async ({ page }) => {
   const m = await openWith(
     page,
