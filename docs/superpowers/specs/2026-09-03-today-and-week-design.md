@@ -71,9 +71,10 @@ which is the whole thing the spacing rule exists to prevent.
 
 - **Pinned is a page heading**, level with *Assigned issues*. They are two sections of one list.
 - **Refresh is an icon button beside the title**, not a text button at the far right.
-- **The key is the link**, not the summary, and it brightens to full ink on hover rather than
-  underlining. This is unchanged from the first edition and was re-confirmed on 2026-09-03 after the
-  prototype briefly had it the other way round.
+- **The key is the control**, not the summary, and it brightens to full ink on hover rather than
+  underlining. This was re-confirmed on 2026-09-03 after the prototype briefly had it the other way
+  round. Since #14 a plain click on it opens the ticket's details modal, and a Ctrl, Meta, Shift or
+  middle click still follows the link to Jira. The tooltip reads "show details".
 - **Every row carries a pin control** in a trailing column: pin when unpinned, crossed pin when
   pinned. Tooltips read exactly `pin ticket` and `unpin ticket`, and the control keeps an
   `aria-label` independent of the tooltip.
@@ -128,6 +129,69 @@ field, and plus, hairline seams between the three, radius on the outside corners
 taking the focus ring rather than the input. Then the comment field, which takes all the slack, and
 the submit holding the right edge. There is no explanatory line — a new entry gets an unpushed marker,
 which says the same thing where it matters.
+
+## The ticket details modal
+
+Added by #14. The drawing is `ticket-details-modal-v6`, and the prototype carries it in both layouts:
+click RIDGE-5301's key in Today's table. The prototype leaves out Comments, which belong to #34.
+
+**What it shows.** The instance dot and name, the key, "Open in Jira" and Close on one line, then the
+summary as the title. Beneath: status, reporter (a 22px avatar and the name), priority, the estimate,
+and the description as Jira renders it. The estimate is #27's 9px bar with its line and legend, here
+reading "1h 30m left of the 8h 00m estimate". It is not the drawing's 6px two-part bar. The
+description is sanitised in the browser (`Element.setHTML`, with a remove list), its links open in a
+new tab, and its images load through an instance-scoped proxy that fetches only from the instance's
+own site or its own gateway prefix. A browser without `setHTML` shows the description as plain text.
+
+**Two layouts.**
+
+| | Width | Details | Toggle |
+| --- | --- | --- | --- |
+| A, one column | 680px | A row of four fields above the description | The right end of the details row |
+| B, details beside | 920px | A 260px column to the right, with a left border | The top-right corner of that column (`top: -6px; right: -8px`) |
+
+The toggle is a 34px icon button, and its tooltip sits below, anchored to its end. It reads "show
+details beside" in A and "show details above" in B. The choice is kept per browser in
+`localStorage["ticket-details-layout"]` (A is the default), and storage that throws means the default.
+The sheet is capped at the viewport height less 64px. The body scrolls inside the sheet and the header
+stays put. In B the description column scrolls and the details column scrolls only if it must.
+
+**Opening it.** Every ticket key in the app is a control that opens the modal: the Today, Week and
+search keys, the keys in both dialogs and the rail's. A plain click opens it. A Ctrl, Meta, Shift or
+middle click is left alone, so a key that links to Jira still opens Jira in a new tab. A key with no
+URL, because the instance has no site, is a tab stop and also opens the modal with Enter or Space.
+The modal stacks over the entries dialog and the stop dialog, and closing it returns focus to the key
+that opened it where that key still exists.
+
+**Loading and failure.** While loading, the header shows the instance, the key and the summary the
+caller had (the rail has none), with no "Open in Jira" and no toggle, and the body reads "Loading…".
+On failure the body shows an error alert, "Could not read {KEY}: {message}", with a Retry button.
+An empty description reads "No description." and a missing reporter or priority reads "—".
+
+**Keyboard.** The modal is a native `<dialog>` opened with `showModal()`, so Escape closes it and focus
+is trapped. Focus starts on Close. The toggle is a real button.
+
+**Builder's calls, for the owner to see.**
+
+- A key with no URL shows the "show details" tooltip. This reverses the 2026-09-25 rule that an
+  unlinked key has no tooltip, and Down onto a row with no URL now lands on the key. The table-key
+  keyboard expectations in `table-keys.spec.ts` changed with it.
+- The tooltip on every key is "show details". Nothing in the app now says that Ctrl-click reaches Jira.
+- The instance dot shows in the header from every opener, including the rail and the search.
+- The avatar hue is hashed from the reporter's account id, so it differs from the drawing's fixed 300.
+  A reporter with no account id gets no avatar.
+- The sheet is a native `<dialog>` on the browser's top layer, with the app's scrim, not the drawing's
+  `.m-overlay`.
+
+**Open with the owner (build and drawing differ).**
+
+- The estimate bar is 9px (#27), not the drawing's 6px.
+- Links in the description keep the primary colour with an underline, for accessibility. The drawing
+  does not underline them. The owner has not ruled on this.
+- The status chip is `rounded-sm`, 4px, which equals the drawing's `--r-sm`.
+- There is no Comments section until #34.
+- After a Close or Escape, the Close button's hover wash can show on first paint because focus starts
+  on it.
 
 ## Acceptance criteria
 

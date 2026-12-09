@@ -174,6 +174,20 @@ the console. The hue must go in a declaration on the element itself:
 
 This is why the instance dot is a rule in `styles.css` rather than a Tailwind colour utility.
 
+## Avatars
+
+A round avatar marks a person, so far only the reporter in the ticket details modal (#14).
+
+- **The hue** is one of 12, 30 degrees apart, from an FNV-1a 32-bit hash of the account id, `% 12 * 30`.
+- **The two formulas**, from `.that-avatar`, with `--h` set on the element for the reason the instance dot gives:
+  - light: background `oklch(0.6 0.13 H / 0.18)`, initials `oklch(0.42 0.12 H)`
+  - dark: background `oklch(0.72 0.12 H / 0.32)`, initials `oklch(0.86 0.08 H)`
+- **The size** is 22px, with 10px bold initials.
+- **Avatar hues are not instance hues.** They appear only on round avatars, and the instance rules do not
+  apply to them: the 25 degree spacing from the reserved role hues does not hold, so an avatar can sit
+  near primary, running, not-pushed or failed. The washed fill and the initials keep an avatar from
+  reading as a state dot.
+
 ## Type
 
 **Space Grotesk**, self-hosted. It is a variable face and one file covers the range: Google serves
@@ -310,8 +324,9 @@ are two lists: padding the short one to suit the long one spends width the summa
 
 **A row key never wears the primary.** It is `--color-ink-muted` whether it links or not, and takes
 a colour only when it carries state — the failed tone on one Jira refused. A key permanently in magenta would compete with exactly those signals on
-exactly that element, and the primary is identity rather than state. A linked key declares itself by
-darkening to `--color-ink` on hover instead of by colour.
+exactly that element, and the primary is identity rather than state. A key declares itself a control by
+darkening to `--color-ink` on hover instead of by colour, and its tooltip reads "show details", because
+a plain click opens the ticket's details (#14) and only a Ctrl, Meta or middle click opens Jira.
 
 **This rule used to name the running tone as a second example, and it contradicted the role table
 above**, which reserves the running tone for "the live timer and its stop control, and nothing
