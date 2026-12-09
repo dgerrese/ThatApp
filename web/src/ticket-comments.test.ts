@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 
@@ -14,6 +14,12 @@ import {
 } from "./ticket-comments.ts";
 
 const dom = new Window();
+const saved = {
+  document: globalThis.document,
+  DOMParser: globalThis.DOMParser,
+  Element: globalThis.Element,
+};
+after(() => Object.assign(globalThis, saved));
 Object.assign(globalThis, {
   document: dom.document,
   DOMParser: dom.DOMParser,
@@ -115,7 +121,7 @@ test("ten of fourteen: heading with count, ten comments in order, the older butt
   const section = mount();
   const { n, on } = calls();
   paintComments(section, loaded(many(14, 5), 14), ctx, on);
-  assert.equal(text(section, "h3"), "Comments10 of 14");
+  assert.equal(text(section, "h3"), "Comments 10 of 14");
   assert.equal(text(section, "h3 span"), "10 of 14");
   assert.deepEqual(
     Array.from(section.querySelectorAll("li")).map((li) => li.getAttribute("data-comment-id")),

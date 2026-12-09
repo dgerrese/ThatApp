@@ -126,7 +126,8 @@ export function paintComments(
   } else {
     const count = countLabel(state.comments.length, state.total);
     if (count !== "") {
-      heading.append(el("span", "ml-1.5 tracking-normal normal-case font-normal", count));
+      // The space text node gives the heading its accessible name "Comments 10 of 14"; ml-px tops it up to the drawing's 6px.
+      heading.append(" ", el("span", "ml-px tracking-normal normal-case font-normal", count));
     }
     if (state.comments.length === 0) {
       parts.push(el("p", MUTED, "No comments."));
