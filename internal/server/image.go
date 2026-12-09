@@ -106,7 +106,9 @@ func imageTarget(inst store.Instance, src string) (string, error) {
 }
 
 // handleGetImage proxies one description image with the instance's
-// credentials, from the instance's own site or gateway prefix only.
+// credentials, from the instance's own site or gateway prefix only. A path on
+// the gateway that is not an attachment is fetched with credentials as is; what
+// comes back is bounded by the image-type allowlist in Client.Image, not by the path.
 func (s *Server) handleGetImage(w http.ResponseWriter, r *http.Request) {
 	id, ok := idFromPath(w, r, "no such instance")
 	if !ok {
@@ -130,18 +132,18 @@ func (s *Server) handleGetImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	target, err := imageTarget(*inst, src)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "image_not_allowed", "that image is not on this instance")
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), issueFetchTimeout)
 	defer cancel()
 
 	client, err := s.clients.forInstance(ctx, inst)
 	if err != nil {
 		writeInstanceError(w, err)
-		return
-	}
-
-	target, err := imageTarget(*inst, src)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "image_not_allowed", "that image is not on this instance")
 		return
 	}
 

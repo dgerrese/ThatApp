@@ -185,6 +185,22 @@ func TestGetImage(t *testing.T) {
 		})
 	}
 
+	t.Run("a refused src answers before the credentials are opened", func(t *testing.T) {
+		srv, db, _ := newServerWithStore(t)
+		if _, err := db.CreateInstance(t.Context(), store.InstanceInput{
+			Name: "Broken", SiteURL: site.URL, APIBaseURL: gateway.URL + "/ex/jira/c1",
+			Email: "me@example.com", TokenEnc: []byte("not sealed"),
+		}); err != nil {
+			t.Fatalf("creating the instance: %v", err)
+		}
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/instances/1/image?src="+url.QueryEscape("https://evil.example/x.png"), nil))
+
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "image_not_allowed") {
+			t.Errorf("got %d %s, want 400 image_not_allowed", rec.Code, rec.Body)
+		}
+	})
+
 	t.Run("unknown instance", func(t *testing.T) {
 		srv, _, _ := newServerWithStore(t)
 		rec := httptest.NewRecorder()

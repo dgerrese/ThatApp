@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/dgerrese/ThatApp/internal/store"
 )
 
 func TestGetIssueDetails(t *testing.T) {
@@ -141,4 +143,37 @@ func TestGetIssueDetailsRefusals(t *testing.T) {
 			t.Errorf("search answered %q; the details route swallowed it", got.Code)
 		}
 	})
+}
+
+// Jira is the source of truth: a ticket that lost its estimate clears the
+// cached one rather than keeping a stale figure.
+func TestGetIssueDetailsClearsAStaleCachedEstimate(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	jira := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"key":"NW-812","fields":{"summary":"S","status":{"name":"To Do"}},"renderedFields":{}}`))
+	}))
+	t.Cleanup(jira.Close)
+	inst := seedInstance(t, db, sealer, "Ridgeline", "https://x.atlassian.net", jira.URL)
+
+	stale, spent := 28800, 3600
+	if err := db.CacheIssues(t.Context(), []store.CachedIssue{{
+		InstanceID: inst.ID, IssueKey: "NW-812", Summary: "S",
+		OriginalEstimateSeconds: &stale, TimeSpentSeconds: &spent,
+	}}); err != nil {
+		t.Fatalf("seeding the cache: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/issues/1/NW-812", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body %s", rec.Code, rec.Body)
+	}
+
+	cached, err := db.CachedIssues(t.Context())
+	if err != nil || len(cached) != 1 {
+		t.Fatalf("cached = %+v, err %v", cached, err)
+	}
+	if c := cached[0]; c.OriginalEstimateSeconds != nil || c.TimeSpentSeconds == nil || *c.TimeSpentSeconds != 0 {
+		t.Errorf("cached estimate/spent = %v/%v, want nil/0", c.OriginalEstimateSeconds, c.TimeSpentSeconds)
+	}
 }
