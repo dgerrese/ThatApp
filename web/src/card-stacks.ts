@@ -36,6 +36,25 @@ export function placeInStacks(
   return placement;
 }
 
+export interface StackedCard extends CardHeight {
+  hidden: boolean;
+}
+
+/**
+ * What placeInStacks is given: the visible cards only, since a hidden one takes no room in a
+ * stack, and an empty memory when `restart` is set — a filter change places the cards afresh.
+ */
+export function placementArgs(
+  cards: readonly StackedCard[],
+  remembered: ReadonlyMap<number, Stack>,
+  restart: boolean,
+): { cards: CardHeight[]; remembered: Map<number, Stack> } {
+  return {
+    cards: cards.filter((card) => !card.hidden).map(({ id, height }) => ({ id, height })),
+    remembered: restart ? new Map() : new Map(remembered),
+  };
+}
+
 /** True while the results grid draws two columns. The 80rem container query in its class decides;
  *  this reads the verdict rather than restating the number. */
 export function showsTwoStacks(grid: HTMLElement): boolean {

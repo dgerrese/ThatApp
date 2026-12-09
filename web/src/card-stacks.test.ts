@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { placeInStacks, type CardHeight, type Stack } from "./card-stacks.ts";
+import {
+  placeInStacks,
+  placementArgs,
+  type CardHeight,
+  type Stack,
+  type StackedCard,
+} from "./card-stacks.ts";
 
 /** Cards with ids 1… in instance order, of the given heights. */
 function cards(...heights: number[]): CardHeight[] {
@@ -87,4 +93,48 @@ void test("placeInStacks", async (t) => {
       assert.equal(got.size, c.cards.length, "the placement holds a card that is not on screen");
     });
   }
+});
+
+void test("placementArgs", async (t) => {
+  const stacked = (...hidden: boolean[]): StackedCard[] =>
+    hidden.map((h, index) => ({ id: index + 1, height: 100 * (index + 1), hidden: h }));
+
+  await t.test("a filter change starts over", () => {
+    const got = placementArgs(stacked(false), new Map([[1, "right"]]), true);
+    assert.equal(got.remembered.size, 0);
+  });
+
+  await t.test("any other redraw keeps it, as a copy", () => {
+    const remembered = new Map<number, Stack>([[1, "right"]]);
+    const got = placementArgs(stacked(false), remembered, false);
+    assert.equal(got.remembered.get(1), "right");
+    assert.notEqual(got.remembered, remembered);
+  });
+
+  await t.test("a hidden card is not placed", () => {
+    const got = placementArgs(stacked(true, false, false), new Map(), false);
+    assert.deepEqual(
+      got.cards.map((card) => card.id),
+      [2, 3],
+    );
+  });
+
+  await t.test("order and height are kept, and nothing else is passed on", () => {
+    const got = placementArgs(stacked(false, false), new Map(), false);
+    assert.deepEqual(got.cards, [
+      { id: 1, height: 100 },
+      { id: 2, height: 200 },
+    ]);
+  });
+
+  await t.test("a filter that hides the first of three heights places the rest afresh", () => {
+    const hidden: StackedCard[] = [
+      { id: 1, height: 400, hidden: true },
+      { id: 2, height: 150, hidden: false },
+      { id: 3, height: 60, hidden: false },
+    ];
+    const args = placementArgs(hidden, new Map([[2, "right"]]), true);
+    const placed = placeInStacks(args.cards, args.remembered);
+    assert.deepEqual([placed.get(2), placed.get(3), placed.has(1)], ["left", "right", false]);
+  });
 });

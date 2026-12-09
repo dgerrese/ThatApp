@@ -7,7 +7,13 @@ import "../components/that-table";
 import "../components/that-ticket-row";
 import "../components/that-timer";
 import { alignKeyColumn } from "../key-column";
-import { moveIntoStack, placeInStacks, showsTwoStacks, type Stack } from "../card-stacks";
+import {
+  moveIntoStack,
+  placeInStacks,
+  placementArgs,
+  showsTwoStacks,
+  type Stack,
+} from "../card-stacks";
 
 import { alertFor, messageOf } from "../alert";
 import {
@@ -97,7 +103,8 @@ interface Regions {
   /** The instance cards last rendered, in instance position order. */
   cards: StackCard[];
   /** Each instance's stack, kept across every redraw so that none moves a card. Empty when Today
-   *  opens, and emptied by Refresh — the only two moments placement starts over. */
+   *  opens, and emptied by Refresh and by a filter change — the only three moments placement
+   *  starts over. A hidden card drops out of it, so a card shown again is placed fresh. */
   stackOf: Map<number, Stack>;
   /** Whether the cards were last arranged in two stacks, so a resize acts only on a crossing. */
   twoStacks: boolean;
@@ -1120,7 +1127,11 @@ async function refreshEverything(regions: Regions, options?: { restack?: boolean
   }
 }
 
-function renderResponse(regions: Regions, response: IssuesResponse): void {
+function renderResponse(
+  regions: Regions,
+  response: IssuesResponse,
+  options?: { restack?: boolean },
+): void {
   if (regions.issuesFailed) {
     renderOffListSection(regions);
 
@@ -1163,7 +1174,7 @@ function renderResponse(regions: Regions, response: IssuesResponse): void {
   // are measured for their stacks, since the key column's width moves where a
   // summary wraps.
   alignKeyColumn(regions.results);
-  arrangeCards(regions);
+  arrangeCards(regions, options?.restack);
 
   paintTotals(regions);
   renderOffListSection(regions);
@@ -1175,7 +1186,7 @@ function renderResponse(regions: Regions, response: IssuesResponse): void {
  * Every card goes into the left stack first — that is the one column, and it is where a card is
  * measured at a column's width before it is placed.
  */
-function arrangeCards(regions: Regions): void {
+function arrangeCards(regions: Regions, restart = false): void {
   const [left, right] = regions.stacks;
   if (!left.isConnected) return;
 
@@ -1184,13 +1195,22 @@ function arrangeCards(regions: Regions): void {
     left,
     regions.cards.map((card) => card.element),
   );
+  // Before the one-column return: a restart at one column must still empty the memory, or a
+  // later widening would reuse the old stacks.
+  const gap = Number.parseFloat(getComputedStyle(left).rowGap) || 0;
+  const args = placementArgs(
+    regions.cards.map((card) => ({
+      id: card.id,
+      height: card.element.offsetHeight + gap,
+      hidden: card.element.hidden,
+    })),
+    regions.stackOf,
+    restart,
+  );
+  regions.stackOf = args.remembered;
   if (!regions.twoStacks) return;
 
-  const gap = Number.parseFloat(getComputedStyle(left).rowGap) || 0;
-  regions.stackOf = placeInStacks(
-    regions.cards.map((card) => ({ id: card.id, height: card.element.offsetHeight + gap })),
-    regions.stackOf,
-  );
+  regions.stackOf = placeInStacks(args.cards, args.remembered);
   moveIntoStack(
     right,
     regions.cards
