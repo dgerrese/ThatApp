@@ -32,7 +32,43 @@ further down is history and says otherwise in places.
 > a `#<n>` here is a GitHub number, and `CB#<n>` is a closed Codeberg item, linked to its archive
 > file in `docs/archive/codeberg/` where one exists. See *Decisions taken*.
 
-### 2026-12-08 — read this first
+### 2026-12-09 — read this first
+
+Day file: [`handoff/2026-12-09.md`](handoff/2026-12-09.md). **An autopilot run worked the board in
+milestone order** (the owner's word: "in order of progress and ability to finish them"), in the
+worktree `../ThatApp-autopilot` (`COMPOSE_PROJECT_NAME=thatapp-autopilot`, `THAT_PORT=8091`). The owner
+ended it with `eod` while #28 was being planned. **Nothing is merged; every pull request below waits
+on the owner.**
+
+- **Shipped, base `main`:** #87 → PR #91; #68 → PR #92; #27 → PR #95.
+- **Shipped, stacked (merge the parent first, then retarget the child to `main`):**
+  - #72 → PR #93 on #92.
+  - #81 → PR #94 on #82 (#23).
+  - **The Today stack:** #14 → PR #97 on #95; #34 → PR #98 on #97; #25 → PR #99 on #98.
+    **Merge order: #95 → #97 → #98 → #99.**
+- **Two checks only the owner can make, before merging** (each also an issue comment):
+  - #14 / PR #97: open one real ticket with a screenshot in its description; the image proxy's
+    URL shapes are unconfirmed. A refused image logs `image proxy: instance N refused src "…"`.
+  - #34 / PR #98: open one real ticket with more than 10 comments; Jira's `total` is unconfirmed.
+- **Parked on #14:** the modal's link colour (the mockup's own rules say primary; its frame renders
+  plain ink). The build keeps primary and underlined description links for accessibility.
+- **Every PR body lists its readings and forced differences for the owner.** The ones that change
+  rules from before: a key with no Jira URL is now a tab stop with a "show details" tooltip (reverses
+  two 2026-09-25 rules); zero-count filter choices dim by colour, not opacity (opacity failed 4.5:1).
+- **Merge risk with PR #80:** whichever lands second adds these routes to `docs/openapi.json`:
+  `GET /api/estimates` (#27), `GET /api/issues/{id}/{key}` and `GET /api/instances/{id}/image` (#14),
+  `GET /api/issues/{id}/{key}/comments` (#34).
+- **#28 is in progress** on `issue-28-instance-order`, stacked on #25's branch, pushed with no new
+  commits. **No plan is written yet**; the planner's research notes are in the day file verbatim.
+  Resume by writing the plan from them. **#33** (colour picker) waits for #28.
+- **New intake:** #96, a one-off Chromium failure in `cut-text.spec.ts:277` that did not reproduce in
+  60 runs.
+- **Run queue after the Today milestone** (not started): Hardening, Polish, Team reporting, UI
+  correctness, Day planning (last: #13 and #45 need refinement). A run starts only on the owner's word.
+- **This checkout's `./data/thatapp.db`** holds #27's `issue_cache` migration, so code without #27
+  does not boot on it until #95 merges.
+
+### 2026-12-08 — superseded where the 2026-12-09 entry says otherwise
 
 Day file: [`handoff/2026-12-08.md`](handoff/2026-12-08.md). **An autopilot run, still unfinished, works
 in the worktree `../ThatApp-autopilot`** (its `.env` sets `COMPOSE_PROJECT_NAME=thatapp-autopilot` and
