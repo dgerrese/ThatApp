@@ -23,7 +23,7 @@ session should not reopen, and when work stops mid-flight. The day's narrative g
 ---
 ## Where things stand
 
-**Verified on 2026-11-19**, against GitHub through `gh` rather than against local git — see
+**Verified on 2026-11-30**, against GitHub through `gh` rather than against local git — see
 *Environment notes* for why the two disagree. This ledger is the authority on status; the narrative
 further down is history and says otherwise in places.
 
@@ -32,7 +32,70 @@ further down is history and says otherwise in places.
 > a `#<n>` here is a GitHub number, and `CB#<n>` is a closed Codeberg item, linked to its archive
 > file in `docs/archive/codeberg/` where one exists. See *Decisions taken*.
 
-### 2026-11-20 — read this first
+### 2026-12-08 — read this first
+
+Day file: [`handoff/2026-12-08.md`](handoff/2026-12-08.md). **An autopilot run, still unfinished, works
+in the worktree `../ThatApp-autopilot`** (its `.env` sets `COMPOSE_PROJECT_NAME=thatapp-autopilot` and
+`THAT_PORT=8091`), because a refinement session held this checkout.
+
+- **Week view is shipped to stacked pull requests.** None is merged:
+  - #29 → #85, base `main`.
+  - #30 → #86, base #85's branch.
+  - #31 → #88, base #86's branch.
+
+  **The merge order is forced:** #85, then #86, then #88. Retarget each one to `main` after its parent
+  merges. #29 sat in UI correctness; the owner said yes to building it as a prerequisite.
+- **#27 is in progress on `issue-27-estimate`**, stacked on #88, pushed at `b3c6f8b`, with no pull
+  request yet.
+  - Tasks 1–9 of 13 are done and reviewed.
+  - **Task 10 is uncommitted in the worktree.** A signed snapshot is at
+    `refs/eod/2026-12-08/issue-27-estimate`.
+  - Resume from the day file's #27 section and the ledger
+    `../ThatApp-autopilot/.superpowers/sdd/2026-12-08-estimate/progress.md`.
+- **Next in the run:** #14 (on #27), then #34 (on #14), #25, #28 and #33 (Today), then #38–#42
+  (Team reporting). A run starts only on the owner's word.
+- **Merge risk with PR #80:** its `openapi_test.go` fails when a registered route is not in
+  `docs/openapi.json`. #27 adds `GET /api/estimates`, and #14 and Team reporting add more routes.
+  Whichever lands after #80 adds its routes there.
+- **Owner questions are parked on the PRs:**
+  - #86: the day columns narrow when the Ticket column grows.
+  - #85, #86 and #88: readings the owner may reverse.
+- **Refinement (session thatapp-58):**
+  - A new milestone, **Hardening**, holds #53, #54, #56, #58, #59, #60, #65 and #66.
+  - All the intakes are triaged and refined. #11, #16 and #35 are at `status/todo`.
+  - **Phones are not supported**: #6 and #9 are closed, the Phone milestone is deleted, and PR #89
+    puts the rule into `CLAUDE.md`.
+  - The decisions not to reopen are in the day file.
+  - #45 and #13 stay at `status/needs-refinement`.
+- **New intake from the run: #87**, a DNS-dependent flaky test in `internal/update`. It is now refined.
+
+### 2026-11-30 — still current where not superseded above
+
+Day file: [`handoff/2026-11-30.md`](handoff/2026-11-30.md). **"Team reporting" is refined end to end:
+[#38](https://github.com/dgerrese/ThatApp/issues/38)–[#42](https://github.com/dgerrese/ThatApp/issues/42) are all at `status/todo`**, in dependency order. Each body holds its decisions; do not reopen
+them. Three that change the 2026-11-04 design document, which each ticket must update when it ships:
+a sync is **manual only** and the copy keeps **two calendar years**; the team view shows **`hh:mm`, never
+decimal hours**; scope is **project or epic, not board**. The approved drawings are local to the owner's
+machine: `.superpowers/brainstorm/454716-1796051059/content/team-overview-colon.html`, built by
+`teammock.py` beside it.
+
+**An autopilot run shipped "Test and lint gates" to open pull requests**, all green on `Quality gate`,
+none stacked, none merged: #21 → #76, #22 → #77, #8 → #80, #23 → #82. #76 and #77 both edit the
+`Makefile` and merge cleanly in either order. **#24 needs no code**: 400 of 400 runs passed, and it
+waits at `status/todo` for the owner to close it. Open for the owner: the readings of stale criteria
+on #21 and #23, and #8's three decisions, each on its ticket and in its pull request. **`CLAUDE.md`
+still says the verify checks skip all of `docs/**`**; since #80 `docs/openapi.json` counts as code, so
+that line needs a `[Process]` pull request once #80 merges. New intakes: #79 (timer stop can answer
+500 after saving, put in "UI correctness") and #81 (the unused `that-app` alias, "Dev stack and CI").
+
+**The owner merged the 2026-11-20 run's #69–#71, #73, #74 and #78 on 2026-11-30.** Still waiting:
+`process-test-race-command` (#7's `CLAUDE.md` Commands line), pushed with no pull request; its change
+is not in `main`. Intakes #53–#68 were triaged into milestones on 2026-12-08 (see above).
+
+**The board on 2026-11-30 at end of day.** 26 at `status/todo`, 4 at `status/in-progress` (#8, #21,
+#22, #23), 6 at `status/needs-refinement`, 19 at `status/intake`, none blocked.
+
+### 2026-11-20 — superseded
 
 Day file: [`handoff/2026-11-20.md`](handoff/2026-11-20.md). **Dependabot's #1–#5 are merged**, on the
 owner's word, one at a time, each rebased on `main` and green on `Quality gate` first; no Dependabot
@@ -45,12 +108,9 @@ person reviews the cross-instance matches before saving. Mockups in
 `.superpowers/brainstorm/182485-1795174514/content/` (git-ignored). **The switch also gates #40's Team
 rail row** — recorded as a comment on [#40](https://github.com/dgerrese/ThatApp/issues/40), which its refinement must read.
 
-**An autopilot run shipped "Dev stack and CI"'s five tickets to open pull requests**, all green on
-`Quality gate`, none merged: #20 → #69, #7 → #70, #17 → #71, #26 → #74, and #19 → #73, **which is
-based on #69's branch** (merge #73 first, or retarget it once #69 merges). #70 and #71 both edit the
-`Dockerfile` dev stage, so the second to merge can conflict. #7's `CLAUDE.md` Commands line is on
-`process-test-race-command`, pushed with no pull request. The run worked in the worktree
-`../ThatApp-autopilot`, still on disk.
+**An autopilot run shipped "Dev stack and CI"'s five tickets** as #69, #70, #71, #73 and #74; all
+merged on 2026-11-30. The run worked in the worktree `../ThatApp-autopilot`, still on disk, clean,
+on the merged `issue-26-loopback-port`.
 
 **A second checkout shares the main directory's Docker stack unless told otherwise.**
 `docker-compose.yml` pins `name: thatapp`, so a worktree's `make down` drops the main directory's
@@ -58,10 +118,8 @@ volumes. Set `COMPOSE_PROJECT_NAME` and `THAT_PORT` in its `.env` before the fir
 `ticket-workflow` skill still says the directory name separates them; it is wrong on that point. On
 2026-11-20 this dropped the main directory's cache volumes, so its next `make up` is a cold start.
 
-**The board on 2026-11-20 at end of day.** 26 at `status/todo`, 5 at `status/in-progress` (the five
-above), 10 at `status/needs-refinement`, 17 at `status/intake`, none blocked. Intakes #53–#68 were
-filed at 11:00 with **no milestone**, which `CLAUDE.md` requires; #55 is the same change as #26 (PR
-#74). #72 is the run's own finding, in "Dev stack and CI".
+Intakes #53–#68 were filed at 11:00 with **no milestone**, which `CLAUDE.md` requires; #55 is the
+same change as #26 (PR #74). #72 is the run's own finding, in "Dev stack and CI".
 
 ### 2026-11-19 — superseded
 
