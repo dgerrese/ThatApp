@@ -546,8 +546,20 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   // (rail.ts's paintFigures); the instance tallies need the same treatment,
   // since paintTotals otherwise only runs off an entries read and a tick is
   // neither a start, a stop nor a switch.
+  // A start or a switch can only add a row, so it re-applies the filter. A stop does not: its
+  // `setRunning(null)` lands before the entries announcement, so a re-apply here would read the
+  // old totals and the cards would move twice. The entries path takes a stopped row out.
+  const runKey = (): string => {
+    const run = currentTimer();
+    return run ? totalKey(run.instanceId, run.issueKey) : "";
+  };
+  let lastRun = runKey();
   const stopTimerListening = onTimerChanged(() => {
     paintInstanceTallies(regions);
+    const run = runKey();
+    const started = run !== "" && run !== lastRun;
+    lastRun = run;
+    if (started) reapplyFilter(regions);
   });
   registerTeardown(stopTimerListening);
 

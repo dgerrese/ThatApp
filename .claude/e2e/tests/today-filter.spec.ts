@@ -612,3 +612,167 @@ test("a click on a choice's text or count keeps the menu open and toggles it", a
   await expect(panel(page)).toBeVisible();
   await expect(box(page, /^In Review/)).not.toBeChecked();
 });
+
+test("a run the page learns of later shows its ticket under the filter", async ({ page }) => {
+  let release!: () => void;
+  const timerGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const store = await stubToday(page, { timerGate });
+  store.running = runningSince(1, "ALPHA-1");
+  await seed(page, '{"statuses":["to do"],"instances":[],"loggedToday":true}');
+  await openToday(page, WIDE, "Charlie");
+  await expect(page.getByText("No assigned issues match the filter.")).toBeVisible();
+
+  release();
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-1"]);
+  await expect(card(page, "Alpha").locator("[data-instance-tally]")).toContainText("1 of 3 issues ·");
+  await expect(cue(page)).toHaveText("Showing 1 of 5 · Clear");
+});
+
+test("stopping a timer that logs time keeps the row and moves no card", async ({ page }) => {
+  const store = await stubToday(page);
+  store.running = runningSince(2, "BRAVO-1");
+  await seed(page, LOGGED_ONLY);
+  await openToday(page);
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3", "BRAVO-1"]);
+  const before = await placement(page, "Alpha", "Bravo");
+  await page.evaluate(() => {
+    Object.assign(window, { rebuilt: 0 });
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof HTMLElement && node.tagName === "SECTION") {
+            Object.assign(window, { rebuilt: (window as unknown as { rebuilt: number }).rebuilt + 1 });
+          }
+        }
+      }
+    }).observe(document.querySelector("section[aria-labelledby='today-assigned']") ?? document.body, {
+      childList: true,
+      subtree: true,
+    });
+  });
+
+  await page.locator("that-ticket-row[key='BRAVO-1']").getByRole("button", { name: "stop timer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Log \d/ }).first().click();
+  await expect.poll(() => store.running).toBeNull();
+  await expect(page.locator("that-ticket-row[key='BRAVO-1'] td.c-today")).toContainText("0:15");
+
+  expect(await shownKeys(page)).toEqual(["ALPHA-3", "BRAVO-1"]);
+  expect(await placement(page, "Alpha", "Bravo")).toEqual(before);
+  expect(await page.evaluate(() => (window as unknown as { rebuilt: number }).rebuilt)).toBeLessThanOrEqual(1);
+});
+
+async function logTime(page: Page, key: string): Promise<void> {
+  await page.getByRole("button", { name: new RegExp(`Log time against ${key}`) }).click();
+  const dialog = page.locator("that-entry-dialog dialog");
+  await dialog.getByLabel("Duration").fill("100");
+  await dialog.getByLabel("Duration").press("Enter");
+  await dialog.getByRole("button", { name: "Add entry" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+}
+
+test("logging time re-applies the filter, and restacks only when a card appears", async ({ page }) => {
+  await stubToday(page);
+  await seed(page, LOGGED_ONLY);
+  await openToday(page);
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3"]);
+  const search = page.getByRole("textbox", { name: "Search all instances" });
+
+  await stubSearch(page, "BRAVO-1", 2);
+  await search.fill("BRAVO-1");
+  await logTime(page, "BRAVO-1");
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3", "BRAVO-1"]);
+  expect(await placement(page, "Alpha", "Bravo")).toEqual(["Alpha:left", "Bravo:right"]);
+
+  await stubSearch(page, "BRAVO-2", 2);
+  await search.fill("BRAVO-2");
+  await logTime(page, "BRAVO-2");
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3", "BRAVO-1", "BRAVO-2"]);
+  expect(await placement(page, "Alpha", "Bravo")).toEqual(["Alpha:left", "Bravo:right"]);
+});
+
+test("rows added to a visible card move no card", async ({ page }) => {
+  await stubToday(page, {
+    groups: instances(1, 5, 1, 1),
+    pins: [],
+    entries: [entry(1, 1, "ALPHA-1", 900), entry(2, 2, "BRAVO-1", 900), entry(3, 3, "CHARLIE-1", 900), entry(4, 4, "DELTA-1", 900)],
+  });
+  await seed(page, LOGGED_ONLY);
+  await openToday(page, WIDE, "Delta");
+  const before = ["Alpha:left", "Bravo:right", "Charlie:left", "Delta:right"];
+  expect(await placement(page, "Alpha", "Bravo", "Charlie", "Delta")).toEqual(before);
+
+  for (const key of ["BRAVO-2", "BRAVO-3", "BRAVO-4", "BRAVO-5"]) {
+    await stubSearch(page, key, 2);
+    await page.getByRole("textbox", { name: "Search all instances" }).fill(key);
+    await logTime(page, key);
+  }
+
+  await expect(card(page, "Bravo").locator("that-ticket-row")).toHaveCount(5);
+  // A fresh placement would put Delta left (Bravo is now the tallest); a redraw of rows keeps it.
+  expect(await placement(page, "Alpha", "Bravo", "Charlie", "Delta")).toEqual(before);
+});
+
+test("a counts-only change rebuilds no card", async ({ page }) => {
+  await stubToday(page);
+  await seed(page, IN_REVIEW);
+  await openToday(page);
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-2", "BRAVO-1"]);
+  await expect(optionCount(page, /^Logged today/)).toHaveText("0");
+  await page.locator("that-ticket-row[key='ALPHA-2']").evaluate((row) => row.setAttribute("data-probe", "1"));
+
+  await logTime(page, "ALPHA-2");
+  await expect(optionCount(page, /^Logged today/)).toHaveText("1");
+  await expect(page.locator("that-ticket-row[key='ALPHA-2']")).toHaveAttribute("data-probe", "1");
+});
+
+test("a re-apply that rebuilds the cards keeps focus in Pinned", async ({ page }) => {
+  await stubToday(page, { entriesDelayMs: 1500 });
+  await seed(page, LOGGED_ONLY);
+  await openToday(page);
+  const pinControl = page.locator("that-ticket-row[key='ALPHA-9'] button[id^='that-pin-']");
+  await pinControl.focus();
+  await expect(pinControl).toBeFocused();
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3"]);
+  await expect(pinControl).toBeFocused();
+});
+
+test("a re-apply that rebuilds the cards keeps the search open and focused", async ({ page }) => {
+  await stubToday(page, { entriesDelayMs: 1500 });
+  await stubSearch(page, "BRAVO-2", 2);
+  await seed(page, LOGGED_ONLY);
+  await openToday(page);
+  const field = page.getByRole("textbox", { name: "Search all instances" });
+  await field.fill("BRAVO");
+  await expect(page.getByRole("link", { name: "BRAVO-2", exact: true })).toBeVisible();
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3"]);
+  await expect(page.getByRole("link", { name: "BRAVO-2", exact: true })).toBeVisible();
+  await expect(field).toBeFocused();
+});
+
+test("a tick does not re-apply", async ({ page }) => {
+  const store = await stubToday(page);
+  store.running = runningSince(1, "ALPHA-3");
+  await seed(page, LOGGED_ONLY);
+  await openToday(page);
+  await expect.poll(() => shownKeys(page)).toEqual(["ALPHA-3"]);
+  await page.evaluate(() => {
+    Object.assign(window, { churn: 0 });
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of [...record.addedNodes, ...record.removedNodes]) {
+          if (node instanceof HTMLElement && node.tagName === "THAT-TICKET-ROW") {
+            Object.assign(window, { churn: (window as unknown as { churn: number }).churn + 1 });
+          }
+        }
+      }
+    }).observe(document.querySelector("section[aria-labelledby='today-instance-1']") ?? document.body, {
+      childList: true,
+      subtree: true,
+    });
+  });
+  await page.waitForTimeout(3000);
+  expect(await page.evaluate(() => (window as unknown as { churn: number }).churn)).toBe(0);
+});
