@@ -28,7 +28,7 @@ const GRIP_SVG =
   '<circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/>' +
   '<circle cx="9" cy="17.5" r="1.5"/><circle cx="15" cy="17.5" r="1.5"/></svg>';
 
-/** The handle and its tooltip. The button carries data-row-grip, id `that-instance-move-{id}`, aria-label "Move {name}". */
+/** The handle and its tooltip. The button carries data-row-grip, id `that-instance-move-{id}`, aria-label "Move" until the row names it. */
 export function gripButton(instanceId: number): [HTMLButtonElement, HTMLElement] {
   const button = document.createElement("button");
   button.type = "button";
@@ -136,11 +136,13 @@ export function mountInstanceReorder(
       () => {
         busy = false;
         hooks.saved();
-        say(was.row, { kind: "drop", position: positionOf(was.row) });
+        // A redraw during the save replaced the row; there is nothing left to announce.
+        if (was.row.isConnected) say(was.row, { kind: "drop", position: positionOf(was.row) });
       },
       (error: unknown) => {
         busy = false;
-        putBack(was);
+        live.textContent = "";
+        if (was.row.isConnected) putBack(was);
         hooks.failed(error);
       },
     );
@@ -193,6 +195,8 @@ export function mountInstanceReorder(
     const grip = gripOf(event.target);
     const row = grip?.closest<HTMLElement>("li[data-instance-id]");
     if (!grip || !row || event.button !== 0 || busy || lifted) return;
+    // Without this a drag selects text.
+    event.preventDefault();
     const gap = document.createElement("li");
     gap.dataset["reorderGap"] = "";
     gap.className = GAP_CLASS;
@@ -225,6 +229,11 @@ export function mountInstanceReorder(
   });
 
   list.addEventListener("pointercancel", () => {
+    if (lifted?.drag) cancel();
+  });
+
+  // pointerup has already dropped by the time this fires; anything still lifted lost its drag.
+  list.addEventListener("lostpointercapture", () => {
     if (lifted?.drag) cancel();
   });
 

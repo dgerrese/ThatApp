@@ -21,6 +21,7 @@ Object.assign(globalThis, {
   KeyboardEvent: dom.KeyboardEvent,
   FocusEvent: dom.FocusEvent,
   MouseEvent: dom.MouseEvent,
+  PointerEvent: dom.PointerEvent,
 });
 
 const ORIGINAL = ["Ridgeline", "Northwind", "Lakeside", "Harbour"];
@@ -199,7 +200,7 @@ test("a failed save puts the row back", async () => {
   assert.equal(failures.length, 1);
   assert.equal(failures[0] === error, true);
   assert.equal(saved.count, 0);
-  assert.notEqual(live.textContent, "Lakeside dropped at position 2 of 4.");
+  assert.equal(live.textContent, "");
 });
 
 test("no lift while a save is in flight", async () => {
@@ -226,3 +227,75 @@ test("cancel() with nothing lifted does nothing", () => {
   reorder.cancel();
   assert.equal(live.textContent, "");
 });
+
+test("down moves, focus stays", () => {
+  const { live } = fixture();
+  keyClick(1);
+  assert.equal(press("ArrowDown"), true);
+  assert.deepEqual(names(), ["Northwind", "Ridgeline", "Lakeside", "Harbour"]);
+  assert.equal(live.textContent, "Ridgeline moved to position 2 of 4.");
+  assert.equal(document.activeElement?.id, "that-instance-move-1");
+});
+
+function pointer(type: string, id: number): boolean {
+  const event = new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    pointerId: 1,
+  });
+  grip(id).dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+test("a pointer press lifts without selecting text", () => {
+  const { live } = fixture();
+  assert.equal(pointer("pointerdown", 3), true);
+  assert.equal(document.querySelector("[data-lifted]")?.getAttribute("data-instance-id"), "3");
+  assert.equal(document.querySelector("[data-reorder-gap]") === null, false);
+  assert.equal(live.textContent, "");
+});
+
+test("a lost pointer capture puts the row back", () => {
+  const { live } = fixture();
+  pointer("pointerdown", 3);
+  pointer("pointermove", 3);
+  pointer("lostpointercapture", 3);
+  assert.deepEqual(names(), ORIGINAL);
+  assert.equal(document.querySelector("[data-lifted]") === null, true);
+  assert.equal(document.querySelector("[data-reorder-gap]") === null, true);
+  assert.equal(live.textContent, "Lakeside back at position 3 of 4. Nothing changed.");
+});
+
+function held(): { save: () => Promise<void>; settle: (ok: boolean) => void } {
+  let settle: (ok: boolean) => void = () => undefined;
+  return {
+    save: () =>
+      new Promise<void>((resolve, reject) => {
+        settle = (ok) => {
+          if (ok) resolve();
+          else reject(new Error("boom"));
+        };
+      }),
+    settle: (ok) => {
+      settle(ok);
+    },
+  };
+}
+
+for (const ok of [true, false]) {
+  test(`a redraw during a ${ok ? "successful" : "failed"} save announces and re-appends nothing`, async () => {
+    const save = held();
+    const { live, failures } = fixture(save.save);
+    keyClick(3);
+    press("ArrowUp");
+    keyClick(3);
+    const before = live.textContent;
+    grip(3).closest("li")?.remove();
+    save.settle(ok);
+    await settle();
+    assert.deepEqual(names(), ["Ridgeline", "Northwind", "Harbour"]);
+    assert.equal(live.textContent, ok ? before : "");
+    assert.equal(failures.length, ok ? 0 : 1);
+  });
+}
