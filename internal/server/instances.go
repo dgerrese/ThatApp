@@ -52,7 +52,8 @@ func dtoFromInstance(inst store.Instance) instanceDTO {
 
 // instancePositions indexes instances by their 0-based position in this
 // slice: display order, store.Instances' sort_order. It says nothing about
-// colour, which comes from each instance's ColourSlot and survives a reorder.
+// colour, which is each instance's chosen ColourHue (#33), else its ColourSlot's,
+// and survives a reorder.
 // Handlers join it into their DTOs from here rather than have the browser
 // fetch /api/instances to resolve an id, which would be a round trip to answer
 // a question the server already had in hand.
