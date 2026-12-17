@@ -471,6 +471,32 @@
   /* 13px, not the drawing's 12.5: the build's text-sm. Empty, it takes no room. */
   .m-live { font-size: 13px; color: var(--ink-muted); margin: 6px 2px 0; }
   .m-live:empty { margin: 0; }
+  /* #33: the instance colour, from instance-colour-context.html, drawn as built: a native range
+     0–355 in 5s. Edit an instance and move the slider; 160 warns against Northwind. */
+  .pt.dark { --m-l: 0.72; --m-c: 0.12; } /* the card lightness, as the ticket asks; the drawing's dark track is 0.70 */
+  .pt.light { --m-l: 0.60; --m-c: 0.13; }
+  .pt { --m-hue: 205; --m-pick: oklch(var(--m-l) var(--m-c) var(--m-hue)); }
+  .m-hue { margin-top: 14px; }
+  .m-hue label { line-height: 16px; } /* the build's text-xs */
+  .m-trackwrap { position: relative; display: block; padding: 1px 0 7px; } /* with the 22px input, the drawing's 30px: 6px, a 12px track, 12px */
+  .fld input.m-range { all: unset; display: block; box-sizing: border-box; width: 100%; height: 22px; padding: 0; border: 0;
+                       background: transparent; appearance: none; cursor: pointer; }
+  .m-range::-webkit-slider-runnable-track { height: 12px; border-radius: 999px;
+    background: linear-gradient(90deg, oklch(var(--m-l) var(--m-c) 0), oklch(var(--m-l) var(--m-c) 60), oklch(var(--m-l) var(--m-c) 120), oklch(var(--m-l) var(--m-c) 180), oklch(var(--m-l) var(--m-c) 240), oklch(var(--m-l) var(--m-c) 300), oklch(var(--m-l) var(--m-c) 360)); }
+  .m-range::-moz-range-track { height: 12px; border-radius: 999px;
+    background: linear-gradient(90deg, oklch(var(--m-l) var(--m-c) 0), oklch(var(--m-l) var(--m-c) 60), oklch(var(--m-l) var(--m-c) 120), oklch(var(--m-l) var(--m-c) 180), oklch(var(--m-l) var(--m-c) 240), oklch(var(--m-l) var(--m-c) 300), oklch(var(--m-l) var(--m-c) 360)); }
+  .m-range::-moz-range-progress { background: transparent; }
+  .m-range::-webkit-slider-thumb { appearance: none; margin-top: -5px; width: 22px; height: 22px; box-sizing: border-box;
+    border-radius: 999px; border: 2px solid var(--ink); background: var(--m-pick); }
+  .m-range::-moz-range-thumb { width: 22px; height: 22px; box-sizing: border-box; border-radius: 999px; border: 2px solid var(--ink); background: var(--m-pick); }
+  /* The drawing draws no focus; the build gives the thumb the app's ring. */
+  .m-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--pri); }
+  .m-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--pri); }
+  /* A native thumb's centre runs from 11px to width − 11px, so a tick sits where the thumb would be at its hue. */
+  .m-tick { position: absolute; top: 21px; width: 2px; height: 7px; border-radius: 1px; background: var(--ink-muted);
+            transform: translateX(-50%); pointer-events: none; left: calc(11px + (100% - 22px) * var(--t) / 355); }
+  .m-huenote { font-size: 12px; color: var(--ink-muted); line-height: 1.4; }
+  .m-huenote.warn { color: var(--fail); }
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -602,6 +628,7 @@
       </div>
       <div class="tnote"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#p-info"/></svg>
         <span>Use an unscoped API token, or a scoped one with <span class="scope">read:jira-user</span> <span class="scope">read:jira-work</span> <span class="scope">write:jira-work</span>. Without <span class="scope">write:jira-work</span> your issues still list, but pushes fail. <a class="lnk" href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noopener">Create a token<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#p-ext"/></svg></a></span></div>
+      <span class="fld m-hue"><label for="if-hue">Colour</label><span class="m-trackwrap"><input class="m-range" id="if-hue" type="range" min="0" max="355" step="5" value="115" aria-valuetext="lime, 115 degrees" aria-describedby="if-huenote"><i class="m-tick" data-for="Ridgeline" style="--t:265" aria-hidden="true"></i><i class="m-tick" data-for="Northwind" style="--t:175" aria-hidden="true"></i><i class="m-tick" data-for="Lakeside" style="--t:295" aria-hidden="true"></i><i class="m-tick" data-for="Harbour" style="--t:205" aria-hidden="true"></i></span><span class="m-huenote" id="if-huenote" aria-live="polite">Ticks mark the other instances. The app sets the lightness for each theme.</span></span>
       <div class="ifacts">
         <button class="btn primary" id="if-submit">Add instance</button>
         <button class="btn quiet" id="if-cancel">Cancel</button>
@@ -898,8 +925,38 @@
   var ifHead = document.getElementById('if-head'), ifSubmit = document.getElementById('if-submit');
   var ifHelp = document.getElementById('if-help');
   var ifName = document.getElementById('if-name'), ifUrl = document.getElementById('if-url'), ifMail = document.getElementById('if-mail');
+  // #33: the Colour field. The thumb, the edited row's dot and the warning follow the slider.
+  var pt = document.querySelector('.pt'), ifHue = document.getElementById('if-hue');
+  var hueNote = document.getElementById('if-huenote'), HUE_NOTE = hueNote.textContent;
+  var ticks = instform.querySelectorAll('.m-tick'), editDot = null;
+  var HUE_NAMES = [[15, 'pink'], [30, 'red'], [60, 'orange'], [90, 'amber'], [110, 'yellow'], [130, 'lime'], [160, 'green'],
+                   [190, 'teal'], [220, 'cyan'], [270, 'blue'], [310, 'violet'], [345, 'magenta'], [355, 'pink']];
+  function paintHue(h) {
+    pt.style.setProperty('--m-hue', h);
+    ifHue.setAttribute('aria-valuetext', HUE_NAMES.filter(function (n) { return h <= n[0]; })[0][1] + ', ' + h + ' degrees');
+    var close = null, best = 21;
+    ticks.forEach(function (t) {
+      if (t.hidden) return;
+      var d = Math.abs(h - t.style.getPropertyValue('--t')) % 360;
+      d = Math.min(d, 360 - d);
+      if (d < best) { best = d; close = t.dataset.for; }
+    });
+    hueNote.textContent = close ? 'Close to ' + close + ' — hard to tell apart.' : HUE_NOTE;
+    hueNote.classList.toggle('warn', !!close);
+  }
+  function restoreDot() { if (editDot) editDot.style.background = editDot.dataset.was; editDot = null; }
+  ifHue.addEventListener('input', function () {
+    paintHue(Number(ifHue.value));
+    if (editDot) editDot.style.background = 'var(--m-pick)';
+  });
   function showForm(editing) {
     instform.hidden = false;
+    restoreDot();
+    var start = editing ? Number(/--h(\d+)/.exec(editing.dot.getAttribute('style'))[1]) : 115; // the next slot's ramp hue
+    if (editing) { editDot = editing.dot; editDot.dataset.was = editDot.style.background; }
+    ticks.forEach(function (t) { t.hidden = !!editing && t.dataset.for === editing.name; });
+    ifHue.value = start;
+    paintHue(start);
     if (editing) {
       ifHead.textContent = 'Edit ' + editing.name;
       ifSubmit.textContent = 'Save changes';
@@ -914,7 +971,7 @@
     instform.scrollIntoView({ block: 'nearest' });
   }
   document.querySelector('.addbtn').addEventListener('click', function () { showForm(null); });
-  document.getElementById('if-cancel').addEventListener('click', function () { instform.hidden = true; });
+  document.getElementById('if-cancel').addEventListener('click', function () { instform.hidden = true; restoreDot(); });
   var live = app.querySelector('.m-live');
   app.querySelectorAll('ul.inst > li').forEach(function (li, i, all) {
     li.querySelector('.m-grip').addEventListener('click', function () {
@@ -927,7 +984,7 @@
     var edit = li.querySelectorAll('.iconbtn')[1];
     if (!edit) return;
     edit.addEventListener('click', function () {
-      showForm({ name: li.querySelector('.iname').textContent, host: li.querySelector('.ihost').textContent.split(' ')[0] });
+      showForm({ name: li.querySelector('.iname').textContent, host: li.querySelector('.ihost').textContent.split(' ')[0], dot: li.querySelector('.dot') });
     });
   });
 
