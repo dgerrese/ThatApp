@@ -585,6 +585,11 @@ async function expectEverySurface(
   ).toBe(want.northwind);
   await page.keyboard.press("Escape");
 
+  await page.getByRole("textbox", { name: "Add a ticket to this week", exact: true }).fill("capacity");
+  await page.getByRole("button", { name: "Add NORTHWIND-5140 to this week", exact: true }).click();
+  const added = page.locator("tbody tr", { hasText: "NORTHWIND-5140" }).locator(".that-dot");
+  expect(await hueOf(added), "Week row added through search").toBe(want.northwind);
+
   await stubNorthwindTimer(page, chosen);
   await page.goto("/today");
   await page.locator("#rail-timer [data-details-key]").click();
@@ -602,6 +607,11 @@ test("a dot keeps its slot's hue in a different order", async ({ page }) => {
 test("a chosen hue reaches every surface", async ({ page }) => {
   await stubReordered(page, undefined, CHOSEN);
   await expectEverySurface(page, { northwind: String(CHOSEN), ridgeline: "265" }, CHOSEN);
+});
+
+test("hue 0 is a choice, not the slot, on every surface", async ({ page }) => {
+  await stubReordered(page, undefined, 0);
+  await expectEverySurface(page, { northwind: "0", ridgeline: "265" }, 0);
 });
 
 for (const [theme, card] of [

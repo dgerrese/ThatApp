@@ -244,7 +244,9 @@ export class ThatEntryDialog extends HTMLElement {
       ...(ticket.instanceColourSlot === undefined
         ? {}
         : { instanceColourSlot: ticket.instanceColourSlot }),
-      instanceColourHue: ticket.instanceColourHue,
+      ...(ticket.instanceColourHue === undefined
+        ? {}
+        : { instanceColourHue: ticket.instanceColourHue }),
       ...(ticket.summary === "" ? {} : { summary: ticket.summary }),
     });
 
