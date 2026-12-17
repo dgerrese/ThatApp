@@ -544,13 +544,15 @@ test("the thumb paints the chosen hue and the track the wheel, in each engine", 
   const png = await page.screenshot({ clip: box });
   // The thumb is sampled 4px from its top, inside its 2px border and above the
   // 12px track (which starts at 5), so a transparent thumb cannot pass on the track.
-  for (const [what, x, y, colour] of [
-    ["thumb at 40", 11 + ((box.width - 22) * 40) / 355, 4, "oklch(0.6 0.13 40)"],
-    ["track at its middle", box.width / 2, box.height / 2, "oklch(0.6 0.13 180)"],
+  // The track sample sits on the 180 stop, where a 1px rounding shift moves the hue
+  // about 1 degree, so it gets the wider tolerance.
+  for (const [what, x, y, colour, tolerance] of [
+    ["thumb at 40", 11 + ((box.width - 22) * 40) / 355, 4, "oklch(0.6 0.13 40)", 3],
+    ["track at its middle", box.width / 2, box.height / 2, "oklch(0.6 0.13 180)", 6],
   ] as const) {
     const { got, want } = await pixelAgainst(page, png, x, y, colour);
     for (const [i, channel] of want.entries()) {
-      expect(Math.abs((got[i] ?? -1) - channel), `${what}: ${String(got)} against ${String(want)}`).toBeLessThanOrEqual(3);
+      expect(Math.abs((got[i] ?? -1) - channel), `${what}: ${String(got)} against ${String(want)}`).toBeLessThanOrEqual(tolerance);
     }
   }
 });
