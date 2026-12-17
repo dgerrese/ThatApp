@@ -11,6 +11,8 @@ export interface Instance {
   email: string;
   createdAt: string;
   colourSlot: number;
+  /** Present only when a hue was chosen. 0 is a hue, so test with `=== undefined`. */
+  colourHue?: number;
 }
 
 export interface InstanceList {
@@ -29,6 +31,8 @@ export interface InstanceDraft {
   siteUrl: string;
   email: string;
   token?: string;
+  /** An absent hue means "no hue" on create and "keep the stored one" on update. */
+  colourHue?: number;
 }
 
 export interface ApiErrorBody {

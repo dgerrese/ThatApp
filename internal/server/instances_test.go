@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -903,5 +904,363 @@ func TestInstanceErrorForDoesNotLogACancelledRequest(t *testing.T) {
 	}
 	if logged.Len() != 0 {
 		t.Errorf("logged %q; a cancelled request must not be logged", logged.String())
+	}
+}
+
+// countingJiraSite is jiraSiteServer with a count of every request it answers,
+// so a test can prove a save contacted the site not at all.
+func countingJiraSite(t *testing.T, myselfStatus int) (*httptest.Server, *atomic.Int64) {
+	t.Helper()
+
+	inner := jiraSiteServer(t, myselfStatus)
+	var count atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count.Add(1)
+		inner.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv, &count
+}
+
+func hueText(hue *int) string {
+	if hue == nil {
+		return "<nil>"
+	}
+	return strconv.Itoa(*hue)
+}
+
+// instanceBody builds a POST or PATCH body. An empty token or hue is left out;
+// hue is the raw JSON for colourHue.
+func instanceBody(t *testing.T, name, siteURL, email, token, hue string) string {
+	t.Helper()
+
+	body := map[string]any{"name": name, "siteUrl": siteURL, "email": email}
+	if token != "" {
+		body["token"] = token
+	}
+	if hue != "" {
+		body["colourHue"] = json.RawMessage(hue)
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("encoding body: %v", err)
+	}
+
+	return string(encoded)
+}
+
+func setStoredHue(t *testing.T, db *store.Store, inst *store.Instance, hue int) {
+	t.Helper()
+
+	if err := db.UpdateInstance(context.Background(), inst.ID, store.InstanceInput{
+		Name: inst.Name, SiteURL: inst.SiteURL, APIBaseURL: inst.APIBaseURL,
+		Email: inst.Email, TokenEnc: inst.TokenEnc, ColourHue: intPtr(hue),
+	}); err != nil {
+		t.Fatalf("UpdateInstance() returned error: %v", err)
+	}
+}
+
+func storedHue(t *testing.T, db *store.Store, id int64) *int {
+	t.Helper()
+
+	inst, err := db.Instance(context.Background(), id)
+	if err != nil {
+		t.Fatalf("Instance() returned error: %v", err)
+	}
+
+	return inst.ColourHue
+}
+
+func TestInstanceColourHueValidation(t *testing.T) {
+	cases := []struct {
+		raw      string // "" leaves colourHue out
+		accepted bool
+	}{
+		{"", true},
+		{"0", true},
+		{"5", true},
+		{"40", true},
+		{"355", true},
+		{"-5", false},
+		{"2", false},
+		{"42", false},
+		{"357", false},
+		{"360", false},
+		{"40.5", false},
+		{"40.0", false},
+		{"1e1", false},
+		{`"40"`, false},
+		{"null", false},
+		{"true", false},
+	}
+	for _, tc := range cases {
+		label := tc.raw
+		if label == "" {
+			label = "absent"
+		}
+		// What an accepted request stores, before the verb decides what absent means.
+		var sent *int
+		if tc.raw != "" && tc.accepted {
+			n, err := strconv.Atoi(tc.raw)
+			if err != nil {
+				t.Fatalf("row %s: %v", tc.raw, err)
+			}
+			sent = intPtr(n)
+		}
+
+		for _, verb := range []string{http.MethodPost, http.MethodPatch} {
+			t.Run(verb+" "+label, func(t *testing.T) {
+				srv, db, sealer := newServerWithStore(t)
+				site := jiraSiteServer(t, http.StatusOK)
+				pointAtSite(srv, site)
+				seeded := seedInstanceAtSite(t, db, sealer, site)
+				setStoredHue(t, db, seeded, 25)
+
+				var rec *httptest.ResponseRecorder
+				wantStatus, want, id := http.StatusCreated, sent, int64(0)
+				if verb == http.MethodPost {
+					rec = postInstance(t, srv, instanceBody(t, "Home", site.URL, "me@example.com", "secret", tc.raw))
+				} else {
+					rec = patchInstance(t, srv, seeded.ID, instanceBody(t, "Work", site.URL, "me@example.com", "", tc.raw))
+					wantStatus, id = http.StatusOK, seeded.ID
+					if tc.raw == "" {
+						want = intPtr(25)
+					}
+				}
+
+				if !tc.accepted {
+					if rec.Code != http.StatusBadRequest {
+						t.Fatalf("status = %d, want %d; body %s", rec.Code, http.StatusBadRequest, rec.Body)
+					}
+					var body errorBody
+					if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+						t.Fatalf("decoding body: %v", err)
+					}
+					if body.Code != "invalid_colour_hue" {
+						t.Errorf("code = %q, want invalid_colour_hue", body.Code)
+					}
+					all, err := db.Instances(context.Background())
+					if err != nil {
+						t.Fatalf("Instances() returned error: %v", err)
+					}
+					if len(all) != 1 {
+						t.Errorf("Instances() holds %d rows, want only the seeded one", len(all))
+					}
+					if got := hueText(storedHue(t, db, seeded.ID)); got != "25" {
+						t.Errorf("seeded hue = %s after a refused request, want 25", got)
+					}
+					return
+				}
+
+				if rec.Code != wantStatus {
+					t.Fatalf("status = %d, want %d; body %s", rec.Code, wantStatus, rec.Body)
+				}
+				if id == 0 {
+					var created instanceDTO
+					if err := json.NewDecoder(rec.Body).Decode(&created); err != nil {
+						t.Fatalf("decoding body: %v", err)
+					}
+					id = created.ID
+				}
+				if got := hueText(storedHue(t, db, id)); got != hueText(want) {
+					t.Errorf("stored hue = %s, want %s", got, hueText(want))
+				}
+			})
+		}
+	}
+}
+
+func TestPatchInstanceColourOnly(t *testing.T) {
+	const (
+		anyRequests = -1
+		noRequests  = 0
+		someRequest = 1
+	)
+	cases := []struct {
+		name                   string
+		bodyName, email, token string
+		siteSuffix             string
+		newSite                bool // siteUrl is a second, counting fake
+		hue                    string
+		myself                 int
+		closed                 bool
+		status                 int
+		requests               int
+		wantHue                *int
+		wantName               string
+		colourOnly             bool
+	}{
+		{
+			name: "colour only, Jira unreachable", bodyName: "Work", hue: "40", closed: true,
+			status: http.StatusOK, requests: anyRequests, wantHue: intPtr(40), wantName: "Work", colourOnly: true,
+		},
+		{
+			name: "colour only makes no request", bodyName: "Work", hue: "40",
+			status: http.StatusOK, requests: noRequests, wantHue: intPtr(40), wantName: "Work", colourOnly: true,
+		},
+		{
+			name: "colour only, name with spaces", bodyName: "  Work  ", hue: "0",
+			status: http.StatusOK, requests: noRequests, wantHue: intPtr(0), wantName: "Work", colourOnly: true,
+		},
+		{
+			name: "colour and a rename", bodyName: "Renamed", hue: "40",
+			status: http.StatusOK, requests: someRequest, wantHue: intPtr(40), wantName: "Renamed",
+		},
+		{
+			name: "colour and a token", bodyName: "Work", token: "secret", hue: "40",
+			status: http.StatusOK, requests: someRequest, wantHue: intPtr(40), wantName: "Work",
+		},
+		{
+			name: "colour and a new email", bodyName: "Work", email: "other@example.com", hue: "40",
+			status: http.StatusOK, requests: someRequest, wantHue: intPtr(40), wantName: "Work",
+		},
+		{
+			name: "colour and a new site", bodyName: "Work", newSite: true, hue: "40",
+			status: http.StatusOK, requests: anyRequests, wantHue: intPtr(40), wantName: "Work",
+		},
+		{
+			name: "colour only, site with a trailing slash", bodyName: "Work", siteSuffix: "/", hue: "40",
+			status: http.StatusOK, requests: noRequests, wantHue: intPtr(40), wantName: "Work", colourOnly: true,
+		},
+		{
+			name: "no hue, nothing changed", bodyName: "Work",
+			status: http.StatusOK, requests: someRequest, wantHue: nil, wantName: "Work",
+		},
+		{
+			name: "colour and a rename, Jira rejecting", bodyName: "Renamed", hue: "40", myself: http.StatusUnauthorized,
+			status: http.StatusUnauthorized, requests: anyRequests, wantHue: nil, wantName: "Work",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, db, sealer := newServerWithStore(t)
+			myself := tc.myself
+			if myself == 0 {
+				myself = http.StatusOK
+			}
+			site, count := countingJiraSite(t, myself)
+			pointAtSite(srv, site)
+			seeded := seedInstanceAtSite(t, db, sealer, site)
+			if tc.closed {
+				site.Close()
+			}
+
+			siteURL := site.URL + tc.siteSuffix
+			var other *httptest.Server
+			var otherCount *atomic.Int64
+			if tc.newSite {
+				other, otherCount = countingJiraSite(t, http.StatusOK)
+				siteURL = other.URL
+			}
+			email := tc.email
+			if email == "" {
+				email = "me@example.com"
+			}
+
+			rec := patchInstance(t, srv, seeded.ID, instanceBody(t, tc.bodyName, siteURL, email, tc.token, tc.hue))
+
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.status, rec.Body)
+			}
+			switch got := count.Load(); {
+			case tc.requests == noRequests && got != 0:
+				t.Errorf("the site saw %d requests, want none", got)
+			case tc.requests == someRequest && got == 0:
+				t.Error("the site saw no request; this save must check the credentials")
+			}
+
+			stored, err := db.Instance(context.Background(), seeded.ID)
+			if err != nil {
+				t.Fatalf("Instance() returned error: %v", err)
+			}
+			if got := hueText(stored.ColourHue); got != hueText(tc.wantHue) {
+				t.Errorf("stored hue = %s, want %s", got, hueText(tc.wantHue))
+			}
+			if stored.Name != tc.wantName {
+				t.Errorf("stored name = %q, want %q", stored.Name, tc.wantName)
+			}
+			if tc.colourOnly && stored.APIBaseURL != seeded.APIBaseURL {
+				t.Errorf("stored apiBaseUrl = %q, want the seeded %q", stored.APIBaseURL, seeded.APIBaseURL)
+			}
+			if tc.newSite {
+				if stored.SiteURL != other.URL {
+					t.Errorf("stored siteUrl = %q, want the new site %q", stored.SiteURL, other.URL)
+				}
+				if otherCount.Load() == 0 {
+					t.Error("the new site saw no request; a new site must be resolved and checked")
+				}
+			}
+		})
+	}
+}
+
+// The store keeps a hue a write leaves out; this proves a rename through the
+// API reaches that guard rather than writing the hue some other way.
+func TestPatchWithoutAHueKeepsTheStoredHue(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	site := jiraSiteServer(t, http.StatusOK)
+	pointAtSite(srv, site)
+	inst := seedInstanceAtSite(t, db, sealer, site)
+	setStoredHue(t, db, inst, 40)
+
+	rec := patchInstance(t, srv, inst.ID, instanceBody(t, "Renamed", site.URL, "me@example.com", "", ""))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body %s", rec.Code, http.StatusOK, rec.Body)
+	}
+	// Its own shape, so the test reads what is on the wire rather than through instanceDTO.
+	var patched struct {
+		ColourHue *int `json:"colourHue"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&patched); err != nil {
+		t.Fatalf("decoding body: %v", err)
+	}
+	if got := hueText(patched.ColourHue); got != "40" {
+		t.Errorf("response colourHue = %s, want 40", got)
+	}
+	if got := hueText(storedHue(t, db, inst.ID)); got != "40" {
+		t.Errorf("stored hue = %s, want 40", got)
+	}
+}
+
+func TestPatchThenGetKeepsTheHue(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	site := jiraSiteServer(t, http.StatusOK)
+	pointAtSite(srv, site)
+	first := seedInstanceAtSite(t, db, sealer, site)
+	second := seedInstanceAtSite(t, db, sealer, site)
+
+	if rec := patchInstance(t, srv, second.ID,
+		instanceBody(t, "Work", site.URL, "me@example.com", "", "0")); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH status = %d, want %d; body %s", rec.Code, http.StatusOK, rec.Body)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/instances", nil)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	// Its own shape, so the test reads what is on the wire rather than through instanceDTO.
+	var list struct {
+		Instances []struct {
+			ID        int64 `json:"id"`
+			ColourHue *int  `json:"colourHue"`
+		} `json:"instances"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
+		t.Fatalf("decoding body: %v", err)
+	}
+	hues := map[int64]string{}
+	for _, inst := range list.Instances {
+		hues[inst.ID] = hueText(inst.ColourHue)
+	}
+	if hues[first.ID] != "<nil>" {
+		t.Errorf("first colourHue = %s, want <nil>", hues[first.ID])
+	}
+	if hues[second.ID] != "0" {
+		t.Errorf("second colourHue = %s, want 0", hues[second.ID])
 	}
 }
