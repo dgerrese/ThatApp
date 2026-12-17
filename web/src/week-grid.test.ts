@@ -578,3 +578,25 @@ test("a row's dot and its key's details take the colour slot, not the position (
     "2",
   );
 });
+
+test("a chosen hue beats the slot and the position on the dot, the key and the cell (#33)", () => {
+  const opened: EntryTicket[] = [];
+  const grid = weekGrid(
+    rollup([row({ instancePosition: 0, instanceColourSlot: 2, instanceColourHue: 40 })]),
+    noFailures(),
+    (ticket) => {
+      opened.push(ticket);
+    },
+  );
+
+  assert.equal(
+    grid.querySelector<HTMLElement>("tbody .that-dot")?.style.getPropertyValue("--h"),
+    "40",
+  );
+  assert.equal(
+    grid.querySelector("tbody [data-details-key]")?.getAttribute("data-details-colour-hue"),
+    "40",
+  );
+  cellButton(grid, 0, 1).click();
+  assert.equal(opened[0]?.instanceColourHue, 40);
+});

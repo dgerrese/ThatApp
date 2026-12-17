@@ -597,7 +597,10 @@ export class ThatIssueSearch extends HTMLElement {
    *  out per instance and this only has to survive that assumption breaking,
    *  not rely on it. */
   private groupedRows(config: IssueSearchConfig, results: IssueHit[]): HTMLElement[] {
-    const groups = new Map<number, { name: string; colourSlot: number; hits: IssueHit[] }>();
+    const groups = new Map<
+      number,
+      { name: string; colourSlot: number; colourHue: number | undefined; hits: IssueHit[] }
+    >();
     for (const result of results) {
       const group = groups.get(result.instanceId);
       if (group) {
@@ -606,6 +609,7 @@ export class ThatIssueSearch extends HTMLElement {
         groups.set(result.instanceId, {
           name: result.instanceName,
           colourSlot: result.instanceColourSlot,
+          colourHue: result.instanceColourHue,
           hits: [result],
         });
       }
@@ -613,7 +617,7 @@ export class ThatIssueSearch extends HTMLElement {
 
     const nodes: HTMLElement[] = [];
     for (const group of groups.values()) {
-      nodes.push(this.groupHeading(group.name, group.colourSlot));
+      nodes.push(this.groupHeading(group.name, group.colourSlot, group.colourHue));
       nodes.push(...group.hits.map((hit) => this.resultRow(config, hit)));
     }
 
@@ -623,14 +627,18 @@ export class ThatIssueSearch extends HTMLElement {
   /** The drawing's `.rgroup`: the instance dot and name a reader scans a row
    *  under, matching the same recipe instanceHeading in today.ts already
    *  uses for the same pairing. */
-  private groupHeading(name: string, colourSlot: number): HTMLElement {
+  private groupHeading(
+    name: string,
+    colourSlot: number,
+    colourHue: number | undefined,
+  ): HTMLElement {
     const heading = document.createElement("div");
     heading.className =
       "flex items-center gap-[7px] px-[9px] pt-[7px] pb-1 text-xs font-bold tracking-[0.16em] " +
       "uppercase text-ink-muted";
 
     const dot = document.createElement("span");
-    paintInstanceDot(dot, colourSlot, name);
+    paintInstanceDot(dot, colourSlot, colourHue, name);
 
     const label = document.createElement("span");
     label.textContent = name;
@@ -697,6 +705,7 @@ export class ThatIssueSearch extends HTMLElement {
       issueKey: hit.key,
       instanceName: hit.instanceName,
       instanceColourSlot: hit.instanceColourSlot,
+      instanceColourHue: hit.instanceColourHue,
       summary: hit.summary,
     });
 

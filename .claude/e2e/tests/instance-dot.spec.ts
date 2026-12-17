@@ -277,14 +277,23 @@ test("a dot is never a Tab stop", async ({ page }) => {
  * #28: a dot's hue comes from the instance's stored colour slot, never from
  * where the instance sits in the list. Northwind is listed first but holds
  * slot 1 (175); Ridgeline is listed second and holds slot 0 (265).
+ *
+ * #33: a chosen hue beats the slot. 40 is neither Northwind's slot hue (175)
+ * nor its position's (265).
  */
-const NORTHWIND = { id: 2, name: "Northwind", position: 0, slot: 1, hue: "175" };
-const RIDGELINE = { id: 1, name: "Ridgeline", position: 1, slot: 0, hue: "265" };
+const NORTHWIND = { id: 2, name: "Northwind", position: 0, slot: 1 };
+const RIDGELINE = { id: 1, name: "Ridgeline", position: 1, slot: 0 };
+const CHOSEN = 40;
+
+/** The hue fields a Northwind object carries: none, or the chosen one. */
+const chosenOf = (instance: typeof NORTHWIND, chosen: number | undefined, field: string) =>
+  instance === NORTHWIND && chosen !== undefined ? { [field]: chosen } : {};
 
 function entryOf(
   instance: typeof NORTHWIND,
   id: number,
   issueKey: string,
+  chosen?: number,
 ): Record<string, unknown> {
   return {
     id,
@@ -292,12 +301,32 @@ function entryOf(
     instanceName: instance.name,
     instancePosition: instance.position,
     instanceColourSlot: instance.slot,
+    ...chosenOf(instance, chosen, "instanceColourHue"),
     issueKey,
     day: DAY,
     startedAt: `${DAY}T09:00:00+02:00`,
     seconds: 1800,
     comment: "",
     pushState: "unpushed",
+  };
+}
+
+function weekRowOf(instance: typeof NORTHWIND, issueKey: string, chosen?: number) {
+  const cells = [7, 8, 9, 10, 11, 12, 13].map((_, i) =>
+    i === 0 ? { seconds: 3600, pushState: "pushed" } : { seconds: 0, pushState: null },
+  );
+
+  return {
+    instanceId: instance.id,
+    instanceName: instance.name,
+    instancePosition: instance.position,
+    instanceColourSlot: instance.slot,
+    ...chosenOf(instance, chosen, "instanceColourHue"),
+    issueKey,
+    summary: `Summary of ${issueKey}`,
+    url: `https://x.atlassian.net/browse/${issueKey}`,
+    cells,
+    seconds: 3600,
   };
 }
 
@@ -308,11 +337,13 @@ async function stubReordered(
     ridgeline: RIDGELINE.slot,
     pin: NORTHWIND.slot,
   },
+  chosen?: number,
 ): Promise<void> {
   const group = (instance: typeof NORTHWIND, slot: number | undefined, key: string) => ({
     id: instance.id,
     name: instance.name,
     ...(slot === undefined ? {} : { colourSlot: slot }),
+    ...chosenOf(instance, chosen, "colourHue"),
     issues: [{ ...issue, key, url: `https://x.atlassian.net/browse/${key}` }],
     error: null,
   });
@@ -322,9 +353,9 @@ async function stubReordered(
       json: {
         today: DAY,
         entries: [
-          entryOf(NORTHWIND, 1, "NW-1"),
-          entryOf(RIDGELINE, 2, "RIDGE-1"),
-          entryOf(NORTHWIND, 3, "NW-99"),
+          entryOf(NORTHWIND, 1, "NW-1", chosen),
+          entryOf(RIDGELINE, 2, "RIDGE-1", chosen),
+          entryOf(NORTHWIND, 3, "NW-99", chosen),
         ],
       },
     }),
@@ -342,6 +373,7 @@ async function stubReordered(
           instancePosition: NORTHWIND.position,
           // undefined leaves the key out of the JSON, as in a pin cached before #28.
           instanceColourSlot: slots.pin,
+          ...chosenOf(NORTHWIND, chosen, "instanceColourHue"),
           key: "NW-7",
         },
       ],
@@ -368,6 +400,7 @@ async function stubReordered(
           instanceName: instance.name,
           instancePosition: instance.position,
           instanceColourSlot: instance.slot,
+          ...chosenOf(instance, chosen, "instanceColourHue"),
           key: `${instance.name.toUpperCase()}-5140`,
         })),
         errors: [],
@@ -386,6 +419,7 @@ async function stubReordered(
           email: "dion@this.nl",
           createdAt: "2026-09-01T09:00:00Z",
           colourSlot: instance.slot,
+          ...chosenOf(instance, chosen, "colourHue"),
         })),
         nextColourSlot: 2,
       },
@@ -412,73 +446,30 @@ async function stubReordered(
   await page.route("**/api/issues/*/*/comments**", (route) =>
     route.fulfill({ status: 200, json: { startAt: 0, total: 0, comments: [] } }),
   );
+  const days = [7, 8, 9, 10, 11, 12, 13].map((d) => `2026-09-${String(d).padStart(2, "0")}`);
+  await page.route("**/api/week**", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        start: WEEK_START,
+        end: "2026-09-13",
+        prevStart: "2026-08-31",
+        nextStart: "2026-09-14",
+        weekNumber: 37,
+        days: days.map((day, i) => ({
+          day,
+          seconds: i === 0 ? 7200 : 0,
+          pushState: i === 0 ? "pushed" : null,
+        })),
+        rows: [weekRowOf(NORTHWIND, "NW-1", chosen), weekRowOf(RIDGELINE, "RIDGE-1", chosen)],
+        seconds: 7200,
+      },
+    }),
+  );
 }
 
-const hueOf = (dot: Locator): Promise<string> =>
-  dot.evaluate((el) => (el instanceof HTMLElement ? el.style.getPropertyValue("--h") : ""));
-
-/** The details modal's header dot, opened from `source`. */
-async function expectDetailsDot(page: Page, key: string, source: string): Promise<void> {
-  const dot = page.locator(`dialog[aria-label="${key} details"] > div:first-child i`);
-  expect(await hueOf(dot), `details opened from ${source}`).toBe(NORTHWIND.hue);
-  await page.keyboard.press("Escape");
-  await expect(dot).toHaveCount(0);
-}
-
-test("a dot keeps its slot's hue in a different order", async ({ page }) => {
-  await stubReordered(page);
-  await page.goto("/today");
-  await expect(page.getByRole("region", { name: "Pinned" }).getByText("NW-7")).toBeVisible();
-
-  for (const instance of [NORTHWIND, RIDGELINE]) {
-    const heading = page
-      .getByRole("heading", { name: instance.name, exact: true })
-      .locator("..")
-      .locator(".that-dot");
-    expect(await hueOf(heading), `${instance.name} card heading`).toBe(instance.hue);
-
-    const railDot = page
-      .locator("div:has(> [data-split-figure])", { hasText: instance.name })
-      .locator(".that-dot");
-    expect(await hueOf(railDot), `${instance.name} rail dot`).toBe(instance.hue);
-  }
-  const segments = page.locator(".that-split-bar > span");
-  expect(await hueOf(segments.nth(0)), "Northwind rail segment").toBe(NORTHWIND.hue);
-  expect(await hueOf(segments.nth(1)), "Ridgeline rail segment").toBe(RIDGELINE.hue);
-
-  const pinnedDot = page.getByRole("region", { name: "Pinned" }).locator(".that-dot");
-  expect(await hueOf(pinnedDot), "pinned row").toBe(NORTHWIND.hue);
-
-  const offList = page.getByRole("region", { name: "Logged today, not on your list" });
-  expect(await hueOf(offList.locator(".that-dot")), "off-list row").toBe(NORTHWIND.hue);
-
-  await page.getByRole("link", { name: "NW-1", exact: true }).click();
-  await expectDetailsDot(page, "NW-1", "a Today card");
-
-  await page.getByRole("button", { name: /Log time against NW-1,/ }).click();
-  const entryDot = page.locator("that-entry-dialog dialog .that-dot");
-  expect(await hueOf(entryDot), "entry dialog").toBe(NORTHWIND.hue);
-  await page.locator("that-entry-dialog dialog .that-key").click();
-  await expectDetailsDot(page, "NW-1", "the entry dialog");
-  await page.keyboard.press("Escape");
-
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  for (const instance of [NORTHWIND, RIDGELINE]) {
-    const rowDot = page.locator("li", { hasText: instance.name }).locator("[data-row-dot]");
-    expect(await hueOf(rowDot), `${instance.name} Settings row`).toBe(instance.hue);
-  }
-  await page.keyboard.press("Escape");
-
-  const panel = page.locator("that-issue-search");
-  await page.getByRole("textbox", { name: "Search all instances" }).fill("capacity");
-  await expect(panel.getByText("RIDGELINE-5140")).toBeVisible();
-  for (const instance of [NORTHWIND, RIDGELINE]) {
-    const dot = panel.locator(`.that-dot[aria-label="${instance.name}"]`);
-    expect(await hueOf(dot), `${instance.name} search group`).toBe(instance.hue);
-  }
-  await panel.getByRole("link", { name: "NORTHWIND-5140", exact: true }).click();
-  await expectDetailsDot(page, "NORTHWIND-5140", "a search result");
-
+/** Routed only by the tests that want it: a running timer changes the rail. */
+async function stubNorthwindTimer(page: Page, chosen?: number): Promise<void> {
   await page.route("**/api/timer", (route) =>
     route.fulfill({
       status: 200,
@@ -488,6 +479,7 @@ test("a dot keeps its slot's hue in a different order", async ({ page }) => {
           instanceName: NORTHWIND.name,
           instancePosition: NORTHWIND.position,
           instanceColourSlot: NORTHWIND.slot,
+          ...chosenOf(NORTHWIND, chosen, "instanceColourHue"),
           issueKey: "NW-1",
           startedAt: new Date(Date.now() - 600_000).toISOString(),
         },
@@ -495,12 +487,168 @@ test("a dot keeps its slot's hue in a different order", async ({ page }) => {
       },
     }),
   );
+}
+
+const hueOf = (dot: Locator): Promise<string> =>
+  dot.evaluate((el) => (el instanceof HTMLElement ? el.style.getPropertyValue("--h") : ""));
+
+/** The details modal's header dot, opened from `source`. */
+async function expectDetailsDot(
+  page: Page,
+  key: string,
+  source: string,
+  want: string,
+): Promise<void> {
+  const dot = page.locator(`dialog[aria-label="${key} details"] > div:first-child i`);
+  expect(await hueOf(dot), `details opened from ${source}`).toBe(want);
+  await page.keyboard.press("Escape");
+  await expect(dot).toHaveCount(0);
+}
+
+/** Every paint site, Northwind's and Ridgeline's hue checked against `want`. */
+async function expectEverySurface(
+  page: Page,
+  want: { northwind: string; ridgeline: string },
+  chosen?: number,
+): Promise<void> {
+  const pairs = [
+    [NORTHWIND, want.northwind],
+    [RIDGELINE, want.ridgeline],
+  ] as const;
+  await page.goto("/today");
+  await expect(page.getByRole("region", { name: "Pinned" }).getByText("NW-7")).toBeVisible();
+
+  for (const [instance, hue] of pairs) {
+    const heading = page
+      .getByRole("heading", { name: instance.name, exact: true })
+      .locator("..")
+      .locator(".that-dot");
+    expect(await hueOf(heading), `${instance.name} card heading`).toBe(hue);
+
+    const railDot = page
+      .locator("div:has(> [data-split-figure])", { hasText: instance.name })
+      .locator(".that-dot");
+    expect(await hueOf(railDot), `${instance.name} rail dot`).toBe(hue);
+  }
+  const segments = page.locator(".that-split-bar > span");
+  expect(await hueOf(segments.nth(0)), "Northwind rail segment").toBe(want.northwind);
+  expect(await hueOf(segments.nth(1)), "Ridgeline rail segment").toBe(want.ridgeline);
+
+  const pinnedDot = page.getByRole("region", { name: "Pinned" }).locator(".that-dot");
+  expect(await hueOf(pinnedDot), "pinned row").toBe(want.northwind);
+
+  const offList = page.getByRole("region", { name: "Logged today, not on your list" });
+  expect(await hueOf(offList.locator(".that-dot")), "off-list row").toBe(want.northwind);
+
+  await page.getByRole("link", { name: "NW-1", exact: true }).click();
+  await expectDetailsDot(page, "NW-1", "a Today card", want.northwind);
+
+  await page.getByRole("link", { name: "NW-7", exact: true }).click();
+  await expectDetailsDot(page, "NW-7", "a pinned row", want.northwind);
+
+  await page.getByRole("button", { name: /Log time against NW-1,/ }).click();
+  const entryDot = page.locator("that-entry-dialog dialog .that-dot");
+  expect(await hueOf(entryDot), "entry dialog").toBe(want.northwind);
+  await page.locator("that-entry-dialog dialog .that-key").click();
+  await expectDetailsDot(page, "NW-1", "the entry dialog", want.northwind);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  for (const [instance, hue] of pairs) {
+    const rowDot = page.locator("li", { hasText: instance.name }).locator("[data-row-dot]");
+    expect(await hueOf(rowDot), `${instance.name} Settings row`).toBe(hue);
+  }
+  await page.keyboard.press("Escape");
+
+  const panel = page.locator("that-issue-search");
+  await page.getByRole("textbox", { name: "Search all instances" }).fill("capacity");
+  await expect(panel.getByText("RIDGELINE-5140")).toBeVisible();
+  for (const [instance, hue] of pairs) {
+    const dot = panel.locator(`.that-dot[aria-label="${instance.name}"]`);
+    expect(await hueOf(dot), `${instance.name} search group`).toBe(hue);
+  }
+  await panel.getByRole("link", { name: "NORTHWIND-5140", exact: true }).click();
+  await expectDetailsDot(page, "NORTHWIND-5140", "a search result", want.northwind);
+
+  await page.goto("/week");
+  for (const [instance, hue] of pairs) {
+    const dot = page.locator(`tbody .that-dot[aria-label="${instance.name}"]`);
+    expect(await hueOf(dot), `${instance.name} Week row`).toBe(hue);
+  }
+  const weekRow = page.locator("tbody tr", { hasText: "NW-1" });
+  await weekRow.getByRole("link", { name: "NW-1", exact: true }).click();
+  await expectDetailsDot(page, "NW-1", "a Week row", want.northwind);
+  await weekRow.getByRole("button", { name: /^NW-1, Mon 7,/ }).click();
+  expect(
+    await hueOf(page.locator("that-entry-dialog dialog .that-dot")),
+    "entry dialog from Week",
+  ).toBe(want.northwind);
+  await page.keyboard.press("Escape");
+
+  await stubNorthwindTimer(page, chosen);
   await page.goto("/today");
   await page.locator("#rail-timer [data-details-key]").click();
-  await expectDetailsDot(page, "NW-1", "the rail's running line");
+  await expectDetailsDot(page, "NW-1", "the rail's running line", want.northwind);
   await page.locator("#rail-timer").getByRole("button", { name: "stop timer" }).click();
   await page.locator("that-stop-dialog dialog .that-key").click();
-  await expectDetailsDot(page, "NW-1", "the stop dialog");
+  await expectDetailsDot(page, "NW-1", "the stop dialog", want.northwind);
+}
+
+test("a dot keeps its slot's hue in a different order", async ({ page }) => {
+  await stubReordered(page);
+  await expectEverySurface(page, { northwind: "175", ridgeline: "265" });
+});
+
+test("a chosen hue reaches every surface", async ({ page }) => {
+  await stubReordered(page, undefined, CHOSEN);
+  await expectEverySurface(page, { northwind: String(CHOSEN), ridgeline: "265" }, CHOSEN);
+});
+
+for (const [theme, card] of [
+  ["light", "oklch(0.6 0.13"],
+  ["dark", "oklch(0.72 0.12"],
+] as const) {
+  test(`a chosen hue keeps each surface's lightness and chroma, ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
+    await stubReordered(page, undefined, CHOSEN);
+    await page.goto("/today");
+
+    const headingDot = (name: string) =>
+      page.getByRole("heading", { name, exact: true }).locator("..").locator(".that-dot");
+    await expect(headingDot("Northwind")).toHaveCSS("background-color", `${card} 40)`);
+    await expect(headingDot("Ridgeline")).toHaveCSS("background-color", `${card} 265)`);
+    const railDot = page
+      .locator("div:has(> [data-split-figure])", { hasText: "Northwind" })
+      .locator(".that-dot");
+    await expect(railDot).toHaveCSS("background-color", "oklch(0.7 0.13 40)");
+    await expect(page.locator(".that-split-bar > span").first()).toHaveCSS(
+      "background-color",
+      "oklch(0.7 0.13 40)",
+    );
+  });
+}
+
+test("a pin and a running timer carry the hue where nothing else does", async ({ page }) => {
+  // Northwind's group has no slot, so the entry dialog reads both from the pin;
+  // it has no entries today, so the rail draws it from the running timer alone.
+  await stubReordered(page, { ridgeline: RIDGELINE.slot, pin: NORTHWIND.slot }, CHOSEN);
+  await page.route("**/api/entries**", (route) =>
+    route.fulfill({
+      status: 200,
+      json: { today: DAY, entries: [entryOf(RIDGELINE, 2, "RIDGE-1")] },
+    }),
+  );
+  await stubNorthwindTimer(page, CHOSEN);
+  await page.goto("/today");
+
+  const railDot = page
+    .locator("div:has(> [data-split-figure])", { hasText: NORTHWIND.name })
+    .locator(".that-dot");
+  expect(await hueOf(railDot), "rail dot from the timer").toBe(String(CHOSEN));
+
+  await page.getByRole("button", { name: /Log time against NW-7,/ }).click();
+  const entryDot = page.locator("that-entry-dialog dialog .that-dot");
+  expect(await hueOf(entryDot), "entry dialog from a pin").toBe(String(CHOSEN));
 });
 
 test("a cached group without a slot draws no dot", async ({ page }) => {

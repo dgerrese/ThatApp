@@ -33,6 +33,7 @@ import type { ThatEstimate } from "./that-estimate";
  * `instanceColourSlot` is the one thing a row does not know: it is the instance's
  * stored colour slot (#28), which the view reads off the list it drew — the same
  * figure `Pin` and `WeekRow` carry, and what the header's dot keys its hue off.
+ * `instanceColourHue` is the chosen hue (#33) that beats the slot, read the same way.
  * Optional because the pin events reuse this shape and have no use for it, and
  * because a wrong slot paints one instance in another's colour, which is worse
  * than no dot at all.
@@ -41,6 +42,7 @@ export interface EntryTicket {
   instanceId: number;
   instanceName: string;
   instanceColourSlot?: number;
+  instanceColourHue?: number;
   issueKey: string;
   summary: string;
   status: string;
@@ -242,6 +244,7 @@ export class ThatEntryDialog extends HTMLElement {
       ...(ticket.instanceColourSlot === undefined
         ? {}
         : { instanceColourSlot: ticket.instanceColourSlot }),
+      instanceColourHue: ticket.instanceColourHue,
       ...(ticket.summary === "" ? {} : { summary: ticket.summary }),
     });
 
@@ -263,7 +266,7 @@ export class ThatEntryDialog extends HTMLElement {
     const slot = ticket.instanceColourSlot;
     if (slot !== undefined) {
       const dot = document.createElement("span");
-      paintInstanceDot(dot, slot, ticket.instanceName);
+      paintInstanceDot(dot, slot, ticket.instanceColourHue, ticket.instanceName);
       identity.append(dot);
     }
     identity.append(heading, total, this.closeButton());

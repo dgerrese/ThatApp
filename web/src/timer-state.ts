@@ -121,6 +121,7 @@ async function askHowToStop(
     shown.issueKey,
     shown.instanceName,
     shown.instanceColourSlot,
+    shown.instanceColourHue,
     nextIssueKey,
     elapsedSeconds,
     async (choice) => {

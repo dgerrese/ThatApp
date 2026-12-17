@@ -489,7 +489,7 @@ function patchRow(row: HTMLElement, instance: Instance): void {
 
   const dot = row.querySelector<HTMLElement>("[data-row-dot]");
   if (dot) {
-    paintInstanceDot(dot, instance.colourSlot, instance.name);
+    paintInstanceDot(dot, instance.colourSlot, instance.colourHue, instance.name);
   }
   const name = row.querySelector<HTMLElement>("[data-row-name]");
   if (name) {

@@ -168,3 +168,16 @@ test("a marked key inside a row with its own click handler opens once, and the r
   row.dispatchEvent(click({}));
   assert.equal(opened.length, 0);
 });
+
+test("detailsTicketOf round-trips a chosen hue, 0 included, and leaves none when unset (#33)", () => {
+  for (const hue of [0, 40]) {
+    const el = doc.createElement("span");
+    const ticket: DetailsTicket = { ...TICKET, instanceColourHue: hue };
+    markDetailsKey(el, ticket);
+    assert.equal(el.getAttribute("data-details-colour-hue"), String(hue));
+    assert.deepEqual(detailsTicketOf(el), ticket);
+  }
+  const el = doc.createElement("span");
+  markDetailsKey(el, TICKET);
+  assert.equal(el.hasAttribute("data-details-colour-hue"), false);
+});

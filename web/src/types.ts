@@ -54,6 +54,8 @@ export interface InstanceIssues {
   name: string;
   /** Absent in a body the service worker cached before #28; no dot is drawn until the next read. */
   colourSlot?: number;
+  /** The chosen hue (#33); absent when none was chosen. 0 is a hue. */
+  colourHue?: number;
   issues: Issue[];
   error: ApiErrorBody | null;
 }
@@ -68,6 +70,8 @@ export interface Pin {
   instanceName: string;
   /** Absent in a pin the service worker cached before #28; no dot is drawn until the next read. */
   instanceColourSlot?: number;
+  /** The chosen hue (#33); absent when none was chosen. 0 is a hue. */
+  instanceColourHue?: number;
   key: string;
   summary: string;
   status: string;
@@ -80,6 +84,8 @@ export interface IssueHit {
   instanceName: string;
   instancePosition: number;
   instanceColourSlot: number;
+  /** The chosen hue (#33); absent when none was chosen. 0 is a hue. */
+  instanceColourHue?: number;
   key: string;
   summary: string;
   status: string;
@@ -114,6 +120,8 @@ export interface Entry {
   instancePosition: number;
   /** The instance's stored colour slot (#28) — what instanceHue keys its dot off. */
   instanceColourSlot: number;
+  /** The chosen hue (#33), which beats the slot; absent when none was chosen. 0 is a hue. */
+  instanceColourHue?: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -221,6 +229,8 @@ export interface WeekRow {
   instancePosition: number;
   /** The instance's stored colour slot (#28) — what instanceHue keys its dot off. */
   instanceColourSlot: number;
+  /** The chosen hue (#33), which beats the slot; absent when none was chosen. 0 is a hue. */
+  instanceColourHue?: number;
   issueKey: string;
   /** Empty when the instance has no site URL, which leaves nothing to link to. */
   url: string;
@@ -240,6 +250,8 @@ export interface RunningTimer {
   instancePosition: number;
   /** The instance's stored colour slot (#28) — what instanceHue keys its dot off. */
   instanceColourSlot: number;
+  /** The chosen hue (#33), which beats the slot; absent when none was chosen. 0 is a hue. */
+  instanceColourHue?: number;
   issueKey: string;
   startedAt: string;
 }
@@ -339,5 +351,6 @@ export interface DetailsTicket {
   issueKey: string;
   instanceName: string;
   instanceColourSlot?: number;
+  instanceColourHue?: number;
   summary?: string;
 }
