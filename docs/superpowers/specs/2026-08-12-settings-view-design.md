@@ -198,6 +198,8 @@ another row's midpoint. Releasing drops the row into the gap. A pointer drag ann
 itself moves, so its place is always where it lands). Up and Down move it by moving its neighbour,
 so the focused handle never leaves the document. Space or Enter drops it, and Escape puts it back
 without closing Settings; a second Escape closes Settings. Before a lift, the arrow keys do nothing.
+Focus leaving the handle (Tab, or a click elsewhere) puts the row back, announces the cancel, and
+leaves focus where it went; a click lands first, and the row goes back after it.
 A live line (`role="status"`, 13px muted text) sits between the list and "Add an instance". It is
 empty, and takes no room, until a move. It says:
 
@@ -210,9 +212,12 @@ empty, and takes no room, until a move. It says:
 204. A missing, duplicate or unknown id answers 400 `invalid_order` and changes nothing. A drop at
 the place it was lifted from sends nothing. No new lift starts while a save is in flight. The drop
 message is written when the save succeeds. A failed save puts every row back in its lift-time order,
-refocuses the handle, empties the live line, and shows "Could not save the new order.
-{reason}" as an alert above the list; the next successful save clears it. A successful save marks
-Today for a redraw when Settings closes. A redraw mid-lift (an edit's save, a removal) puts the
+refocuses the handle, empties the live line, and shows "Could not save the new order: {reason}" as
+an alert above the list; the next successful save clears it. On `invalid_order` (an instance came or
+went while the order saved) Settings reads the list again and the alert says "Could not save the new
+order: the instances changed while it saved. The list now shows them as they are." A successful
+save marks Today for a redraw when Settings closes, and that redraw reads the running timer again,
+so the rail's split follows the new order. A redraw mid-drag (a removal answered late) puts the
 lifted row back after the list is redrawn, and a row the redraw removed is not announced.
 
 **The list and the colour slot.** `GET /api/instances` answers
