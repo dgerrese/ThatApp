@@ -145,6 +145,12 @@ test("a reporter without an account id shows the name and no avatar", () => {
   assert.equal((dialog.textContent ?? "").includes("Mark Jansen"), true);
 });
 
+test("header: a chosen hue beats the slot on the dot (#33)", () => {
+  const head = doc.createElement("div");
+  paintHeader(head, { ...TICKET, instanceColourSlot: 1, instanceColourHue: 40 }, null, () => {});
+  assert.equal(head.querySelector<HTMLElement>(".that-dot")?.style.getPropertyValue("--h"), "40");
+});
+
 test("header: dot only with a colour slot, Open in Jira only once loaded with a url", () => {
   const head = doc.createElement("div");
   const close = () => {};

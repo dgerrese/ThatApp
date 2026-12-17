@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-12
 **Supersedes:** nothing
-**Superseded by:** nothing. *Frontend* was amended on 2026-12-17 by [#28](https://github.com/dgerrese/ThatApp/issues/28) (the instance order).
+**Superseded by:** nothing. *Frontend* was amended on 2026-12-17 by [#28](https://github.com/dgerrese/ThatApp/issues/28) (the instance order) and [#33](https://github.com/dgerrese/ThatApp/issues/33) (the instance colour). *internal/server* was amended by #33 too: a colour-only `PATCH` skips the identity check.
 
 The design for [CB#4](https://codeberg.org/DionGerrese/ThatApp/issues/4). It elaborates the ticket
 sequence's fourth entry in
@@ -133,7 +133,8 @@ Errors carry a stable `code` alongside their message:
 The last two are what make a failed connection test distinguishable from an unreachable host.
 
 **The identity check runs on every write that stores an instance.** `POST` and `PATCH` both run it,
-whether or not the credentials changed. `DELETE` does not — it removes the row, leaving nothing to
+whether or not the credentials changed. The one exception is a `PATCH` that changes only the colour (#33,
+see *Instance colour (#33)*): it touches nothing Jira checks. `DELETE` does not — it removes the row, leaving nothing to
 verify.
 
 A `PATCH` that supplies no token verifies with the stored one, unsealed, so re-verification does not
@@ -143,7 +144,8 @@ The cost is accepted knowingly: renaming an instance requires Jira to be reachab
 name cannot be corrected while offline. What it buys is that no write can leave a stored instance in
 a state nothing has checked — the failure CB#22 was raised for. A rule with no exceptions is also
 harder to erode than one carrying an "unless only the name changed" clause, which is the form this
-check would most likely decay into.
+check would most likely decay into. The owner made the one exception in #33: the colour is not a credential and
+nothing in Jira checks it, so a colour-only save works while Jira is down. A name change still checks.
 
 `cmd/server` opens the store and builds the sealer, passing both into `server.New`. This is the
 store's first caller.
@@ -234,6 +236,101 @@ sort by the manual order, then by natural key order (`ABC-9` before `ABC-10`).
 saves nothing. A keyboard lift draws no gap. An old offline cache with no colour slot draws no dot
 until the next read online. The Settings panel is vertically centred, so it moves up 9.3px the first
 time the live line gets text.
+
+## Instance colour (#33)
+
+The owner chooses each instance's hue on a slider in the instance form. The app keeps lightness and
+chroma per theme and per surface, so any hue works in both themes. The drawing is
+`instance-colour-context.html` from the #33 design session, and the prototype draws the field in its
+Settings form. The field is `web/src/colour-field.ts`; `settings-dialog.ts` mounts it and drives the
+list-dot preview.
+
+**The field.** It sits below the token note and above the buttons, on add and on edit, 14px below the
+note. Its label is "Colour" (12px, bold, 0.06em, uppercase, muted, 16px line height), 5px above the
+slider. The slider is a native `<input type="range" min="0" max="355" step="5">`, 22px tall, with 1px
+above and 7px below it. Its track is 12px high and fully rounded, painted with the hue wheel from 0 to
+360 at the card lightness of the current theme: `oklch(0.60 0.13 H)` light, `oklch(0.72 0.12 H)` dark.
+The thumb is 22×22, a 2px ink border, filled with the current hue at the same lightness. Focused, it
+takes the app's ring (`0 0 0 2px raised, 0 0 0 4px primary`). Each other instance gets a tick, 2×7,
+muted, 3px below the track, at the place where the thumb sits at that instance's hue:
+`calc(11px + (100% - 22px) * hue / 355)`. The ticks are decoration (`aria-hidden`) and carry no names.
+
+Below the slider, one 12px line (line height 1.4) reads "Ticks mark the other instances. The app sets
+the lightness for each theme." When the hue comes within 20° of another instance, inclusive and
+measured round the circle (`min(d, 360 − d)`), the line reads "Close to {name} — hard to tell apart."
+in the failed colour instead. It names the closest instance, the first in display order on a tie. The
+warning never blocks the save. The line is a polite live region and the slider's
+`aria-describedby`; it is rewritten only when its text changes, so a screen reader does not repeat it
+on every step. "The other instances" are every instance but the one being edited, with each one's
+effective hue (chosen, or its slot's), as the list stood when the form opened.
+
+The arrow keys move the slider in 5° steps. Its `aria-valuetext` is "{name}, {hue} degrees", for
+example "orange, 40 degrees", with these names (inclusive, over multiples of 5):
+
+| hues | name |
+|---|---|
+| 0–15, 350–355 | pink |
+| 20–30 | red |
+| 35–60 | orange |
+| 65–90 | amber |
+| 95–110 | yellow |
+| 115–130 | lime |
+| 135–160 | green |
+| 165–190 | teal |
+| 195–220 | cyan |
+| 225–270 | blue |
+| 275–310 | violet |
+| 315–345 | magenta |
+
+**The preview.** Moving the slider on an edit form paints the edited row's dot in the list with the
+new hue. Cancel, Escape, a finished save and opening another instance's form repaint it from the
+stored instance. A list redraw while the form is open (a removal, say) keeps the preview. A failed
+save keeps it too, until Cancel. The add form has no row, so only the thumb shows the hue.
+
+**Starting hue.** An edit form starts at the instance's effective hue. The add form starts at the
+ramp hue of `nextColourSlot`. The start hue, like the ticks, is fixed when the form opens; a
+later change to the list does not move it. If the list read failed, the add form starts at slot 0's
+hue, 265, and draws no ticks. A slider that is never moved sends no hue, so the slot decides the
+colour; moving it and moving it back still sends one.
+
+**The API.** `POST /api/instances` and `PATCH /api/instances/{id}` take an optional `colourHue`: a
+JSON integer, a multiple of 5, from 0 to 355. Anything else, `null` included, answers 400
+`{"code":"invalid_colour_hue","message":"the colour must be a multiple of 5 from 0 to 355"}`, checked
+after the site URL. Absent means no hue on `POST` and "keep the stored hue" on `PATCH`, so no request
+clears a hue. Every response that carries a colour slot also carries the hue when one was chosen:
+`colourHue` on an instance and on each `/api/issues` group, `instanceColourHue` on entries, the timer,
+pins, search hits and week rows.
+
+**The colour-only save.** A `PATCH` is colour-only when it carries a `colourHue`, carries no token or
+an empty one, its trimmed name and email equal the stored ones, and its site URL, normalised by
+`atlassian.NormalizeSiteURL`, equals the stored `site_url`. The form always resends the unchanged
+fields, so that still counts. A colour-only `PATCH` returns before the tenant-info lookup and the
+identity check, contacts nothing, succeeds while Jira is unreachable, and writes only the hue. Any
+other `PATCH`, including one without a hue, checks the credentials as before. A typed token is always a
+change, even when it equals the stored one.
+
+**Storage.** `instances.colour_hue` is a nullable integer with a `CHECK` that admits only multiples of
+5 from 0 to 355. `NULL` means no hue was chosen. A chosen hue overrides `colour_slot` everywhere an
+instance colour is painted (`instanceHue(slot, chosenHue)` on the client); hue 0 is a real choice and
+nothing reads it by truthiness.
+
+**Calls the owner can reverse.**
+- The dark track is at 0.72, the card lightness, where the drawing shows 0.70.
+- A native range from 0 to 355 replaces the drawing's `role="slider"` with a maximum of 360. The ticks
+  therefore sit where the thumb would be, not at `hue / 360` of the track. The gradient keeps the
+  drawing's 0–360 stops, so near the ends the colour under the thumb is a few degrees off its hue.
+- The thumb has a focus ring the drawing does not draw.
+- The note is 12px, as the drawing of record has it; the background drawing's `.m-warn` is 12.5px.
+- The slider's look is one unlayered rule in `styles.css`, `.that-hue-slider` with its
+  `::-webkit-slider-*` and `::-moz-range-*` pseudo-elements: `--h` must resolve on the element, and
+  pseudo-elements cannot take utilities.
+- The warning replaces the note rather than sitting beside it.
+- After a removal while the form is open, the warning can still name the removed instance until the
+  form is opened again.
+- A migrated instance with no site URL cannot save a colour: its form posts an empty site URL, which
+  has been a 400 since CB#4.
+- A body cached offline before the upgrade has no hue and paints the slot colour until the next read.
+- Every save, colour-only included, forgets the connection verdict (CB#89).
 
 ## Testing
 

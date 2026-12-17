@@ -191,6 +191,7 @@ export function startRail(): void {
             name: running.instanceName,
             position: running.instancePosition,
             colourSlot: running.instanceColourSlot,
+            colourHue: running.instanceColourHue,
             seconds: elapsed,
           });
           slices.sort((a, b) => a.position - b.position);
@@ -208,7 +209,7 @@ export function startRail(): void {
     const shape = slices
       .map(
         (slice) =>
-          `${String(slice.instanceId)}:${String(slice.position)}:${String(slice.colourSlot)}:${slice.name}`,
+          `${String(slice.instanceId)}:${String(slice.position)}:${String(slice.colourSlot)}:${String(slice.colourHue)}:${slice.name}`,
       )
       .join("|");
     const signature = `${shape}|${slices.map((slice) => totalFigure(slice.seconds)).join(",")}`;
@@ -535,6 +536,7 @@ interface Slice {
   name: string;
   position: number;
   colourSlot: number;
+  colourHue: number | undefined;
   seconds: number;
 }
 
@@ -557,6 +559,7 @@ function sliceByInstance(entries: Entry[]): Slice[] {
       name: entry.instanceName,
       position: entry.instancePosition,
       colourSlot: entry.instanceColourSlot,
+      colourHue: entry.instanceColourHue,
       seconds: entry.seconds,
     });
   }
@@ -620,7 +623,7 @@ function bar(slices: Slice[]): HTMLElement {
     // flex-grow proportional to the seconds themselves, so the bar divides the
     // day exactly as the figures do without a percentage being computed here.
     segment.style.flex = String(slice.seconds);
-    segment.style.setProperty("--h", String(instanceHue(slice.colourSlot)));
+    segment.style.setProperty("--h", String(instanceHue(slice.colourSlot, slice.colourHue)));
     wrapper.append(segment);
   }
 
@@ -637,7 +640,7 @@ function figures(slices: Slice[]): HTMLElement {
 
     const dot = document.createElement("span");
     dot.className = "that-dot";
-    dot.style.setProperty("--h", String(instanceHue(slice.colourSlot)));
+    dot.style.setProperty("--h", String(instanceHue(slice.colourSlot, slice.colourHue)));
     // No role="img" or label here, unlike paintInstanceDot: the name this dot
     // would announce is the very next element, and repeating it would have a
     // screen reader say every instance twice.
@@ -700,6 +703,7 @@ function runningTimerLine(
     issueKey: running.issueKey,
     instanceName: running.instanceName,
     instanceColourSlot: running.instanceColourSlot,
+    instanceColourHue: running.instanceColourHue,
   });
 
   const elapsed = document.createElement("span");

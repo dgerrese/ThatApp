@@ -21,6 +21,8 @@ import (
 // TokenEnc is opaque to the store: written and read unchanged, and encrypting
 // it is the caller's job. Its json:"-" is defence in depth, not a licence to
 // serialise this struct — the HTTP layer owns its own response shape.
+//
+// A nil ColourHue means the hue comes from ColourSlot.
 type Instance struct {
 	ID         int64
 	Name       string
@@ -30,6 +32,7 @@ type Instance struct {
 	TokenEnc   []byte `json:"-"`
 	CreatedAt  time.Time
 	ColourSlot int
+	ColourHue  *int
 }
 
 // InstanceInput carries the fields a caller supplies when storing a site. It is
@@ -41,6 +44,7 @@ type InstanceInput struct {
 	APIBaseURL string
 	Email      string
 	TokenEnc   []byte
+	ColourHue  *int
 }
 
 // ErrInstanceNeedsURL reports an input carrying neither URL. The schema cannot
@@ -56,7 +60,7 @@ func (in InstanceInput) validate() error {
 	return nil
 }
 
-const instanceColumns = `id, name, site_url, api_base_url, email, api_token_enc, created_at, colour_slot`
+const instanceColumns = `id, name, site_url, api_base_url, email, api_token_enc, created_at, colour_slot, colour_hue`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -71,7 +75,7 @@ func scanInstance(row scanner) (*Instance, error) {
 	)
 	if err := row.Scan(
 		&inst.ID, &inst.Name, &siteURL, &apiBaseURL, &inst.Email, &inst.TokenEnc, &createdAt,
-		&inst.ColourSlot,
+		&inst.ColourSlot, &inst.ColourHue,
 	); err != nil {
 		return nil, err
 	}
@@ -125,10 +129,10 @@ func (s *Store) CreateInstance(ctx context.Context, in InstanceInput) (*Instance
 
 	result, err := tx.ExecContext(ctx,
 		`INSERT INTO instances
-		   (name, site_url, api_base_url, email, api_token_enc, created_at, sort_order, colour_slot)
-		 VALUES (?, ?, ?, ?, ?, ?, (SELECT coalesce(max(sort_order), -1) + 1 FROM instances), ?)`,
+		   (name, site_url, api_base_url, email, api_token_enc, created_at, sort_order, colour_slot, colour_hue)
+		 VALUES (?, ?, ?, ?, ?, ?, (SELECT coalesce(max(sort_order), -1) + 1 FROM instances), ?, ?)`,
 		in.Name, nullable(in.SiteURL), nullable(in.APIBaseURL), in.Email, in.TokenEnc,
-		createdAt.Format(time.RFC3339), slot,
+		createdAt.Format(time.RFC3339), slot, in.ColourHue,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("inserting instance %q: %w", in.Name, err)
@@ -146,6 +150,7 @@ func (s *Store) CreateInstance(ctx context.Context, in InstanceInput) (*Instance
 	return &Instance{
 		ID: id, Name: in.Name, SiteURL: in.SiteURL, APIBaseURL: in.APIBaseURL,
 		Email: in.Email, TokenEnc: in.TokenEnc, CreatedAt: createdAt, ColourSlot: slot,
+		ColourHue: in.ColourHue,
 	}, nil
 }
 
@@ -188,7 +193,8 @@ func (s *Store) Instance(ctx context.Context, id int64) (*Instance, error) {
 	return inst, nil
 }
 
-// UpdateInstance overwrites a stored Jira site. A missing id yields an error
+// UpdateInstance overwrites a stored Jira site. A nil ColourHue keeps the
+// stored hue, so no writer can wipe a chosen colour. A missing id yields an error
 // wrapping sql.ErrNoRows.
 func (s *Store) UpdateInstance(ctx context.Context, id int64, in InstanceInput) error {
 	if err := in.validate(); err != nil {
@@ -197,9 +203,10 @@ func (s *Store) UpdateInstance(ctx context.Context, id int64, in InstanceInput) 
 
 	result, err := s.db.ExecContext(ctx,
 		`UPDATE instances
-		    SET name = ?, site_url = ?, api_base_url = ?, email = ?, api_token_enc = ?
+		    SET name = ?, site_url = ?, api_base_url = ?, email = ?, api_token_enc = ?, colour_hue = coalesce(?, colour_hue)
 		  WHERE id = ?`,
-		in.Name, nullable(in.SiteURL), nullable(in.APIBaseURL), in.Email, in.TokenEnc, id,
+		in.Name, nullable(in.SiteURL), nullable(in.APIBaseURL), in.Email, in.TokenEnc,
+		in.ColourHue, id,
 	)
 	if err != nil {
 		return fmt.Errorf("updating instance %d: %w", id, err)

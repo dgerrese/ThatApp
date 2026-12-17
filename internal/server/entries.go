@@ -24,14 +24,15 @@ const maxEntrySeconds = 24 * 60 * 60
 // and InstancePosition are joined in here rather than resolved in the browser,
 // which would be a round trip to answer a question the server already had in
 // hand. Position is the 0-based index in display order (store.Instances'
-// sort_order); the colour comes from InstanceColourSlot, which a reorder or a
-// delete never changes.
+// sort_order); the colour is InstanceColourHue when the owner chose one (#33),
+// else InstanceColourSlot's, and neither changes on a reorder or a delete.
 type entryDTO struct {
 	ID                 int64  `json:"id"`
 	InstanceID         int64  `json:"instanceId"`
 	InstanceName       string `json:"instanceName"`
 	InstancePosition   int    `json:"instancePosition"`
 	InstanceColourSlot int    `json:"instanceColourSlot"`
+	InstanceColourHue  *int   `json:"instanceColourHue,omitempty"`
 	IssueKey           string `json:"issueKey"`
 	Day                string `json:"day"`
 	StartedAt          string `json:"startedAt"`
@@ -79,6 +80,7 @@ func (s *Server) entryDTOFrom(entry store.Entry, inst store.Instance, position i
 		InstanceName:       inst.Name,
 		InstancePosition:   position,
 		InstanceColourSlot: inst.ColourSlot,
+		InstanceColourHue:  inst.ColourHue,
 		IssueKey:           entry.IssueKey,
 		Day:                entry.Day,
 		StartedAt:          entry.StartedAt.In(s.cfg.Location).Format(time.RFC3339),

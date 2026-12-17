@@ -112,3 +112,12 @@ void test("offListIssuesFrom keeps one row per issue, in manual then natural key
 
   assert.deepEqual(keys, ["ABC-9", "ABC-10", "XYZ-1"]);
 });
+
+void test("an added Week row and an off-list issue keep the chosen hue (#33)", () => {
+  const add: AddedRow = { ...added(0, "ABC-1"), instanceColourHue: 40 };
+  const merged = mergeWeekRows([], new Map([["1:ABC-1", add]]));
+  assert.equal(merged[0]?.instanceColourHue, 40);
+
+  const [issue] = offListIssuesFrom([{ ...entry(0, "ABC-1"), instanceColourHue: 0 }], () => false);
+  assert.equal(issue?.instanceColourHue, 0);
+});

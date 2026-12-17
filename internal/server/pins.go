@@ -24,6 +24,7 @@ type pinDTO struct {
 	InstanceID         int64      `json:"instanceId"`
 	InstanceName       string     `json:"instanceName"`
 	InstanceColourSlot int        `json:"instanceColourSlot"`
+	InstanceColourHue  *int       `json:"instanceColourHue,omitempty"`
 	Key                string     `json:"key"`
 	Summary            string     `json:"summary"`
 	Status             string     `json:"status"`
@@ -37,6 +38,7 @@ func pinDTOFrom(pin store.Pin, inst store.Instance) pinDTO {
 		InstanceID:         pin.InstanceID,
 		InstanceName:       inst.Name,
 		InstanceColourSlot: inst.ColourSlot,
+		InstanceColourHue:  inst.ColourHue,
 		Key:                pin.IssueKey,
 		Summary:            pin.SummaryCache,
 		Status:             pin.StatusCache,

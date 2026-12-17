@@ -509,7 +509,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     const request = (event as CustomEvent<EntryTicket>).detail;
     openEntryDialog(root, {
       ...request,
-      instanceColourSlot: instanceColourSlotOf(regions, request.instanceId),
+      ...instanceColourOf(regions, request.instanceId),
     });
   });
 
@@ -818,6 +818,9 @@ function pinnedRow(pin: Pin): HTMLElement {
   if (pin.instanceColourSlot !== undefined) {
     row.setAttribute("instance-colour-slot", String(pin.instanceColourSlot));
   }
+  if (pin.instanceColourHue !== undefined) {
+    row.setAttribute("instance-colour-hue", String(pin.instanceColourHue));
+  }
   // What makes the row's own control read as unpin rather than pin, and the
   // whole reason the mark can be trusted: it is set from what the server
   // answered, never from what the control was last clicked to.
@@ -971,6 +974,9 @@ function offListRow(
   // instance, so its key cell carries the same dot Pinned's does — see
   // that-ticket-row's keyContent.
   row.setAttribute("instance-colour-slot", String(issue.instanceColourSlot));
+  if (issue.instanceColourHue !== undefined) {
+    row.setAttribute("instance-colour-hue", String(issue.instanceColourHue));
+  }
 
   if (info) {
     row.setAttribute("summary", info.summary);
@@ -984,21 +990,28 @@ function offListRow(
 }
 
 /**
- * The instance's colour slot (#28), which is what the entries dialog's dot keys
- * its hue off. A row cannot answer this: the row knows only its own instance's
+ * The instance's colour slot (#28) and chosen hue (#33), which the entries
+ * dialog's dot keys its hue off. A row cannot answer this: the row knows only its own instance's
  * id and name. The assigned response carries it on each group — the same slot
  * instanceSection paints its card heading from — and a pinned ticket whose
- * instance has no assigned issues left still carries one on its pin.
+ * instance has no assigned issues left still carries one on its pin. Both come
+ * from the same source, so a group's slot is never paired with a pin's hue.
  *
  * undefined rather than a guess when neither knows: the dialog draws no dot at
  * all for that, which is honest, where a fallback of 0 would paint the first
  * instance's colour on some other instance's ticket.
  */
-function instanceColourSlotOf(regions: Regions, instanceId: number): number | undefined {
+function instanceColourOf(
+  regions: Regions,
+  instanceId: number,
+): { instanceColourSlot?: number; instanceColourHue?: number } {
   const group = regions.lastIssues?.instances.find((candidate) => candidate.id === instanceId);
-  if (group?.colourSlot !== undefined) return group.colourSlot;
+  if (group?.colourSlot !== undefined) {
+    return { instanceColourSlot: group.colourSlot, instanceColourHue: group.colourHue };
+  }
+  const pin = regions.pins.find((candidate) => candidate.instanceId === instanceId);
 
-  return regions.pins.find((pin) => pin.instanceId === instanceId)?.instanceColourSlot;
+  return { instanceColourSlot: pin?.instanceColourSlot, instanceColourHue: pin?.instanceColourHue };
 }
 
 /**
@@ -1387,7 +1400,7 @@ function instanceSection(
   const headingId = `today-instance-${String(group.id)}`;
   section.setAttribute("aria-labelledby", headingId);
 
-  const heading = instanceHeading(group.name, group.colourSlot, headingId);
+  const heading = instanceHeading(group.name, group.colourSlot, group.colourHue, headingId);
   section.append(heading);
 
   if (group.error) {
@@ -1435,6 +1448,9 @@ function instanceSection(
     if (group.colourSlot !== undefined) {
       row.setAttribute("details-colour-slot", String(group.colourSlot));
     }
+    if (group.colourHue !== undefined) {
+      row.setAttribute("details-colour-hue", String(group.colourHue));
+    }
     table.body.append(row);
   }
   section.append(table);
@@ -1448,6 +1464,7 @@ function instanceSection(
 function instanceHeading(
   name: string,
   colourSlot: number | undefined,
+  colourHue: number | undefined,
   headingId: string,
 ): HTMLElement {
   const head = document.createElement("div");
@@ -1465,7 +1482,7 @@ function instanceHeading(
   head.append(title);
   if (colourSlot !== undefined) {
     const dot = document.createElement("span");
-    paintInstanceDot(dot, colourSlot, name);
+    paintInstanceDot(dot, colourSlot, colourHue, name);
     head.prepend(dot);
   }
 

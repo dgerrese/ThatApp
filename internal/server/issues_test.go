@@ -296,6 +296,7 @@ func TestGetIssuesFollowsTheManualOrder(t *testing.T) {
 	if err := db.SetInstanceOrder(context.Background(), []int64{second.ID, first.ID}); err != nil {
 		t.Fatalf("reordering: %v", err)
 	}
+	chooseHue(t, db, first, 40)
 
 	_, body := getIssues(t, srv)
 
@@ -308,5 +309,8 @@ func TestGetIssuesFollowsTheManualOrder(t *testing.T) {
 	}
 	if g0.ColourSlot != 1 || g1.ColourSlot != 0 {
 		t.Errorf("colourSlot = %d, %d; want 1, 0", g0.ColourSlot, g1.ColourSlot)
+	}
+	if hueText(g0.ColourHue) != "<nil>" || hueText(g1.ColourHue) != "40" {
+		t.Errorf("colourHue = %s, %s; want <nil>, 40", hueText(g0.ColourHue), hueText(g1.ColourHue))
 	}
 }

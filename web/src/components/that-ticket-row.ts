@@ -56,6 +56,7 @@ export class ThatTicketRow extends HTMLElement {
       "instance-id",
       "instance-name",
       "instance-colour-slot",
+      "instance-colour-hue",
       "seconds",
       "estimate",
       "logged",
@@ -428,20 +429,26 @@ export class ThatTicketRow extends HTMLElement {
    * fraction are refused. Number() would read null and "" as 0 and paint the first
    * instance's hue on a row that never claimed one.
    */
-  private colourSlot(attribute: string): number | undefined {
+  private wholeNumberAttribute(attribute: string): number | undefined {
     const declared = this.getAttribute(attribute)?.trim() ?? "";
-    const slot = declared === "" ? Number.NaN : Number(declared);
+    const value = declared === "" ? Number.NaN : Number(declared);
 
-    return Number.isInteger(slot) ? slot : undefined;
+    return Number.isInteger(value) ? value : undefined;
   }
 
   /**
-   * `details-colour-slot` gives the modal's header its dot where the key cell must
-   * stay dotless (a per-instance card, whose heading already carries the dot).
+   * `details-colour-slot` and `details-colour-hue` give the modal's header its dot
+   * where the key cell must stay dotless (a per-instance card, whose heading
+   * already carries the dot).
    */
   private detailsTicket(): DetailsTicket {
     const { instanceId, instanceName, issueKey, summary } = this.ticket();
-    const slot = this.colourSlot("instance-colour-slot") ?? this.colourSlot("details-colour-slot");
+    const slot =
+      this.wholeNumberAttribute("instance-colour-slot") ??
+      this.wholeNumberAttribute("details-colour-slot");
+    const hue =
+      this.wholeNumberAttribute("instance-colour-hue") ??
+      this.wholeNumberAttribute("details-colour-hue");
 
     return {
       instanceId,
@@ -449,6 +456,7 @@ export class ThatTicketRow extends HTMLElement {
       issueKey,
       summary,
       ...(slot === undefined ? {} : { instanceColourSlot: slot }),
+      ...(hue === undefined ? {} : { instanceColourHue: hue }),
     };
   }
 
@@ -521,14 +529,14 @@ export class ThatTicketRow extends HTMLElement {
   private keyContent(url: string): HTMLElement {
     const label = this.keyLabel(url);
     markDetailsKey(label, this.detailsTicket());
-    const slot = this.colourSlot("instance-colour-slot");
+    const slot = this.wholeNumberAttribute("instance-colour-slot");
     if (slot === undefined) return label;
 
     const holder = document.createElement("span");
     holder.className = "inline-flex items-center gap-2";
     const dot = document.createElement("span");
     const name = this.getAttribute("instance-name") ?? "";
-    paintInstanceDot(dot, slot, name);
+    paintInstanceDot(dot, slot, this.wholeNumberAttribute("instance-colour-hue"), name);
     dot.id = this.dotId;
     const tooltip = document.createElement("that-tooltip");
     tooltip.setAttribute("for", this.dotId);

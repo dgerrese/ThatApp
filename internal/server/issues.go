@@ -35,6 +35,7 @@ type instanceIssuesDTO struct {
 	ID         int64      `json:"id"`
 	Name       string     `json:"name"`
 	ColourSlot int        `json:"colourSlot"`
+	ColourHue  *int       `json:"colourHue,omitempty"`
 	Issues     []issueDTO `json:"issues"`
 	Error      *errorBody `json:"error"`
 }
@@ -65,7 +66,7 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 // error: a per-instance failure is part of the response, and returning one would
 // cancel every sibling through the errgroup's context.
 func (s *Server) issuesForInstance(ctx context.Context, inst store.Instance) instanceIssuesDTO {
-	group := instanceIssuesDTO{ID: inst.ID, Name: inst.Name, ColourSlot: inst.ColourSlot, Issues: []issueDTO{}}
+	group := instanceIssuesDTO{ID: inst.ID, Name: inst.Name, ColourSlot: inst.ColourSlot, ColourHue: inst.ColourHue, Issues: []issueDTO{}}
 
 	client, err := s.clients.forInstance(ctx, &inst)
 	if err != nil {

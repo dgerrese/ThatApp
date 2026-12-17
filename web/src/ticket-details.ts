@@ -45,7 +45,7 @@ function paintHeader(
   );
   if (t.instanceColourSlot !== undefined) {
     const dot = document.createElement("i");
-    paintInstanceDot(dot, t.instanceColourSlot, t.instanceName);
+    paintInstanceDot(dot, t.instanceColourSlot, t.instanceColourHue, t.instanceName);
     idRow.append(dot);
   }
   const separator = el("span", "shrink-0 text-[13px] leading-none", "·");

@@ -273,6 +273,7 @@ func TestSearchGroupsInTheManualOrder(t *testing.T) {
 	if err := db.SetInstanceOrder(context.Background(), []int64{second.ID, first.ID}); err != nil {
 		t.Fatalf("reordering: %v", err)
 	}
+	chooseHue(t, db, first, 40)
 
 	_, body := searchIssues(t, srv, "security")
 
@@ -285,5 +286,8 @@ func TestSearchGroupsInTheManualOrder(t *testing.T) {
 	}
 	if r0.InstanceColourSlot != 1 || r1.InstanceColourSlot != 0 {
 		t.Errorf("instanceColourSlot = %d, %d; want 1, 0", r0.InstanceColourSlot, r1.InstanceColourSlot)
+	}
+	if hueText(r0.InstanceColourHue) != "<nil>" || hueText(r1.InstanceColourHue) != "40" {
+		t.Errorf("instanceColourHue = %s, %s; want <nil>, 40", hueText(r0.InstanceColourHue), hueText(r1.InstanceColourHue))
 	}
 }

@@ -70,6 +70,7 @@ type weekRowDTO struct {
 	InstanceName       string `json:"instanceName"`
 	InstancePosition   int    `json:"instancePosition"`
 	InstanceColourSlot int    `json:"instanceColourSlot"`
+	InstanceColourHue  *int   `json:"instanceColourHue,omitempty"`
 	IssueKey           string `json:"issueKey"`
 	// Cached from Jira at the last issue sync; "" when nothing is cached.
 	Summary string `json:"summary"`
@@ -283,6 +284,7 @@ func rollUp(
 			InstanceName:       instances[key.instanceID].Name,
 			InstancePosition:   positions[key.instanceID],
 			InstanceColourSlot: instances[key.instanceID].ColourSlot,
+			InstanceColourHue:  instances[key.instanceID].ColourHue,
 			IssueKey:           key.issueKey,
 			Summary:            summaries[key],
 			URL:                browseURL(instances[key.instanceID].SiteURL, key.issueKey),

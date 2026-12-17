@@ -142,13 +142,21 @@ loud — no instance looks more important than another because of where it sits 
 **The ramp** is `265, 175, 295, 205, 115, 235`, assigned by the instance's stored `colour_slot`: the hue is `RAMP[colour_slot % 6]`. A counter hands
 out the slot when the instance is created and never hands out the same slot twice, so a reorder or a
 delete recolours nothing (#28). 265 and 175 come first because they are the two the
-canvas drew.
+canvas drew. A hue the owner chooses in Settings (#33) overrides
+`RAMP[colour_slot % 6]`, with the same per-surface lightness and chroma as above; an instance with no
+chosen hue keeps its ramp hue.
 
-Every hue sits at least 25° from the reserved four — primary 330, running 150, not-pushed 85, failed
-25 — and from its neighbours in the ramp, so no instance can be mistaken for a state and no two
-instances for each other.
+Every hue in the ramp sits at least 25° from the reserved four — primary 330, running 150, not-pushed
+85, failed 25 — and from its neighbours in the ramp, so no instance coloured by the ramp can be
+mistaken for a state and no two for each other. The 25° rule binds the ramp, not a chosen hue: a hue
+the owner chooses (#33) may sit on or near any of the reserved four. Settings warns only when a hue
+comes within 20° of another instance, and the warning does not block the save.
 
-A dot is meaningful non-text, so the 3:1 floor applies; the worst case in the ramp is 3.55:1.
+A dot is meaningful non-text, so the 3:1 floor applies; the worst case in the ramp is 3.55:1. A
+chosen hue (#33) clears the floor too, at every multiple of 5 from 0 to 355: in dark the lowest is
+7.18 on `surface` and 6.48 on `raised` (hue 0), in light 3.29 on `surface` and 3.51 on `raised` (hue
+190), and on the rail 7.20. Light-theme hues 170–210 sit only 0.3–0.4 above the floor, so a lighter
+light-theme dot or a darker surface would break them first.
 
 **A dot alone identifies an instance only where the reader already knows it** — a pinned row, a
 week-grid cell. Where the reader is scanning things they have not seen, such as cross-instance search
@@ -468,6 +476,9 @@ floor 4.5:1:**
 | `ink-faint` on `raised` (icons only) | 3.60 | 3.61 |
 | Instance dots on `raised`, worst hue | 3.55 | 6.82 |
 | Instance dots on `rail`, worst hue | 6.31 | 7.26 |
+| Instance dots on `surface`, worst chosen hue (#33) | 3.29 (190) | 7.18 (0) |
+| Instance dots on `raised`, worst chosen hue (#33) | 3.51 (190) | 6.48 (0) |
+| Instance dots on `rail`, worst chosen hue (#33) | 7.20 | 7.20 |
 
 **Decorative, no floor:** `edge` on `raised` (1.27 / 1.22), `rail-active` on `rail` (1.28 / 1.18).
 

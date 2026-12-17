@@ -9,6 +9,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ type instanceDTO struct {
 	Email      string `json:"email"`
 	CreatedAt  string `json:"createdAt"`
 	ColourSlot int    `json:"colourSlot"`
+	ColourHue  *int   `json:"colourHue,omitempty"`
 }
 
 type instanceListDTO struct {
@@ -44,12 +46,14 @@ func dtoFromInstance(inst store.Instance) instanceDTO {
 		Email:      inst.Email,
 		CreatedAt:  inst.CreatedAt.Format(time.RFC3339),
 		ColourSlot: inst.ColourSlot,
+		ColourHue:  inst.ColourHue,
 	}
 }
 
 // instancePositions indexes instances by their 0-based position in this
 // slice: display order, store.Instances' sort_order. It says nothing about
-// colour, which comes from each instance's ColourSlot and survives a reorder.
+// colour, which is each instance's chosen ColourHue (#33), else its ColourSlot's,
+// and survives a reorder.
 // Handlers join it into their DTOs from here rather than have the browser
 // fetch /api/instances to resolve an id, which would be a round trip to answer
 // a question the server already had in hand.
@@ -65,10 +69,11 @@ func instancePositions(instances []store.Instance) map[int64]int {
 // instanceRequest is the body POST and PATCH accept. An empty Token on PATCH
 // means "keep the stored one".
 type instanceRequest struct {
-	Name    string `json:"name"`
-	SiteURL string `json:"siteUrl"`
-	Email   string `json:"email"`
-	Token   string `json:"token"`
+	Name      string          `json:"name"`
+	SiteURL   string          `json:"siteUrl"`
+	Email     string          `json:"email"`
+	Token     string          `json:"token"`
+	ColourHue json.RawMessage `json:"colourHue"`
 }
 
 func (s *Server) handleListInstances(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +142,7 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 	}
 
 	inst, err := s.db.CreateInstance(r.Context(), store.InstanceInput{
-		Name: fields.Name, SiteURL: fields.SiteURL, APIBaseURL: apiBase, Email: fields.Email, TokenEnc: sealed,
+		Name: fields.Name, SiteURL: fields.SiteURL, APIBaseURL: apiBase, Email: fields.Email, TokenEnc: sealed, ColourHue: fields.ColourHue,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "store_failed", "could not store the instance")
@@ -153,17 +158,18 @@ func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 // non-empty one, PATCH treats an empty one as "keep the stored one" — so that
 // distinction stays with the caller.
 type instanceFields struct {
-	Name    string
-	Email   string
-	SiteURL string
-	Token   string
+	Name      string
+	Email     string
+	SiteURL   string
+	Token     string
+	ColourHue *int
 }
 
 // decodeInstanceRequest reads and validates the fields common to POST and
 // PATCH bodies, in the order each field is checked: name, email, then
-// (only when requireToken) the token, then the site URL. It writes the error
-// response itself and returns ok=false on any failure, so callers can return
-// immediately.
+// (only when requireToken) the token, then the site URL, then the colour hue.
+// It writes the error response itself and returns ok=false on any failure, so
+// callers can return immediately.
 func decodeInstanceRequest(w http.ResponseWriter, r *http.Request, requireToken bool) (instanceFields, bool) {
 	var req instanceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -190,8 +196,13 @@ func decodeInstanceRequest(w http.ResponseWriter, r *http.Request, requireToken 
 		writeError(w, http.StatusBadRequest, "invalid_site_url", err.Error())
 		return instanceFields{}, false
 	}
+	colourHue, ok := colourHueFrom(req.ColourHue)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_colour_hue", "the colour must be a multiple of 5 from 0 to 355")
+		return instanceFields{}, false
+	}
 
-	return instanceFields{Name: name, Email: email, SiteURL: siteURL, Token: req.Token}, true
+	return instanceFields{Name: name, Email: email, SiteURL: siteURL, Token: req.Token, ColourHue: colourHue}, true
 }
 
 // verifyJiraCredentials confirms email and token authenticate against apiBase.
@@ -232,43 +243,23 @@ func (s *Server) handleUpdateInstance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// An empty token means "keep the stored one", so re-verification never
-	// forces the credential to be re-entered.
-	token := fields.Token
-	sealed := existing.TokenEnc
-	if token == "" {
-		token, err = s.sealer.Open(existing.TokenEnc)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "seal_failed", "could not read the stored token")
+	// Every write that stores an instance re-verifies, with the owner's one
+	// exception (#33): a change to the colour alone touches nothing Jira checks,
+	// so it saves, contacting nothing, while Jira is unreachable. A typed token
+	// always counts as a change.
+	in := store.InstanceInput{
+		Name: existing.Name, SiteURL: existing.SiteURL, APIBaseURL: existing.APIBaseURL,
+		Email: existing.Email, TokenEnc: existing.TokenEnc, ColourHue: fields.ColourHue,
+	}
+	colourOnly := fields.ColourHue != nil && fields.Token == "" &&
+		fields.Name == existing.Name && fields.Email == existing.Email && fields.SiteURL == existing.SiteURL
+	if !colourOnly {
+		if in, ok = s.verifiedInstanceInput(w, r, existing, fields); !ok {
 			return
 		}
-	} else {
-		sealed, err = s.sealer.Seal(token)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "seal_failed", "could not encrypt the API token")
-			return
-		}
 	}
 
-	// The site URL may have changed, so the API base is resolved afresh rather
-	// than reused.
-	apiBase, err := s.clients.apiBaseForSite(r.Context(), fields.SiteURL)
-	if err != nil {
-		writeInstanceError(w, err)
-		return
-	}
-
-	// Every write that stores an instance re-verifies, with no exception for a
-	// rename. A rule with no exceptions is harder to erode than one carrying a
-	// special case, and a stored instance nothing has checked is the failure
-	// this whole ticket exists to prevent.
-	if !verifyJiraCredentials(w, r, apiBase, fields.Email, token) {
-		return
-	}
-
-	if err := s.db.UpdateInstance(r.Context(), id, store.InstanceInput{
-		Name: fields.Name, SiteURL: fields.SiteURL, APIBaseURL: apiBase, Email: fields.Email, TokenEnc: sealed,
-	}); err != nil {
+	if err := s.db.UpdateInstance(r.Context(), id, in); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "not_found", "no such instance")
 			return
@@ -284,6 +275,49 @@ func (s *Server) handleUpdateInstance(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, dtoFromInstance(*updated))
+}
+
+// verifiedInstanceInput resolves the API base for fields' site and checks the
+// credentials against it, returning what to store. It writes the error response
+// itself and returns false on any failure, so callers can return immediately.
+func (s *Server) verifiedInstanceInput(
+	w http.ResponseWriter, r *http.Request, existing *store.Instance, fields instanceFields,
+) (store.InstanceInput, bool) {
+	// An empty token means "keep the stored one", so re-verification never
+	// forces the credential to be re-entered.
+	token := fields.Token
+	sealed := existing.TokenEnc
+	var err error
+	if token == "" {
+		token, err = s.sealer.Open(existing.TokenEnc)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "seal_failed", "could not read the stored token")
+			return store.InstanceInput{}, false
+		}
+	} else {
+		sealed, err = s.sealer.Seal(token)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "seal_failed", "could not encrypt the API token")
+			return store.InstanceInput{}, false
+		}
+	}
+
+	// The site URL may have changed, so the API base is resolved afresh rather
+	// than reused.
+	apiBase, err := s.clients.apiBaseForSite(r.Context(), fields.SiteURL)
+	if err != nil {
+		writeInstanceError(w, err)
+		return store.InstanceInput{}, false
+	}
+
+	if !verifyJiraCredentials(w, r, apiBase, fields.Email, token) {
+		return store.InstanceInput{}, false
+	}
+
+	return store.InstanceInput{
+		Name: fields.Name, SiteURL: fields.SiteURL, APIBaseURL: apiBase, Email: fields.Email,
+		TokenEnc: sealed, ColourHue: fields.ColourHue,
+	}, true
 }
 
 // handleDeleteInstance removes an instance and, through the schema's
@@ -422,4 +456,19 @@ func waitPhrase(wait time.Duration) string {
 func writeInstanceError(w http.ResponseWriter, err error) {
 	status, code, message := instanceErrorFor(err)
 	writeError(w, status, code, message)
+}
+
+// colourHueFrom reads the optional colourHue. Absent gives nil, true. Anything but
+// a JSON integer that is a multiple of 5 from 0 to 355 gives nil, false: Atoi
+// refuses null, fractions, exponents, strings and booleans.
+func colourHueFrom(raw json.RawMessage) (*int, bool) {
+	if len(raw) == 0 {
+		return nil, true
+	}
+	hue, err := strconv.Atoi(string(raw))
+	if err != nil || hue < 0 || hue > 355 || hue%5 != 0 {
+		return nil, false
+	}
+
+	return &hue, true
 }

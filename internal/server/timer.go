@@ -26,6 +26,7 @@ type timerDTO struct {
 	InstanceName       string `json:"instanceName"`
 	InstancePosition   int    `json:"instancePosition"`
 	InstanceColourSlot int    `json:"instanceColourSlot"`
+	InstanceColourHue  *int   `json:"instanceColourHue,omitempty"`
 	IssueKey           string `json:"issueKey"`
 	StartedAt          string `json:"startedAt"`
 }
@@ -36,6 +37,7 @@ func (s *Server) timerDTOFrom(timer store.Timer, inst store.Instance, position i
 		InstanceName:       inst.Name,
 		InstancePosition:   position,
 		InstanceColourSlot: inst.ColourSlot,
+		InstanceColourHue:  inst.ColourHue,
 		IssueKey:           timer.IssueKey,
 		StartedAt:          timer.StartedAt.In(s.cfg.Location).Format(time.RFC3339),
 	}
