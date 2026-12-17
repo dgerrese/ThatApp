@@ -72,20 +72,15 @@ func scanInstance(row scanner) (*Instance, error) {
 		siteURL    sql.NullString
 		apiBaseURL sql.NullString
 		createdAt  string
-		colourHue  sql.NullInt64
 	)
 	if err := row.Scan(
 		&inst.ID, &inst.Name, &siteURL, &apiBaseURL, &inst.Email, &inst.TokenEnc, &createdAt,
-		&inst.ColourSlot, &colourHue,
+		&inst.ColourSlot, &inst.ColourHue,
 	); err != nil {
 		return nil, err
 	}
 	inst.SiteURL = siteURL.String
 	inst.APIBaseURL = apiBaseURL.String
-	if colourHue.Valid {
-		hue := int(colourHue.Int64)
-		inst.ColourHue = &hue
-	}
 
 	parsed, err := time.Parse(time.RFC3339, createdAt)
 	if err != nil {
@@ -104,14 +99,6 @@ func nullable(s string) any {
 	}
 
 	return s
-}
-
-func nullableHue(h *int) sql.NullInt64 {
-	if h == nil {
-		return sql.NullInt64{}
-	}
-
-	return sql.NullInt64{Int64: int64(*h), Valid: true}
 }
 
 // CreateInstance stores a new Jira site last in the owner's order, with the
@@ -145,7 +132,7 @@ func (s *Store) CreateInstance(ctx context.Context, in InstanceInput) (*Instance
 		   (name, site_url, api_base_url, email, api_token_enc, created_at, sort_order, colour_slot, colour_hue)
 		 VALUES (?, ?, ?, ?, ?, ?, (SELECT coalesce(max(sort_order), -1) + 1 FROM instances), ?, ?)`,
 		in.Name, nullable(in.SiteURL), nullable(in.APIBaseURL), in.Email, in.TokenEnc,
-		createdAt.Format(time.RFC3339), slot, nullableHue(in.ColourHue),
+		createdAt.Format(time.RFC3339), slot, in.ColourHue,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("inserting instance %q: %w", in.Name, err)
@@ -219,7 +206,7 @@ func (s *Store) UpdateInstance(ctx context.Context, id int64, in InstanceInput) 
 		    SET name = ?, site_url = ?, api_base_url = ?, email = ?, api_token_enc = ?, colour_hue = coalesce(?, colour_hue)
 		  WHERE id = ?`,
 		in.Name, nullable(in.SiteURL), nullable(in.APIBaseURL), in.Email, in.TokenEnc,
-		nullableHue(in.ColourHue), id,
+		in.ColourHue, id,
 	)
 	if err != nil {
 		return fmt.Errorf("updating instance %d: %w", id, err)

@@ -501,3 +501,56 @@ test("a saved hue survives a reload, and reaches Today and the rail when Setting
   await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(4);
   expect(await rowDotHue(page, "Northwind")).toBe("40");
 });
+
+/** The screenshot pixel at (x, y), and the pixel a canvas paints for `colour`, as RGBA. */
+async function pixelAgainst(
+  page: Page,
+  png: Buffer,
+  x: number,
+  y: number,
+  colour: string,
+): Promise<{ got: number[]; want: number[] }> {
+  return page.evaluate(
+    async ({ data, x, y, colour }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no 2d context");
+      context.drawImage(image, 0, 0);
+      const got = [...context.getImageData(x, y, 1, 1).data];
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 1, 1);
+      const want = [...context.getImageData(0, 0, 1, 1).data];
+
+      return { got, want };
+    },
+    { data: png.toString("base64"), x: Math.round(x), y: Math.round(y), colour },
+  );
+}
+
+test("the thumb paints the chosen hue and the track the wheel, in each engine", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "light"));
+  await stubColourWorld(page);
+  await openSettings(page);
+  await editRow(page, "Harbour");
+  await slider(page).fill("40");
+  await page.mouse.move(0, 0);
+
+  const box = await boxOf(slider(page));
+  const png = await page.screenshot({ clip: box });
+  // The thumb is sampled 4px from its top, inside its 2px border and above the
+  // 12px track (which starts at 5), so a transparent thumb cannot pass on the track.
+  for (const [what, x, y, colour] of [
+    ["thumb at 40", 11 + ((box.width - 22) * 40) / 355, 4, "oklch(0.6 0.13 40)"],
+    ["track at its middle", box.width / 2, box.height / 2, "oklch(0.6 0.13 180)"],
+  ] as const) {
+    const { got, want } = await pixelAgainst(page, png, x, y, colour);
+    for (const [i, channel] of want.entries()) {
+      expect(Math.abs((got[i] ?? -1) - channel), `${what}: ${String(got)} against ${String(want)}`).toBeLessThanOrEqual(3);
+    }
+  }
+});
