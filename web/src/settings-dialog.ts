@@ -175,7 +175,7 @@ async function refresh(regions: Regions): Promise<void> {
   const thisRead = ++regions.latestListRead;
   let instances: Instance[];
   try {
-    instances = await listInstances();
+    instances = (await listInstances()).instances;
   } catch (error) {
     if (thisRead !== regions.latestListRead) return;
     regions.errorSlot.replaceChildren(alertFor("error", messageOf(error)));
@@ -218,15 +218,15 @@ function reconcileList(regions: Regions, instances: Instance[]): void {
 
   // Appending a node that is already a child moves it, so this also enforces
   // the server's ordering without a separate pass.
-  for (const [position, instance] of instances.entries()) {
+  for (const instance of instances) {
     const key = String(instance.id);
     const row = existing.get(key);
     if (row) {
       existing.delete(key);
-      patchRow(row, instance, position);
+      patchRow(row, instance);
       list.append(row);
     } else {
-      list.append(instanceRow(regions, instance, position));
+      list.append(instanceRow(regions, instance));
     }
   }
 
@@ -337,7 +337,7 @@ const ROW_ACTIONS = {
 
 type RowAction = keyof typeof ROW_ACTIONS;
 
-function instanceRow(regions: Regions, instance: Instance, position: number): HTMLElement {
+function instanceRow(regions: Regions, instance: Instance): HTMLElement {
   const row = document.createElement("li");
   row.className = "bg-surface mb-[7px] rounded-sm px-3 py-2.5";
   row.dataset["instanceId"] = String(instance.id);
@@ -392,7 +392,7 @@ function instanceRow(regions: Regions, instance: Instance, position: number): HT
     void removeInstance(regions, state.instance, remove);
   });
 
-  patchRow(row, instance, position);
+  patchRow(row, instance);
   paintVerdict(row, instance.id);
 
   return row;
@@ -418,7 +418,7 @@ function rowButton(action: RowAction, instanceId: number): [HTMLButtonElement, H
   return [button, tooltip];
 }
 
-function patchRow(row: HTMLElement, instance: Instance, position: number): void {
+function patchRow(row: HTMLElement, instance: Instance): void {
   const state = rowState.get(row);
   if (state) {
     state.instance = instance;
@@ -426,7 +426,7 @@ function patchRow(row: HTMLElement, instance: Instance, position: number): void 
 
   const dot = row.querySelector<HTMLElement>("[data-row-dot]");
   if (dot) {
-    paintInstanceDot(dot, position, instance.name);
+    paintInstanceDot(dot, instance.colourSlot, instance.name);
   }
   const name = row.querySelector<HTMLElement>("[data-row-name]");
   if (name) {

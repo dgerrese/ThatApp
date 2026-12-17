@@ -70,16 +70,20 @@ async function openConfirm(page: Page, scheme: "light" | "dark"): Promise<void> 
   await page.route("**/api/instances", (route) =>
     route.fulfill({
       status: 200,
-      json: [
-        {
-          id: 1,
-          name: "Work",
-          siteUrl: "https://work.atlassian.net",
-          apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
-          email: "dion@this.nl",
-          createdAt: "2026-09-01T00:00:00Z",
-        },
-      ],
+      json: {
+        instances: [
+          {
+            id: 1,
+            name: "Work",
+            siteUrl: "https://work.atlassian.net",
+            apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
+            email: "dion@this.nl",
+            createdAt: "2026-09-01T00:00:00Z",
+            colourSlot: 0,
+          },
+        ],
+        nextColourSlot: 1,
+      },
     }),
   );
   await page.goto("/today");
@@ -147,7 +151,9 @@ async function openStopDialog(page: Page, scheme: "light" | "dark"): Promise<voi
 async function openSettingsSheet(page: Page, scheme: "light" | "dark"): Promise<void> {
   await page.emulateMedia({ colorScheme: scheme });
   await stubShell(page);
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await page.goto("/today");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();

@@ -57,16 +57,20 @@ async function stubToday(page: Page): Promise<void> {
   await page.route("**/api/instances", (route) =>
     route.fulfill({
       status: 200,
-      json: [
-        {
-          id: 1,
-          name: "Ridgeline",
-          siteUrl: "https://ridgeline.atlassian.net",
-          apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
-          email: "dion@this.nl",
-          createdAt: "2026-09-01T09:00:00Z",
-        },
-      ],
+      json: {
+        instances: [
+          {
+            id: 1,
+            name: "Ridgeline",
+            siteUrl: "https://ridgeline.atlassian.net",
+            apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
+            email: "dion@this.nl",
+            createdAt: "2026-09-01T09:00:00Z",
+            colourSlot: 0,
+          },
+        ],
+        nextColourSlot: 1,
+      },
     }),
   );
 }

@@ -63,6 +63,7 @@ test.describe("Settings: Remove does not drop focus to <body> (CB#143)", () => {
         apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
         email: "dion@this.nl",
         createdAt: "2026-09-01T09:00:00Z",
+        colourSlot: 0,
       },
       {
         id: 2,
@@ -71,10 +72,11 @@ test.describe("Settings: Remove does not drop focus to <body> (CB#143)", () => {
         apiBaseUrl: "https://api.atlassian.com/ex/jira/def",
         email: "dion@this.nl",
         createdAt: "2026-09-02T09:00:00Z",
+        colourSlot: 1,
       },
     ];
     await page.route("**/api/instances", async (route) => {
-      await route.fulfill({ status: 200, json: instances });
+      await route.fulfill({ status: 200, json: { instances, nextColourSlot: instances.length } });
     });
     await page.route("**/api/instances/1", async (route) => {
       if (route.request().method() === "DELETE") {
@@ -108,10 +110,11 @@ test.describe("Settings: Remove does not drop focus to <body> (CB#143)", () => {
         apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
         email: "dion@this.nl",
         createdAt: "2026-09-01T09:00:00Z",
+        colourSlot: 0,
       },
     ];
     await page.route("**/api/instances", async (route) => {
-      await route.fulfill({ status: 200, json: instances });
+      await route.fulfill({ status: 200, json: { instances, nextColourSlot: instances.length } });
     });
     await page.route("**/api/instances/1", async (route) => {
       if (route.request().method() === "DELETE") {

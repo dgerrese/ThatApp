@@ -10,6 +10,12 @@ export interface Instance {
   apiBaseUrl: string;
   email: string;
   createdAt: string;
+  colourSlot: number;
+}
+
+export interface InstanceList {
+  instances: Instance[];
+  nextColourSlot: number;
 }
 
 export interface ConnectionTest {

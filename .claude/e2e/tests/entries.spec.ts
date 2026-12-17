@@ -393,7 +393,9 @@ test("the dialog opens from a pinned row as well as an assigned one", async ({ p
  * keep showing the right figure without knowing it exists.
  */
 test("the rail keeps the total while Settings is open over Today", async ({ page }) => {
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await openToday(page);
 
   await trigger(page, "WORK-412").click();

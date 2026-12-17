@@ -58,6 +58,7 @@ func New(cfg *config.Config, assets fs.FS, db *store.Store, sealer *crypto.Seale
 	s.mux.HandleFunc("GET /api/version", s.handleVersion)
 	s.mux.HandleFunc("GET /api/instances", s.handleListInstances)
 	s.mux.HandleFunc("POST /api/instances", s.handleCreateInstance)
+	s.mux.HandleFunc("PUT /api/instances/order", s.handleSetInstanceOrder)
 	s.mux.HandleFunc("PATCH /api/instances/{id}", s.handleUpdateInstance)
 	s.mux.HandleFunc("DELETE /api/instances/{id}", s.handleDeleteInstance)
 	s.mux.HandleFunc("POST /api/instances/{id}/test", s.handleTestInstance)

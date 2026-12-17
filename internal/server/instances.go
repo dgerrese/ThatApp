@@ -27,6 +27,12 @@ type instanceDTO struct {
 	APIBaseURL string `json:"apiBaseUrl"`
 	Email      string `json:"email"`
 	CreatedAt  string `json:"createdAt"`
+	ColourSlot int    `json:"colourSlot"`
+}
+
+type instanceListDTO struct {
+	Instances      []instanceDTO `json:"instances"`
+	NextColourSlot int           `json:"nextColourSlot"`
 }
 
 func dtoFromInstance(inst store.Instance) instanceDTO {
@@ -37,15 +43,16 @@ func dtoFromInstance(inst store.Instance) instanceDTO {
 		APIBaseURL: inst.APIBaseURL,
 		Email:      inst.Email,
 		CreatedAt:  inst.CreatedAt.Format(time.RFC3339),
+		ColourSlot: inst.ColourSlot,
 	}
 }
 
 // instancePositions indexes instances by their 0-based position in this
-// slice — store.Instances' created_at order, which is what instanceHue.ts in
-// the browser keys its per-instance hue off of. Handlers join it into their
-// DTOs from here rather than have the browser fetch /api/instances to resolve
-// an id, which would be a round trip to answer a question the server already
-// had in hand.
+// slice: display order, store.Instances' sort_order. It says nothing about
+// colour, which comes from each instance's ColourSlot and survives a reorder.
+// Handlers join it into their DTOs from here rather than have the browser
+// fetch /api/instances to resolve an id, which would be a round trip to answer
+// a question the server already had in hand.
 func instancePositions(instances []store.Instance) map[int64]int {
 	positions := make(map[int64]int, len(instances))
 	for i, inst := range instances {
@@ -70,13 +77,39 @@ func (s *Server) handleListInstances(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "store_failed", "could not read the stored instances")
 		return
 	}
-
-	dtos := make([]instanceDTO, 0, len(instances))
-	for _, inst := range instances {
-		dtos = append(dtos, dtoFromInstance(inst))
+	next, err := s.db.NextColourSlot(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "store_failed", "could not read the next colour slot")
+		return
 	}
 
-	writeJSON(w, http.StatusOK, dtos)
+	list := instanceListDTO{Instances: make([]instanceDTO, 0, len(instances)), NextColourSlot: next}
+	for _, inst := range instances {
+		list.Instances = append(list.Instances, dtoFromInstance(inst))
+	}
+
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handleSetInstanceOrder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "the request body is not valid JSON")
+		return
+	}
+
+	if err := s.db.SetInstanceOrder(r.Context(), req.IDs); err != nil {
+		if errors.Is(err, store.ErrNotAPermutation) {
+			writeError(w, http.StatusBadRequest, "invalid_order", "the order must name every instance exactly once")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "store_failed", "could not store the instance order")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleCreateInstance(w http.ResponseWriter, r *http.Request) {

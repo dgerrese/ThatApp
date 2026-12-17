@@ -108,7 +108,9 @@ test("unreadable storage still renders Settings, defaulting to System", async ({
 });
 
 async function openSettings(page: Page): Promise<void> {
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await page.route("**/api/pins**", (route) => route.fulfill({ status: 200, json: [] }));
   await stubIssues(page);
   await page.goto("/");

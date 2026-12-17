@@ -134,7 +134,9 @@ test("an instance with nothing assigned says so", async ({ page }) => {
 // only ever refetch an empty list is not on screen at all.
 test("no configured instances offers Settings instead of a Refresh button", async ({ page }) => {
   await stubIssues(page, []);
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await page.goto("/today");
 
   await expect(page.getByText("No Jira instances yet.")).toBeVisible();
@@ -226,7 +228,9 @@ test("a failed request shows the error and leaves Refresh usable", async ({ page
 
 test("/ leads to Today and leaves no history trap", async ({ page }) => {
   await stubIssues(page, [group(1, "Work", [workIssue])]);
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
 
   await page.goto("/");
 
@@ -268,7 +272,9 @@ test("navigating away from Today removes its 'online' listener, so reconnecting 
     issuesCalls += 1;
     await route.fulfill({ status: 200, json: { instances: [group(1, "Work", [workIssue])] } });
   });
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
 
   await page.goto("/today");
   await expect(page.getByText("Fix the CSV export encoding").first()).toBeVisible();

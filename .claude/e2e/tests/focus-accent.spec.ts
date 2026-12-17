@@ -49,7 +49,9 @@ async function stubTimerRunning(page: Page): Promise<void> {
 }
 
 async function stubSettings(page: Page): Promise<void> {
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
 }
 
 function searchField(page: Page) {

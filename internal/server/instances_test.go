@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,6 +86,20 @@ func TestPostInstanceStoresAVerifiedSite(t *testing.T) {
 	}
 	if got.APIBaseURL == "" {
 		t.Error("apiBaseUrl is empty; creating an instance must resolve it")
+	}
+	if got.ColourSlot != 0 {
+		t.Errorf("first colourSlot = %d, want 0", got.ColourSlot)
+	}
+
+	second := postInstance(t, srv, `{
+		"name":"Home","siteUrl":"`+site.URL+`",
+		"email":"me@example.com","token":"secret"}`)
+	var secondDTO instanceDTO
+	if err := json.NewDecoder(second.Body).Decode(&secondDTO); err != nil {
+		t.Fatalf("decoding the second body: %v", err)
+	}
+	if secondDTO.ColourSlot != 1 {
+		t.Errorf("second colourSlot = %d, want 1", secondDTO.ColourSlot)
 	}
 
 	stored, err := db.Instance(context.Background(), got.ID)
@@ -220,10 +236,11 @@ func TestGetInstancesNeverReturnsTheToken(t *testing.T) {
 		}
 	}
 
-	var got []instanceDTO
-	if err := json.NewDecoder(strings.NewReader(raw)).Decode(&got); err != nil {
+	var list instanceListDTO
+	if err := json.NewDecoder(strings.NewReader(raw)).Decode(&list); err != nil {
 		t.Fatalf("decoding body: %v", err)
 	}
+	got := list.Instances
 	if len(got) != 1 {
 		t.Fatalf("returned %d instances, want 1", len(got))
 	}
@@ -233,7 +250,7 @@ func TestGetInstancesNeverReturnsTheToken(t *testing.T) {
 	}
 }
 
-func TestGetInstancesReturnsAnEmptyArrayNotNull(t *testing.T) {
+func TestGetInstancesWithNoneIsAnEmptyList(t *testing.T) {
 	srv, _, _ := newServerWithStore(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/instances", nil)
@@ -241,8 +258,128 @@ func TestGetInstancesReturnsAnEmptyArrayNotNull(t *testing.T) {
 	srv.ServeHTTP(rec, req)
 
 	// null would make the frontend branch before it can iterate.
-	if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
-		t.Errorf("body = %q, want []", got)
+	if got, want := strings.TrimSpace(rec.Body.String()), `{"instances":[],"nextColourSlot":0}`; got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+}
+
+func putInstanceOrder(t *testing.T, srv *Server, body string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodPut, "/api/instances/order", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	return rec
+}
+
+// seedThreeInstances stores three instances and returns their ids in creation
+// order, so their colour slots are 0, 1 and 2.
+func seedThreeInstances(t *testing.T, db *store.Store, sealer *crypto.Sealer) (a, b, c int64) {
+	t.Helper()
+
+	site := jiraSiteServer(t, http.StatusOK)
+	ids := make([]int64, 3)
+	for i := range ids {
+		ids[i] = seedInstanceAtSite(t, db, sealer, site).ID
+	}
+
+	return ids[0], ids[1], ids[2]
+}
+
+func TestPutInstanceOrder(t *testing.T) {
+	cases := map[string]struct {
+		body       string // A, B and C stand for the three ids
+		wantStatus int
+		wantCode   string
+		wantOrder  string
+	}{
+		"a permutation": {body: `{"ids":[C,A,B]}`, wantStatus: http.StatusNoContent, wantOrder: "CAB"},
+		"missing id":    {body: `{"ids":[C,A]}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_order", wantOrder: "ABC"},
+		"duplicate id":  {body: `{"ids":[C,A,A]}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_order", wantOrder: "ABC"},
+		"unknown id":    {body: `{"ids":[C,A,999]}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_order", wantOrder: "ABC"},
+		"no ids":        {body: `{}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_order", wantOrder: "ABC"},
+		"not JSON":      {body: `{`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json", wantOrder: "ABC"},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv, db, sealer := newServerWithStore(t)
+			a, b, c := seedThreeInstances(t, db, sealer)
+			idOf := map[rune]int64{'A': a, 'B': b, 'C': c}
+			body := strings.NewReplacer(
+				"A", strconv.FormatInt(a, 10), "B", strconv.FormatInt(b, 10), "C", strconv.FormatInt(c, 10),
+			).Replace(tc.body)
+
+			rec := putInstanceOrder(t, srv, body)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.wantStatus, rec.Body)
+			}
+			if tc.wantCode == "" {
+				if rec.Body.Len() != 0 {
+					t.Errorf("body = %q, want empty", rec.Body)
+				}
+			} else {
+				var got errorBody
+				if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+					t.Fatalf("decoding body: %v", err)
+				}
+				if got.Code != tc.wantCode {
+					t.Errorf("code = %q, want %q", got.Code, tc.wantCode)
+				}
+			}
+
+			instances, err := db.Instances(context.Background())
+			if err != nil {
+				t.Fatalf("Instances() returned error: %v", err)
+			}
+			var gotOrder, wantOrder []int64
+			for _, inst := range instances {
+				gotOrder = append(gotOrder, inst.ID)
+			}
+			for _, r := range tc.wantOrder {
+				wantOrder = append(wantOrder, idOf[r])
+			}
+			if !slices.Equal(gotOrder, wantOrder) {
+				t.Errorf("stored order = %v, want %v", gotOrder, wantOrder)
+			}
+		})
+	}
+}
+
+// "Survives another browser": the GET shares nothing with the PUT but the store.
+func TestPutThenGetInstancesKeepsTheOrder(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	a, b, c := seedThreeInstances(t, db, sealer)
+
+	put := putInstanceOrder(t, srv, fmt.Sprintf(`{"ids":[%d,%d,%d]}`, c, a, b))
+	if put.Code != http.StatusNoContent {
+		t.Fatalf("PUT status = %d, want %d; body %s", put.Code, http.StatusNoContent, put.Body)
+	}
+
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/instances", nil))
+
+	var got instanceListDTO
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("decoding body: %v", err)
+	}
+	var ids []int64
+	var slots []int
+	for _, inst := range got.Instances {
+		ids = append(ids, inst.ID)
+		slots = append(slots, inst.ColourSlot)
+	}
+	if want := []int64{c, a, b}; !slices.Equal(ids, want) {
+		t.Errorf("ids = %v, want %v", ids, want)
+	}
+	if want := []int{2, 0, 1}; !slices.Equal(slots, want) {
+		t.Errorf("colourSlots = %v, want %v", slots, want)
+	}
+	if got.NextColourSlot != 3 {
+		t.Errorf("nextColourSlot = %d, want 3", got.NextColourSlot)
 	}
 }
 
@@ -280,6 +417,8 @@ func TestPatchInstanceWithoutATokenKeepsTheStoredOne(t *testing.T) {
 	srv, db, sealer := newServerWithStore(t)
 	site := jiraSiteServer(t, http.StatusOK)
 	pointAtSite(srv, site)
+	seedInstanceAtSite(t, db, sealer, site)
+	// The second instance, so its colour slot (1) cannot pass as a zero value.
 	inst := seedInstanceAtSite(t, db, sealer, site)
 	before := inst.TokenEnc
 
@@ -288,6 +427,13 @@ func TestPatchInstanceWithoutATokenKeepsTheStoredOne(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body %s", rec.Code, http.StatusOK, rec.Body)
+	}
+	var patched instanceDTO
+	if err := json.NewDecoder(rec.Body).Decode(&patched); err != nil {
+		t.Fatalf("decoding body: %v", err)
+	}
+	if patched.ColourSlot != 1 {
+		t.Errorf("colourSlot = %d, want 1", patched.ColourSlot)
 	}
 
 	after, err := db.Instance(context.Background(), inst.ID)

@@ -41,7 +41,9 @@ async function stubToday(
   page: Page,
   entries: Array<{ id: number; issueKey: string; pushState: "unpushed" | "pushed" | "dirty" }>,
 ): Promise<void> {
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await page.route("**/api/issues", (route) =>
     route.fulfill({ status: 200, json: { instances: [{ id: 1, name: "Site", issues: [], error: null }] } }),
   );
@@ -74,7 +76,9 @@ async function stubToday(
  * it, matching the style of .claude/e2e/tests/entries.spec.ts.
  */
 test("a push where one entry fails names the entry that did not make it", async ({ page }) => {
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   // At least one instance, or Today hides the header (and the Push button
   // with it) and shows "No Jira instances yet" instead — see
   // renderResponse in web/src/views/today.ts.

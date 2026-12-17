@@ -667,7 +667,9 @@ test("the rail total and the running instance's split figure add the timer's ela
 test("the rail total includes the running timer's elapsed time while Settings is open", async ({ page }) => {
   const t0 = Date.parse(`${DAY}T10:00:00Z`);
   await page.clock.install({ time: t0 });
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await stubTotalsRig(
     page,
     [

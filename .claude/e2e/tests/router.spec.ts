@@ -7,7 +7,9 @@ const DAYS = [
 
 /** Every endpoint Today and Week read, answered empty. */
 async function stubApi(page: Page): Promise<void> {
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await page.route("**/api/issues", (route) =>
     route.fulfill({ status: 200, json: { instances: [] } }),
   );

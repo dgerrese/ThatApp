@@ -35,7 +35,7 @@ test("the e2e server starts with no instances", async ({ request }) => {
   const response = await request.get(`${base}/api/instances`);
 
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual([]);
+  expect(await response.json()).toEqual({ instances: [], nextColourSlot: 0 });
 });
 
 // Every stub in every spec but pwa.spec.ts rests on this. A request a service
