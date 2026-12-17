@@ -206,8 +206,8 @@ func (s *Store) Instance(ctx context.Context, id int64) (*Instance, error) {
 	return inst, nil
 }
 
-// UpdateInstance overwrites a stored Jira site. A nil ColourHue writes NULL;
-// keeping a stored hue is the caller's job. A missing id yields an error
+// UpdateInstance overwrites a stored Jira site. A nil ColourHue keeps the
+// stored hue, so no writer can wipe a chosen colour. A missing id yields an error
 // wrapping sql.ErrNoRows.
 func (s *Store) UpdateInstance(ctx context.Context, id int64, in InstanceInput) error {
 	if err := in.validate(); err != nil {
@@ -216,7 +216,7 @@ func (s *Store) UpdateInstance(ctx context.Context, id int64, in InstanceInput) 
 
 	result, err := s.db.ExecContext(ctx,
 		`UPDATE instances
-		    SET name = ?, site_url = ?, api_base_url = ?, email = ?, api_token_enc = ?, colour_hue = ?
+		    SET name = ?, site_url = ?, api_base_url = ?, email = ?, api_token_enc = ?, colour_hue = coalesce(?, colour_hue)
 		  WHERE id = ?`,
 		in.Name, nullable(in.SiteURL), nullable(in.APIBaseURL), in.Email, in.TokenEnc,
 		nullableHue(in.ColourHue), id,

@@ -585,24 +585,24 @@ func TestInstanceColourHue(t *testing.T) {
 		})
 	}
 
-	t.Run("update overwrites the hue", func(t *testing.T) {
+	t.Run("update overwrites the hue, and nil keeps it", func(t *testing.T) {
 		s := openTestStore(t)
 		ctx := context.Background()
 		inst := createTestInstance(t, s)
 
-		for _, want := range []*int{intPtr(40), nil} {
+		for _, step := range []struct{ hue, want *int }{{intPtr(40), intPtr(40)}, {nil, intPtr(40)}, {intPtr(0), intPtr(0)}} {
 			if err := s.UpdateInstance(ctx, inst.ID, InstanceInput{
 				Name: inst.Name, SiteURL: inst.SiteURL, Email: inst.Email,
-				TokenEnc: inst.TokenEnc, ColourHue: want,
+				TokenEnc: inst.TokenEnc, ColourHue: step.hue,
 			}); err != nil {
-				t.Fatalf("UpdateInstance(%s) returned error: %v", hueString(want), err)
+				t.Fatalf("UpdateInstance(%s) returned error: %v", hueString(step.hue), err)
 			}
 			stored, err := s.Instance(ctx, inst.ID)
 			if err != nil {
 				t.Fatalf("Instance() returned error: %v", err)
 			}
-			if got := hueString(stored.ColourHue); got != hueString(want) {
-				t.Errorf("after UpdateInstance(%s) ColourHue = %s", hueString(want), got)
+			if got := hueString(stored.ColourHue); got != hueString(step.want) {
+				t.Errorf("after UpdateInstance(%s) ColourHue = %s, want %s", hueString(step.hue), got, hueString(step.want))
 			}
 		}
 	})
