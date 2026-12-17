@@ -290,7 +290,7 @@ export interface InstanceKeyed { instancePosition: number; issueKey: string }
 export function compareByInstanceThenKey(a: InstanceKeyed, b: InstanceKeyed): number;
 ```
 
-- [ ] **Step 1: Write the failing tests.** The same case table goes verbatim into both files (sign of the result: -1, 0 or 1):
+- [ ] **Step 1: Write the failing tests.** The case table lives in one file, `web/src/issue-key-order-cases.json`, which both tests read (sign of the result: -1, 0 or 1):
 
 | a | b | sign | why |
 |---|---|---|---|
@@ -303,8 +303,10 @@ export function compareByInstanceThenKey(a: InstanceKeyed, b: InstanceKeyed): nu
 | `ABC-01` | `ABC-1` | -1 | a numeric tie falls back to the whole key |
 | `AB_C-1` | `ABC-1` | 1 | `_` (0x5F) after `C` (0x43); `localeCompare` would say -1 |
 | `ABC` | `ABC-1` | 1 | no numeric tail sorts after a key with one |
-| `A-5x` | `A-10` | 1 | the same, where a byte compare would say -1 (the cycle case) |
+| `A-5x` | `A-10` | 1 | the same; a byte compare happens to agree here |
+| `A-5x` | `A-9` | 1 | the same, where a byte compare would say -1 (the cycle `A-9` < `A-10` < `A-5x` < `A-9`) |
 | `A-5x` | `ABC` | -1 | two keys with no numeric tail compare by byte |
+| `A-+5` | `A-10` | 1 | a signed tail is not digits-only; `Atoi` alone would accept it |
 
   - Go: `TestCompareIssueKeys`, with `t.Run` per row, comparing `cmp.Compare(got, 0)` to the sign.
   - TS: `void test("compareIssueKeys", …)` with `Math.sign`.
@@ -317,7 +319,8 @@ export function compareByInstanceThenKey(a: InstanceKeyed, b: InstanceKeyed): nu
   - Both comparators carry the same limit comment, because Go's `Atoi` and TS's `Number` disagree on very long tails: `// ponytail: numeric tails past 2^53 (TS) or the int range (Go) compare differently in the two twins; real Jira issue numbers never get near that. Parse as big integers if one ever does.`
   - TS: reuse `parseKey` from `table-sort.ts`, compare the project with `<`/`>`, the number by subtraction. A key with no numeric tail goes after one that has one. Otherwise, fall back to `<`/`>` on the whole key.
 - [ ] **Step 4: Watch them pass**, then run `make lint tsc`. Mutations:
-  - Fall back to a byte compare for a mixed pair. The `A-5x`/`A-10` row fails.
+  - Fall back to a byte compare for a mixed pair. The `A-5x`/`A-9` row fails (and `ABC`/`ABC-1`, `A-+5`/`A-10`).
+  - Drop the digits-only tail check in Go. The `A-+5`/`A-10` row fails.
   - Compare the number as a string. Row 1 fails in both.
   - Return 0 on a numeric tie. Row 7 fails.
   - Use `localeCompare` for the project in TS. Row 8 fails.
