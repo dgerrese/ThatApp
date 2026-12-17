@@ -562,7 +562,7 @@ test("a row's total cell carries the small bar for its own ticket, and nothing e
   assert.equal(grid.querySelectorAll("that-estimate-mini").length, 1, "the footer drew a bar");
 });
 
-test("a row's dot takes its hue from the colour slot, not the position (#28)", () => {
+test("a row's dot and its key's details take the colour slot, not the position (#28)", () => {
   const grid = weekGrid(
     rollup([row({ instancePosition: 0, instanceColourSlot: 2 })]),
     noFailures(),
@@ -572,5 +572,9 @@ test("a row's dot takes its hue from the colour slot, not the position (#28)", (
   assert.equal(
     grid.querySelector<HTMLElement>("tbody .that-dot")?.style.getPropertyValue("--h"),
     "295",
+  );
+  assert.equal(
+    grid.querySelector("tbody [data-details-key]")?.getAttribute("data-details-colour-slot"),
+    "2",
   );
 });

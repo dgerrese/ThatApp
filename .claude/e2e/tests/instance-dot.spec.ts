@@ -303,9 +303,10 @@ function entryOf(
 
 async function stubReordered(
   page: Page,
-  slots: { northwind?: number; ridgeline?: number } = {
+  slots: { northwind?: number; ridgeline?: number; pin?: number } = {
     northwind: NORTHWIND.slot,
     ridgeline: RIDGELINE.slot,
+    pin: NORTHWIND.slot,
   },
 ): Promise<void> {
   const group = (instance: typeof NORTHWIND, slot: number | undefined, key: string) => ({
@@ -339,7 +340,8 @@ async function stubReordered(
           instanceId: NORTHWIND.id,
           instanceName: NORTHWIND.name,
           instancePosition: NORTHWIND.position,
-          instanceColourSlot: NORTHWIND.slot,
+          // undefined leaves the key out of the JSON, as in a pin cached before #28.
+          instanceColourSlot: slots.pin,
           key: "NW-7",
         },
       ],
@@ -389,10 +391,39 @@ async function stubReordered(
       },
     }),
   );
+  await page.route("**/api/issues/*/*", (route) => {
+    const key = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+
+    return route.fulfill({
+      status: 200,
+      json: {
+        instanceId: NORTHWIND.id,
+        issueKey: key,
+        summary: `Summary of ${key}`,
+        status: "To Do",
+        priority: "Medium",
+        reporter: null,
+        descriptionHtml: "<p>x</p>",
+        siteUrl: "",
+        url: "",
+      },
+    });
+  });
+  await page.route("**/api/issues/*/*/comments**", (route) =>
+    route.fulfill({ status: 200, json: { startAt: 0, total: 0, comments: [] } }),
+  );
 }
 
 const hueOf = (dot: Locator): Promise<string> =>
   dot.evaluate((el) => (el instanceof HTMLElement ? el.style.getPropertyValue("--h") : ""));
+
+/** The details modal's header dot, opened from `source`. */
+async function expectDetailsDot(page: Page, key: string, source: string): Promise<void> {
+  const dot = page.locator(`dialog[aria-label="${key} details"] > div:first-child i`);
+  expect(await hueOf(dot), `details opened from ${source}`).toBe(NORTHWIND.hue);
+  await page.keyboard.press("Escape");
+  await expect(dot).toHaveCount(0);
+}
 
 test("a dot keeps its slot's hue in a different order", async ({ page }) => {
   await stubReordered(page);
@@ -421,9 +452,14 @@ test("a dot keeps its slot's hue in a different order", async ({ page }) => {
   const offList = page.getByRole("region", { name: "Logged today, not on your list" });
   expect(await hueOf(offList.locator(".that-dot")), "off-list row").toBe(NORTHWIND.hue);
 
+  await page.getByRole("link", { name: "NW-1", exact: true }).click();
+  await expectDetailsDot(page, "NW-1", "a Today card");
+
   await page.getByRole("button", { name: /Log time against NW-1,/ }).click();
   const entryDot = page.locator("that-entry-dialog dialog .that-dot");
   expect(await hueOf(entryDot), "entry dialog").toBe(NORTHWIND.hue);
+  await page.locator("that-entry-dialog dialog .that-key").click();
+  await expectDetailsDot(page, "NW-1", "the entry dialog");
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -440,6 +476,31 @@ test("a dot keeps its slot's hue in a different order", async ({ page }) => {
     const dot = panel.locator(`.that-dot[aria-label="${instance.name}"]`);
     expect(await hueOf(dot), `${instance.name} search group`).toBe(instance.hue);
   }
+  await panel.getByRole("link", { name: "NORTHWIND-5140", exact: true }).click();
+  await expectDetailsDot(page, "NORTHWIND-5140", "a search result");
+
+  await page.route("**/api/timer", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        running: {
+          instanceId: NORTHWIND.id,
+          instanceName: NORTHWIND.name,
+          instancePosition: NORTHWIND.position,
+          instanceColourSlot: NORTHWIND.slot,
+          issueKey: "NW-1",
+          startedAt: new Date(Date.now() - 600_000).toISOString(),
+        },
+        stopped: null,
+      },
+    }),
+  );
+  await page.goto("/today");
+  await page.locator("#rail-timer [data-details-key]").click();
+  await expectDetailsDot(page, "NW-1", "the rail's running line");
+  await page.locator("#rail-timer").getByRole("button", { name: "stop timer" }).click();
+  await page.locator("that-stop-dialog dialog .that-key").click();
+  await expectDetailsDot(page, "NW-1", "the stop dialog");
 });
 
 test("a cached group without a slot draws no dot", async ({ page }) => {
@@ -451,6 +512,8 @@ test("a cached group without a slot draws no dot", async ({ page }) => {
     page.getByRole("heading", { name, exact: true }).locator("..").locator(".that-dot");
   await expect(heading("Northwind")).toHaveCount(0);
   await expect(heading("Ridgeline")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Pinned" }).getByText("NW-7")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pinned" }).locator(".that-dot")).toHaveCount(0);
   await expect(
     page.locator("that-ticket-row[key='NW-1'][details-colour-slot]"),
   ).toHaveCount(0);
