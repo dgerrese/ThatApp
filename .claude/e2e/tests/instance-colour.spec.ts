@@ -19,7 +19,7 @@ interface Stored {
 const world = (): Stored[] => [
   { id: 2, name: "Northwind", slot: 1 },
   { id: 1, name: "Ridgeline", slot: 0 },
-  { id: 3, name: "Lakeside", slot: 2, hue: 10 },
+  { id: 3, name: "Lakeside", slot: 3, hue: 10 },
   { id: 4, name: "Harbour", slot: 4 },
 ];
 
@@ -302,6 +302,28 @@ test("the list dot follows the slider, and Cancel restores it", async ({ page })
   await slider(page).fill("40");
   expect(await rowDotHue(page, "Harbour")).toBe("40");
   await page.getByRole("button", { name: "Cancel" }).click();
+  expect(await rowDotHue(page, "Harbour")).toBe("115");
+});
+
+test("a failed save keeps the preview, and Cancel then restores the stored colour", async ({ page }) => {
+  await stubColourWorld(page);
+  // Registered last, so it answers before the stub's own PATCH handler.
+  await page.route("**/api/instances/*", (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({ status: 500, json: { code: "store_failed", message: "could not store the instance" } })
+      : route.fallback(),
+  );
+  await openSettings(page);
+  await editRow(page, "Harbour");
+
+  await slider(page).fill("40");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(settings(page).locator("[data-instance-form] that-alert")).toBeVisible();
+  await expect(slider(page)).toHaveValue("40");
+  expect(await rowDotHue(page, "Harbour")).toBe("40");
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(settings(page).locator("[data-instance-form]")).toHaveCount(0);
   expect(await rowDotHue(page, "Harbour")).toBe("115");
 });
 
