@@ -38,9 +38,7 @@
 
 ## OPEN QUESTIONS
 
-1. **The dark track's lightness.** The ticket says the track shows the wheel "at the current theme's lightness". For the dark theme that is the card value, `oklch(0.72 0.12 H)`. The drawing's dark track is at `.70 .12` (line 26). The light track matches the card value, `.60 .13`. **The plan builds the drawing's `.70`**, because the drawing is the record and the difference is one number in one CSS rule (Task 5). The owner can say 0.72 and the builder changes that one value. Nothing else depends on it.
-
-No other question changes what gets built. The ticket and the drawing settle the rest, and the builder's calls below fill the gaps.
+None. The ticket and the drawing settle everything that changes what gets built, and the builder's calls below fill the gaps. The one disagreement between them, the dark track's lightness, is settled by the ticket and recorded under Forced differences.
 
 ## Readings for the owner (these go into the PR body)
 
@@ -67,6 +65,7 @@ No other question changes what gets built. The ticket and the drawing settle the
 
 ## Forced differences from the drawing (these go into the PR body)
 
+- **The dark track is at 0.72, where the drawing shows 0.70** (line 26). The ticket says the track shows the wheel "at the current theme's lightness", and the body is authoritative. The drawing's light track (0.60) follows that rule; its dark 0.70 matches the background drawing's track and is most likely a carry-over from it. Reusing the theme's card lightness adds no new constant. The owner may reverse this: it is one number in one CSS rule (Task 5).
 - **A native `<input type="range" min="0" max="355" step="5">`**, as the ticket sets it, against the drawing's `role="slider"` span with `aria-valuemax="360"`.
 - **Tick positions.** The drawing places a tick at `hue / 360` of the track, with the thumb overhanging the ends. A native thumb's centre travels from 11px to `width − 11px` and stops at 355. So a tick sits at `calc(11px + (100% - 22px) * hue / 355)`, where the thumb is at that hue. Task 6 proves the match in both browsers.
 - **The track gradient keeps the drawing's stops**, 0 to 360 edge to edge. Near the ends, the colour under the thumb is a few degrees off the thumb's own hue, as it is in the drawing.
@@ -96,7 +95,7 @@ These are in addition to the calls the ticket body already records.
   | 350–355 | pink |
 - **"Within 20 degrees" includes 20.** Distance is circular: `min(d, 360 − d)` with `d = |a − b|`. So 355 against 10 is 15.
 - **The warning names the closest other instance.** When two are equally close, it names the first in display order.
-- **The other instances' hues are their effective hues**, the chosen hue or the slot's. On edit, "the other instances" means every instance but the one being edited. On add, it means every instance. The ticks and the warning use the list as it was when the form opened.
+- **The other instances' hues are their effective hues**, the chosen hue or the slot's. On edit, "the other instances" means every instance but the one being edited. On add, it means every instance. The ticks and the warning use the list as it was when the form opened. This goes into the PR body as a reading: after a removal while the form is open, the warning can still name the removed instance, until the form is opened again.
 - **The note is a polite live region** (`aria-live="polite"`), and the slider's `aria-describedby` points at it. A screen reader therefore hears the warning come and go as the slider moves.
 - **Placement.** The field goes between the token note and the form's error `status` slot, so the drawn order holds: note, Colour, buttons. The status slot is empty, and takes no room, until a save fails.
 - **The preview** is `regions.preview: { id: number; hue: number } | null`.
@@ -201,12 +200,12 @@ ALTER TABLE instances ADD COLUMN colour_hue INTEGER
 - [ ] **Step 2: Write the failing tests** in `instances_test.go`.
   - `TestInstanceColourHue`, table-driven, on a fresh store. Each case creates an instance with a given `ColourHue` and reads it back through both `Instance(id)` and `Instances()`:
     - "never chosen": `nil` → `nil`;
-    - "zero is a hue": `ptr(0)` → `0`, not `nil`;
-    - "the top of the slider": `ptr(355)` → `355`.
-    - Then `UpdateInstance` with `ptr(40)` reads back 40, and `UpdateInstance` with `nil` reads back `nil`.
+    - "zero is a hue": `intPtr(0)` → `0`, not `nil`;
+    - "the top of the slider": `intPtr(355)` → `355`.
+    - Then `UpdateInstance` with `intPtr(40)` reads back 40, and `UpdateInstance` with `nil` reads back `nil`.
     - The `*Instance` that `CreateInstance` returns carries the same hue that `Instance(id)` reads.
-  - `TestInstanceColourHueOutsideTheSliderIsRefused`: `CreateInstance` with `ptr(42)`, `ptr(360)` and `ptr(-5)` returns an error each time, and `Instances()` stays empty.
-  - Add `func ptr(v int) *int { return &v }` once in the test file, unless the package already has one.
+  - `TestInstanceColourHueOutsideTheSliderIsRefused`: `CreateInstance` with `intPtr(42)`, `intPtr(360)` and `intPtr(-5)` returns an error each time, and `Instances()` stays empty.
+  - Use the package's existing `intPtr` helper (`internal/store/issue_cache_test.go:10`; the server package has its own at `internal/server/push_test.go:1204`). Do not add a new one.
 - [ ] **Step 3: Stub, then watch them fail.** Add the struct fields, but do not read or write the column.
   - Run: `docker compose run --rm --no-deps app go test ./internal/store/ -run 'TestInstanceColourHue' -v`
   - Expected: FAIL. "zero is a hue" fails with `ColourHue = <nil>, want 0`, and "outside the slider" fails with `err = nil`.
@@ -214,7 +213,7 @@ ALTER TABLE instances ADD COLUMN colour_hue INTEGER
   - `CreateInstance` and `UpdateInstance` bind `in.ColourHue`. A nil `*int` passed as an `any` argument must reach SQLite as NULL, so pass `sql.NullInt64` or a nil interface, never a typed nil pointer.
   - `scanInstance` sets `ColourHue` only when the column is valid.
   - The `Instance` doc comment gains one line: a nil `ColourHue` means the hue comes from `ColourSlot`.
-- [ ] **Step 5: Watch them pass**, then run `make test-go lint`. Mutations, restoring after each:
+- [ ] **Step 5: Watch them pass**, then run `make verify`. Mutations, restoring after each:
   - Map a 0 hue to NULL on write. "zero is a hue" fails.
   - Drop the CHECK. "outside the slider" fails.
   - Leave `colour_hue` out of `UpdateInstance`. The update read-back of 40 fails.
@@ -242,7 +241,7 @@ func colourHueFrom(raw json.RawMessage) (*int, bool)
 - Produces (TS): `Instance.colourHue?: number` and `InstanceDraft.colourHue?: number`.
 
 - [ ] **Step 1: Write the failing Go tests** in `instances_test.go`.
-  - `TestInstanceColourHueValidation`, table-driven. Each row is a raw JSON fragment for `colourHue` (or "absent") and whether it is accepted. Run every row, each on a fresh server pointed at an accepting `jiraSiteServer`, through **both** a POST (on `jiraSiteServer` OK) and a PATCH of a seeded instance whose stored hue is 25.
+  - `TestInstanceColourHueValidation`, table-driven. Each row is a raw JSON fragment for `colourHue` (or "absent") and whether it is accepted. Run every row, each on a fresh server pointed at an accepting `jiraSiteServer`, through **both** a POST (on `jiraSiteServer` OK) and a PATCH of a seeded instance whose stored hue is 25. `seedInstanceAtSite` cannot seed a hue: seed first, then call `db.UpdateInstance` with the seeded fields plus `intPtr(25)`.
     - Accepted: absent, `0`, `5`, `40`, `355`.
       - POST answers 201, and the stored hue is nil for absent, otherwise the value.
       - PATCH answers 200, and the stored hue is 25 for absent, otherwise the value.
@@ -251,28 +250,28 @@ func colourHueFrom(raw json.RawMessage) (*int, bool)
       - After a refused POST, `Instances()` holds only the seeded row. After a refused PATCH, the stored hue is still 25.
   - `TestPatchInstanceColourOnly`, table-driven. The seeded instance is "Work" on site S, with no stored hue. Each case gives a body, the fake's state, the status, whether the fake saw any request, and the hue stored afterwards. Count the fake's requests with a `sync/atomic` counter around `jiraSiteServer`'s handler (a small helper `countingJiraSite(t) (*httptest.Server, *atomic.Int64)`).
 
-    | case | body (besides `siteUrl` S) | fake | status | requests | stored hue | api base |
-    |---|---|---|---|---|---|---|
-    | colour only, Jira unreachable | name Work, email me@example.com, `colourHue` 40 | closed (`site.Close()` after `pointAtSite`) | 200 | — | 40 | unchanged |
-    | colour only makes no request | the same | counting, open | 200 | 0 | 40 | unchanged |
-    | colour only, name with spaces | name `"  Work  "`, `colourHue` 0 | counting | 200 | 0 | 0 | unchanged |
-    | colour and a rename | name Renamed, `colourHue` 40 | counting | 200 | > 0 | 40 | — |
-    | colour and a token | the same name, `token` "secret", `colourHue` 40 | counting | 200 | > 0 | 40 | — |
-    | colour and a new email | email other@example.com, `colourHue` 40 | counting | 200 | > 0 | 40 | — |
-    | colour and a new site | `siteUrl` a second accepting counting fake, `colourHue` 40 | counting (both) | 200 | > 0 | 40 | the second site's |
-    | colour only, site with a trailing slash | `siteUrl` S + "/", `colourHue` 40 | counting | 200 | 0 | 40 | unchanged |
-    | no hue, nothing changed | name Work, email me@example.com | counting | 200 | > 0 | nil | — |
-    | colour and a rename, Jira rejecting | name Renamed, `colourHue` 40 | `/myself` 401 | 401 | — | nil, name still Work | — |
+    | case | body (besides `siteUrl` S) | fake | status | requests | stored hue |
+    |---|---|---|---|---|---|
+    | colour only, Jira unreachable | name Work, email me@example.com, `colourHue` 40 | closed (`site.Close()` after `pointAtSite`) | 200 | — | 40 |
+    | colour only makes no request | the same | counting, open | 200 | 0 | 40 |
+    | colour only, name with spaces | name `"  Work  "`, `colourHue` 0 | counting | 200 | 0 | 0 |
+    | colour and a rename | name Renamed, `colourHue` 40 | counting | 200 | > 0 | 40 |
+    | colour and a token | the same name, `token` "secret", `colourHue` 40 | counting | 200 | > 0 | 40 |
+    | colour and a new email | email other@example.com, `colourHue` 40 | counting | 200 | > 0 | 40 |
+    | colour and a new site | `siteUrl` a second accepting counting fake, `colourHue` 40 | counting (both) | 200 | the second fake > 0 | 40, and the stored `SiteURL` is the second fake's URL |
+    | colour only, site with a trailing slash | `siteUrl` S + "/", `colourHue` 40 | counting | 200 | 0 | 40 |
+    | no hue, nothing changed | name Work, email me@example.com | counting | 200 | > 0 | nil |
+    | colour and a rename, Jira rejecting | name Renamed, `colourHue` 40 | `/myself` 401 | 401 | — | nil, name still Work |
 
-    "api base unchanged" means the stored `APIBaseURL` equals what was seeded. `seedInstanceAtSite` stores `site.URL` for both URLs, and `NormalizeSiteURL(site.URL)` gives back `site.URL`, so the site comparison holds.
-  - `TestPatchWithoutAHueKeepsTheStoredHue`: seed with hue 40, then PATCH a rename with no `colourHue`. The answer is 200, and the stored hue and the DTO's `colourHue` are both 40.
+    Every colour-only row also asserts that the stored `APIBaseURL` equals what was seeded. `pointAtSite` (`instances_test.go:51`) makes `apiBaseFor` answer the first fake's URL, so the new-site row asserts the stored site and the second fake's count, not the API base. `seedInstanceAtSite` stores `site.URL` for both URLs, and `NormalizeSiteURL(site.URL)` gives back `site.URL`, so the site comparison holds.
+  - `TestPatchWithoutAHueKeepsTheStoredHue`: seed, set hue 40 the same way (`db.UpdateInstance` with the seeded fields plus `intPtr(40)`), then PATCH a rename with no `colourHue`. The answer is 200, and the stored hue and the DTO's `colourHue` are both 40.
   - `TestPatchThenGetKeepsTheHue`: PATCH a colour-only hue of 0 on the second of two instances, then send a separate `GET /api/instances`. The second instance's `colourHue` decodes to a non-nil 0, and the first's is nil.
   - Keep `TestPatchInstanceVerifiesEvenWhenOnlyTheNameChanges` as it is. A name change is still not colour-only.
 - [ ] **Step 2: Stub, then watch them fail.** Add the fields and have `colourHueFrom` return `nil, true`. Do not set the DTO field.
   - Run `docker compose run --rm --no-deps app go test ./internal/server/ -run 'ColourHue|ColourOnly|KeepsTheStoredHue|KeepsTheHue' -v`.
   - Expected: the `357` row FAILS with `status = 201, want 400`. "colour only, Jira unreachable" FAILS with `status = 502, want 200`. `KeepsTheStoredHue` FAILS with `stored hue = <nil>, want 40`.
 - [ ] **Step 3: Implement.**
-  - `colourHueFrom`: `len(raw) == 0` gives `nil, true`. Otherwise run `strconv.Atoi(string(raw))`, which refuses `null`, fractions, exponents, strings and booleans, then check the range and the step.
+  - `colourHueFrom`: `len(raw) == 0` gives `nil, true`. Otherwise run `strconv.Atoi(string(raw))`, which refuses `null`, fractions, exponents, strings and booleans, then check the range and the step. `-0` passes `Atoi` and is stored as 0. That is harmless, so add no code for it.
   - `decodeInstanceRequest` calls it after the site URL, and writes the 400 above on `false`.
   - `handleCreateInstance` passes `fields.ColourHue` into `InstanceInput`.
   - `handleUpdateInstance`, right after decoding:
@@ -281,7 +280,7 @@ func colourHueFrom(raw json.RawMessage) (*int, bool)
     - Both paths share the read-back and the response.
   - Replace the "Every write that stores an instance re-verifies, with no exception" comment with the owner's one exception (#33): a colour-only change touches nothing Jira checks, so the colour can change while Jira is unreachable.
   - `dtoFromInstance` sets `ColourHue`.
-- [ ] **Step 4: Watch them pass**, then run `make test-go lint`. Mutations:
+- [ ] **Step 4: Watch them pass**, then run `make verify` (this task also edits `types.ts`). Mutations:
   - Move the colour-only branch after `apiBaseForSite`. "colour only, Jira unreachable" fails, and so does `requests 0`.
   - Compare the untrimmed name. "name with spaces" fails.
   - Drop the token condition. "colour and a token" fails on `requests > 0`.
@@ -425,7 +424,7 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
     - the class `that-hue-slider block h-[22px] w-full`;
     - `--h` set inline, `aria-valuetext`, and `aria-describedby="that-settings-colour-note"`.
   - One tick per neighbour, a `span[data-hue-tick]` with `aria-hidden="true"`.
-    - Its `dataset.tickFor` is the neighbour's name.
+    - Its `dataset.tickFor` is the neighbour's name. Its `dataset.hue` is the neighbour's hue.
     - Its class is `bg-ink-muted pointer-events-none absolute top-[21px] h-[7px] w-[2px] -translate-x-1/2 rounded-full`.
     - Its `style.left` is `calc(11px + (100% - 22px) * ${hue} / 355)`.
   - The note: a `p#that-settings-colour-note` with `aria-live="polite"` and the class `text-xs leading-[1.4]`, plus `text-ink-muted`, or `text-failed` with `data-warning` when it warns. Its text is `HUE_NOTE` or `` `Close to ${name} — hard to tell apart.` ``.
@@ -444,7 +443,7 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
 .that-hue-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--color-raised), 0 0 0 4px var(--color-primary); }
 .that-hue-slider:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--color-raised), 0 0 0 4px var(--color-primary); }
 ```
-  - track: `height: 12px; border-radius: 999px; background: linear-gradient(90deg, …)`. There are seven stops, at hues 0, 60, 120, 180, 240, 300 and 360, each `light-dark(oklch(0.6 0.13 H), oklch(0.7 0.12 H))` (OPEN QUESTION 1 is the dark `0.7`).
+  - track: `height: 12px; border-radius: 999px; background: linear-gradient(90deg, …)`. There are seven stops, at hues 0, 60, 120, 180, 240, 300 and 360, each `light-dark(oklch(0.6 0.13 H), oklch(0.72 0.12 H))` (the dark 0.72 is a forced difference; see the header).
   - thumb: `width: 22px; height: 22px; box-sizing: border-box; border-radius: 999px; border: 2px solid var(--color-ink); background: light-dark(oklch(0.6 0.13 var(--h)), oklch(0.72 0.12 var(--h)))`.
   - The two `focus-visible` thumb rules stay **separate**, as written. A selector list that holds an unknown pseudo-element is dropped whole by the other engine, and with `outline: none` that engine would show no focus at all. Task 8 Step 2 captures the focused slider in both browsers.
 
@@ -463,7 +462,7 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
     - `--h` is `"205"`.
     - The note reads `HUE_NOTE` and has no `data-warning`.
     - `chosenHue()` is `undefined`, and `onHue` has 0 calls.
-    - The ticks' `dataset.tickFor` values are `["Ridgeline","Northwind","Lakeside"]`. Ridgeline's `style.left` is `"calc(11px + (100% - 22px) * 265 / 355)"`.
+    - The ticks' `dataset.tickFor` values are `["Ridgeline","Northwind","Lakeside"]`. Ridgeline's `dataset.hue` is `"265"`, and its `style.left` contains `* 265 / 355` (happy-dom may reformat the rest of the `calc()`, so the test reads only the hue and the divisor).
   - Set the value to 160 and dispatch `input`:
     - the note reads `"Close to Northwind — hard to tell apart."` with `data-warning` present;
     - `aria-valuetext` is `"green, 160 degrees"`;
@@ -475,14 +474,14 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
   - Opening at a close hue warns at once: `colourField(170, [{Northwind,175}], …)` shows the warning before any `input`.
 - [ ] **Step 2: Stub** (the helpers return `""`, `0` or `undefined`, and `colourField` returns an empty wrapper) **and watch them fail.** Run `docker compose run --build --rm --no-deps web node --test src/colour-field.test.ts`. Expected: FAIL on the first name row (`"" !== "pink"`).
 - [ ] **Step 3: Implement**, including the CSS.
-- [ ] **Step 4: Watch them pass**, then run `make lint tsc`. Mutations:
+- [ ] **Step 4: Watch them pass**, then run `make verify` (the node suite runs there). Mutations:
   - `<` instead of `<=` against `CLOSE_DEGREES`. The 20° row fails.
   - Use plain `Math.abs` for the distance. The wrap rows fail.
   - Pick the last of a tie. The A/B tie row fails.
   - Return `hue || undefined` from `chosenHue`. The 0 row fails.
   - Call `onHue` on open. The "0 calls" assertion fails.
   - Skip the note update on open. "opening at a close hue warns at once" fails.
-  - Use `/ 360` in the tick position. The `style.left` assertion fails.
+  - Use `/ 360` in the tick position. The `/ 355` assertion fails.
 - [ ] **Step 5: Commit**: `git add web/src/colour-field.ts web/src/colour-field.test.ts web/src/styles.css && git commit -m "feat(web): the hue slider field, its ticks, its warning and its colour names (#33)"`
 
 ---
@@ -509,12 +508,12 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
   - `draft` spreads `colour.chosenHue() === undefined ? {} : { colourHue: colour.chosenHue() }`.
 - The preview functions in `settings-dialog.ts`:
   - `setPreview(regions, id, hue)` stores the preview and sets `--h` on that row's `[data-row-dot]`.
-  - `clearPreview(regions)` repaints that row's dot from `rowState`'s instance with `paintInstanceDot`, then nulls the preview.
+  - `clearPreview(regions)` repaints that row's dot from `rowState`'s instance with `paintInstanceDot`, then nulls the preview. It does nothing to the DOM when the row is gone: removing the instance being edited redraws the list without its row before `hideForm` runs (`settings-dialog.ts:630–637`).
   - `showForm` and `hideForm` call `clearPreview` first.
   - `drawList` ends by setting `--h` again from `regions.preview` when its row still exists.
 
 - [ ] **Step 1: Write the failing e2e** in `instance-colour.spec.ts`.
-  - **The stub**, `stubColourWorld(page)`. It holds Ridgeline (id 1, slot 0, 265), Northwind (id 2, slot 1, 175), Lakeside (id 3, slot 2, **chosen hue 10**) and Harbour (id 4, slot 3, 205). `nextColourSlot` is **5**, which is not the count of 4, so the add form's start (235) differs from `instanceHue(4)` (115). It returns `{ posts, patches }`, the parsed bodies.
+  - **The stub**, `stubColourWorld(page)`. It lists, in this order, Northwind (id 2, slot 1, 175), Ridgeline (id 1, slot 0, 265), Lakeside (id 3, slot 2, **chosen hue 10**) and Harbour (id 4, slot 4, 115). No slot equals its list position where it matters: code that reads the hue from the index would paint Northwind 265 and Harbour 205. `nextColourSlot` is **5**, which is not the count of 4, so the add form's start (235) differs from `instanceHue(4)` (115). It returns `{ posts, patches }`, the parsed bodies.
     - `GET **/api/instances` serves the current state.
     - `POST` records the body and appends an instance.
     - `PATCH **/api/instances/*` records the body, applies `name`, and applies `colourHue` only when the key is present.
@@ -535,8 +534,8 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
       - Add: the value is `"235"`, and `aria-valuetext` is `"blue, 235 degrees"`. There are 4 ticks.
       - Edit Lakeside: `"10"`, with 3 ticks. Edit Northwind: `"175"`.
     - **"the keyboard moves the slider in 5-degree steps and names the colour"**: edit Harbour and focus the slider.
-      - ArrowRight gives `"210"` / `"cyan, 210 degrees"`.
-      - ArrowLeft twice gives `"200"`.
+      - ArrowRight gives `"120"` / `"lime, 120 degrees"`.
+      - ArrowLeft twice gives `"110"`.
       - Home gives `"0"` / `"pink, 0 degrees"`.
       - End gives `"355"` / `"pink, 355 degrees"`.
     - **"ticks mark the other instances, where the thumb sits at their hue"**: edit Harbour. For each tick, click the slider at the tick's centre x and the slider box's vertical centre. The value becomes that instance's hue: 265, 175 or 10. A native range sets the value under the pointer from the thumb-centre mapping, so this checks the tick formula against each browser's own geometry, to within one 5° step.
@@ -546,9 +545,9 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
       - `fill("150")`: the note is back.
       - `fill("355")`: "Close to Lakeside — hard to tell apart." (355 against 10).
       - `fill("160")`, then Save changes: the PATCH carries `colourHue: 160`, and the form closes.
-    - **"the list dot follows the slider, and Cancel restores it"**: edit Harbour and `fill("40")`. `rowDotHue(Harbour)` is `"40"`. Cancel gives `"205"`.
+    - **"the list dot follows the slider, and Cancel restores it"**: edit Harbour and `fill("40")`. `rowDotHue(Harbour)` is `"40"`. Cancel gives `"115"`.
     - **"Escape restores it too"**: as above, with Escape instead of Cancel. Settings stays open.
-    - **"opening another instance's form restores the first dot"**: edit Harbour, `fill("40")`, then edit Ridgeline. Harbour is `"205"`.
+    - **"opening another instance's form restores the first dot"**: edit Harbour, `fill("40")`, then edit Ridgeline. Harbour is `"115"`.
     - **"the preview survives a list redraw"**: edit Harbour, `fill("40")`, then remove Lakeside and confirm. Harbour's dot is still `"40"`, and the slider still reads 40.
     - **"a saved hue survives a reload, and reaches Today and the rail when Settings closes"**: edit Northwind, `fill("40")`, and save.
       - The Settings row dot is `"40"`.
@@ -604,13 +603,13 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
     - the field's 14px top margin and its 5px label gap;
     - the label: 12px, bold, 0.06em, uppercase, muted;
     - the track: 12px high and fully rounded, with its 6px above and 12px below;
-    - the gradient endpoints in each theme (OPEN QUESTION 1);
+    - the gradient endpoints in each theme (dark 0.72 against the drawing's 0.70, a forced difference);
     - the thumb: 22×22, the 2px ink border, and its fill equal to `--m-pick` in each theme;
     - the ticks: 2×7, muted, 3px below the track;
     - the note: 12px, muted, line height 1.4. The warning is in `--fail`;
     - the order: note, field, buttons;
     - the previewed list dot equal to `--m-pick`.
-  - **Report every forced difference and reading** from this plan's header in the PR body, and OPEN QUESTION 1 with the value built.
+  - **Report every forced difference and reading** from this plan's header in the PR body.
 - [ ] **Step 2: Screenshots, light and dark.** Use a throwaway spec against the e2e app, with the theme set as `theme.spec.ts` sets it. It writes:
   - `/scratch/shots-33/edit-at-rest-{dark,light}.png` (Edit Harbour, slider untouched)
   - `/scratch/shots-33/edit-previewed-{dark,light}.png` (slider at 40, Harbour's list dot following)
@@ -621,4 +620,4 @@ const HUE_NAMES: ReadonlyArray<readonly [upTo: number, name: string]> = [
 
   Delete the spec and commit no image. The PR attaches the images with `.claude/tools/pr-attach.sh`.
 - [ ] **Step 3: The full gate.** Run `make verify && make test-e2e`. Both must be green in Firefox and Chromium. Paste the tail of each into the report. Leave no `thatapp-autopilot-*` container running.
-- [ ] **Step 4: The controller, not a subagent, ticks the acceptance criteria** on #33 that these runs prove. Leave the screenshots criterion for the PR. The PR targets `issue-28-instance-order`. Its body carries the readings, the forced differences, OPEN QUESTION 1 and the #80 notes from this plan's header.
+- [ ] **Step 4: The controller, not a subagent, ticks the acceptance criteria** on #33 that these runs prove. Leave the screenshots criterion for the PR. The PR targets `issue-28-instance-order`. Its body carries the readings, the forced differences and the #80 notes from this plan's header.
