@@ -5,8 +5,12 @@ import { readFileSync } from "node:fs";
 import {
   compareByInstanceThenKey,
   compareIssueKeys,
+  mergeWeekRows,
+  offListIssuesFrom,
+  type AddedRow,
   type InstanceKeyed,
 } from "./instance-order.ts";
+import type { Entry, WeekRow } from "./types.ts";
 
 interface KeyOrderCase {
   a: string;
@@ -41,4 +45,67 @@ void test("compareByInstanceThenKey sorts by position, then natural key", () => 
     .sort(compareByInstanceThenKey)
     .map((row) => `${row.instancePosition}:${row.issueKey}`);
   assert.deepEqual(sorted, ["0:Z-9", "0:Z-10", "1:A-1"]);
+});
+
+const weekRow = (instancePosition: number, issueKey: string): WeekRow => ({
+  instanceId: instancePosition + 1,
+  instanceName: `Instance ${String(instancePosition)}`,
+  instancePosition,
+  issueKey,
+  url: "",
+  summary: "",
+  cells: [],
+  seconds: 0,
+});
+
+const added = (instancePosition: number, issueKey: string): AddedRow => ({
+  instanceId: instancePosition + 1,
+  instanceName: `Instance ${String(instancePosition)}`,
+  instancePosition,
+  issueKey,
+  summary: "",
+  url: "",
+});
+
+void test("mergeWeekRows places added rows where the Go rollup would", () => {
+  const rows = [weekRow(0, "ABC-9"), weekRow(0, "ABC-10")];
+  const adds = new Map(
+    [added(1, "B-1"), added(0, "ABC-11"), added(0, "ABC-10x"), added(0, "ABC-9")].map((row) => [
+      `${String(row.instanceId)}:${row.issueKey}`,
+      row,
+    ]),
+  );
+
+  const keys = mergeWeekRows(rows, adds).map((row) => row.issueKey);
+
+  assert.deepEqual(keys, ["ABC-9", "ABC-10", "ABC-11", "ABC-10x", "B-1"]);
+});
+
+const entry = (instancePosition: number, issueKey: string): Entry => ({
+  id: 0,
+  instanceId: instancePosition + 1,
+  instanceName: `Instance ${String(instancePosition)}`,
+  instancePosition,
+  issueKey,
+  day: "2026-12-17",
+  startedAt: "2026-12-17T09:00:00Z",
+  seconds: 60,
+  comment: "",
+  pushState: "unpushed",
+});
+
+void test("offListIssuesFrom keeps one row per issue, in manual then natural key order", () => {
+  const entries = [
+    entry(0, "ABC-10"),
+    entry(0, "ABC-9"),
+    entry(0, "ABC-10"),
+    entry(1, "XYZ-1"),
+    entry(0, "ABC-2"),
+  ];
+
+  const keys = offListIssuesFrom(entries, (e) => e.issueKey === "ABC-2").map(
+    (issue) => issue.issueKey,
+  );
+
+  assert.deepEqual(keys, ["ABC-9", "ABC-10", "XYZ-1"]);
 });

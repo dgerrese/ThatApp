@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/dgerrese/ThatApp/internal/jira"
@@ -19,27 +20,29 @@ import (
 // which reads the cache only and reaches no Jira instance; it is set per-row by
 // a refresh that could not reach that pin's instance or issue.
 type pinDTO struct {
-	ID               int64      `json:"id"`
-	InstanceID       int64      `json:"instanceId"`
-	InstanceName     string     `json:"instanceName"`
-	InstancePosition int        `json:"instancePosition"`
-	Key              string     `json:"key"`
-	Summary          string     `json:"summary"`
-	Status           string     `json:"status"`
-	URL              string     `json:"url"`
-	Error            *errorBody `json:"error"`
+	ID                 int64      `json:"id"`
+	InstanceID         int64      `json:"instanceId"`
+	InstanceName       string     `json:"instanceName"`
+	InstancePosition   int        `json:"instancePosition"`
+	InstanceColourSlot int        `json:"instanceColourSlot"`
+	Key                string     `json:"key"`
+	Summary            string     `json:"summary"`
+	Status             string     `json:"status"`
+	URL                string     `json:"url"`
+	Error              *errorBody `json:"error"`
 }
 
 func pinDTOFrom(pin store.Pin, inst store.Instance, position int) pinDTO {
 	return pinDTO{
-		ID:               pin.ID,
-		InstanceID:       pin.InstanceID,
-		InstanceName:     inst.Name,
-		InstancePosition: position,
-		Key:              pin.IssueKey,
-		Summary:          pin.SummaryCache,
-		Status:           pin.StatusCache,
-		URL:              browseURL(inst.SiteURL, pin.IssueKey),
+		ID:                 pin.ID,
+		InstanceID:         pin.InstanceID,
+		InstanceName:       inst.Name,
+		InstancePosition:   position,
+		InstanceColourSlot: inst.ColourSlot,
+		Key:                pin.IssueKey,
+		Summary:            pin.SummaryCache,
+		Status:             pin.StatusCache,
+		URL:                browseURL(inst.SiteURL, pin.IssueKey),
 	}
 }
 
@@ -52,6 +55,11 @@ func (s *Server) handleListPins(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+
+	// Sorted before the DTOs are built: refreshPins matches dtos to pins by index.
+	slices.SortFunc(pins, func(a, b store.Pin) int {
+		return compareRowKeys(positions, rowKey{a.InstanceID, a.IssueKey}, rowKey{b.InstanceID, b.IssueKey})
+	})
 
 	dtos := make([]pinDTO, 0, len(pins))
 	for _, pin := range pins {
@@ -125,9 +133,9 @@ func (s *Server) refreshPins(
 }
 
 // pinsWithInstances reads both tables and indexes the instances by id, plus by
-// their 0-based position in that same read for pinDTO.InstancePosition. A pin
-// whose instance is missing cannot exist — the foreign key cascades — so both
-// lookups are total.
+// their 0-based display position, for pinDTO.InstancePosition and the pin
+// order. A pin whose instance is missing cannot exist — the foreign key
+// cascades — so both lookups are total.
 func (s *Server) pinsWithInstances(
 	w http.ResponseWriter, r *http.Request,
 ) ([]store.Pin, map[int64]store.Instance, map[int64]int, bool) {
@@ -145,13 +153,11 @@ func (s *Server) pinsWithInstances(
 	}
 
 	byID := make(map[int64]store.Instance, len(instances))
-	positions := make(map[int64]int, len(instances))
-	for i, inst := range instances {
+	for _, inst := range instances {
 		byID[inst.ID] = inst
-		positions[inst.ID] = i
 	}
 
-	return pins, byID, positions, true
+	return pins, byID, instancePositions(instances), true
 }
 
 // handleDeletePin unpins an issue. It contacts no Jira instance: unpinning is

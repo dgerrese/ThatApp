@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -53,7 +54,7 @@ func TestSearchReturnsHitsFromEveryInstance(t *testing.T) {
 	}
 	// The hue the browser paints a result's dot with keys off this index.
 	if body.Results[0].InstancePosition != 0 || body.Results[1].InstancePosition != 1 {
-		t.Errorf("instancePosition = %d/%d, want 0/1 matching created_at order",
+		t.Errorf("instancePosition = %d/%d, want 0/1 matching display order",
 			body.Results[0].InstancePosition, body.Results[1].InstancePosition)
 	}
 	if len(body.Errors) != 0 {
@@ -263,4 +264,26 @@ func TestSearchFillsTheIssueCache(t *testing.T) {
 		t.Errorf("week summary = %q, want %q", got, "Exact hit")
 	}
 	requireCachedFigures(t, db, inst.ID, "WORK-1")
+}
+
+func TestSearchGroupsInTheManualOrder(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	first := seedInstance(t, db, sealer, "First", "", jiraSearchAndIssueServer(t, http.StatusOK).URL)
+	second := seedInstance(t, db, sealer, "Second", "", jiraSearchAndIssueServer(t, http.StatusOK).URL)
+	if err := db.SetInstanceOrder(context.Background(), []int64{second.ID, first.ID}); err != nil {
+		t.Fatalf("reordering: %v", err)
+	}
+
+	_, body := searchIssues(t, srv, "security")
+
+	if len(body.Results) != 2 {
+		t.Fatalf("got %d results, want one per instance", len(body.Results))
+	}
+	r0, r1 := body.Results[0], body.Results[1]
+	if r0.InstanceID != second.ID || r1.InstanceID != first.ID {
+		t.Errorf("instance ids = %d, %d; want %d, %d", r0.InstanceID, r1.InstanceID, second.ID, first.ID)
+	}
+	if r0.InstanceColourSlot != 1 || r1.InstanceColourSlot != 0 {
+		t.Errorf("instanceColourSlot = %d, %d; want 1, 0", r0.InstanceColourSlot, r1.InstanceColourSlot)
+	}
 }

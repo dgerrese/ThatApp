@@ -8,6 +8,7 @@ import { openEntryDialog } from "../components/that-entry-dialog";
 import type { IssueSearchConfig, ThatIssueSearch } from "../components/that-issue-search";
 import { announceEntriesChanged, onEntriesChanged } from "../entries-changed";
 import { fetchReportLines } from "../fetch-report";
+import { mergeWeekRows, type AddedRow } from "../instance-order";
 import { iconMarkup } from "../icons";
 import { pageHeading } from "../page-heading";
 import { pushReportLines, showPushReport } from "../push-report";
@@ -29,62 +30,6 @@ import { setWeekendHidden, weekendHidden } from "../weekend";
  *  rather than by which read produced them. */
 function failuresKey(value: Failures): string {
   return `${[...value.cells].sort().join(",")}|${[...value.days].sort().join(",")}`;
-}
-
-/** What a search result needs to draw an empty row — everything `syntheticRow`
- *  turns into a `WeekRow`. */
-interface AddedRow {
-  instanceId: number;
-  instanceName: string;
-  instancePosition: number;
-  issueKey: string;
-  summary: string;
-  url: string;
-}
-
-/** A row with nothing logged, built the same way an ordinary one with an
- *  empty day would render: seven empty cells, an em dash total via
- *  `ticketCell`/`totalCell`'s own zero handling, no `pushState` to mark. */
-function syntheticRow(added: AddedRow): WeekRow {
-  return {
-    instanceId: added.instanceId,
-    instanceName: added.instanceName,
-    instancePosition: added.instancePosition,
-    issueKey: added.issueKey,
-    summary: added.summary,
-    url: added.url,
-    cells: Array.from({ length: 7 }, () => ({ seconds: 0, pushState: null })),
-    seconds: 0,
-  };
-}
-
-/** Instance position then issue key, matching sort.Slice in
- *  internal/server/week.go byte for byte — a synthetic row takes the same
- *  place a real one would if it were logged. */
-function compareRows(a: WeekRow, b: WeekRow): number {
-  if (a.instancePosition !== b.instancePosition) return a.instancePosition - b.instancePosition;
-
-  return a.issueKey < b.issueKey ? -1 : a.issueKey > b.issueKey ? 1 : 0;
-}
-
-/**
- * The rollup's own rows, plus a synthetic one for every ticket added by
- * search that the rollup does not already carry for real. Pure — `added` is
- * only read. Decision 3's second, simpler pass: an add lasts until the view
- * is left, full stop, so nothing here ever drops a key. A ticket the rollup
- * already carries is skipped rather than duplicated; once its last entry is
- * deleted, the very next read finds it missing from `rows` again and this
- * puts the (still-tracked) empty row straight back, with no promotion or
- * pruning to have gotten wrong in between.
- */
-function mergeRows(rows: WeekRow[], added: Map<string, AddedRow>): WeekRow[] {
-  const known = new Set(rows.map((row) => ticketKey(row.instanceId, row.issueKey)));
-  const extra = [...added.values()].filter(
-    (ticket) => !known.has(ticketKey(ticket.instanceId, ticket.issueKey)),
-  );
-  if (extra.length === 0) return rows;
-
-  return [...rows, ...extra.map(syntheticRow)].sort(compareRows);
 }
 
 /**
@@ -294,7 +239,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
 
   // Decision 3, second and settled pass: an add lasts until the view is
   // left, full stop. The key stays here for the life of this mount — nothing
-  // ever drops one, and mergeRows puts the row back the moment the rollup no
+  // ever drops one, and mergeWeekRows puts the row back the moment the rollup no
   // longer carries it for real, which is what covers "log an hour, notice
   // it was the wrong day, delete the entry" without the row evaporating.
   // Not stored, not pinned, not sent anywhere. A fresh mount — including
@@ -315,13 +260,13 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
   const summaries = new Map<string, string>();
   const inFlight = new Map<string, Promise<string>>();
 
-  /** `rollup.rows` merged with whatever search has added — see `mergeRows` —
+  /** `rollup.rows` merged with whatever search has added — see `mergeWeekRows` —
    *  and any summary a lookup has settled for a row that came without one.
    *  Both a genuine read and the add-to-week control need this same object,
    *  once to compare against `painted` and once to hand `paintWeek`, so it
    *  is built here rather than each repeating its own merge-and-stringify. */
   function paintingFor(rollup: WeekRollup): WeekRollup {
-    const rows = mergeRows(rollup.rows, addedTickets).map((row) => {
+    const rows = mergeWeekRows(rollup.rows, addedTickets).map((row) => {
       const settled =
         row.summary === "" ? summaries.get(ticketKey(row.instanceId, row.issueKey)) : undefined;
 
@@ -429,7 +374,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
 
   /** The add-to-week control's own onPress: holds the key, then repaints
    *  from the last real rollup. A key already tracked is left alone —
-   *  `mergeRows` is what keeps the grid honest regardless. */
+   *  `mergeWeekRows` is what keeps the grid honest regardless. */
   function addTicketToWeek(hit: IssueHit): void {
     const key = ticketKey(hit.instanceId, hit.key);
     if (!addedTickets.has(key)) {

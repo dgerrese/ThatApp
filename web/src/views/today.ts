@@ -52,6 +52,7 @@ import { onEntriesChanged } from "../entries-changed";
 import { estimateFor } from "../estimate";
 import { clockTime, totalFigure } from "../format";
 import { paintInstanceDot } from "../instance-hue";
+import { offListIssuesFrom, type OffListIssue } from "../instance-order";
 import { openSettings } from "../open-settings";
 import { pageHeading } from "../page-heading";
 import { countsInTotals } from "../push-marks";
@@ -829,15 +830,6 @@ function pinnedRow(pin: Pin): HTMLElement {
   return row;
 }
 
-/** One issue an entry names that has no row anywhere else on Today — see
- *  offListIssues. */
-interface OffListIssue {
-  instanceId: number;
-  instanceName: string;
-  instancePosition: number;
-  issueKey: string;
-}
-
 /**
  * The day's entries whose issue is neither assigned nor pinned — the set
  * decision 2 of the design puts in the right half, beside Pinned. Computed
@@ -858,22 +850,10 @@ function offListIssues(regions: Regions): OffListIssue[] {
   }
   const pinnedKeys = pinnedKeysOf(regions);
 
-  const seen = new Map<string, OffListIssue>();
-  for (const entry of regions.entries) {
+  return offListIssuesFrom(regions.entries, (entry) => {
     const id = totalKey(entry.instanceId, entry.issueKey);
-    if (assignedKeys.has(id) || pinnedKeys.has(id) || seen.has(id)) continue;
-
-    seen.set(id, {
-      instanceId: entry.instanceId,
-      instanceName: entry.instanceName,
-      instancePosition: entry.instancePosition,
-      issueKey: entry.issueKey,
-    });
-  }
-
-  return [...seen.values()].sort(
-    (a, b) => a.instancePosition - b.instancePosition || a.issueKey.localeCompare(b.issueKey),
-  );
+    return assignedKeys.has(id) || pinnedKeys.has(id);
+  });
 }
 
 /**

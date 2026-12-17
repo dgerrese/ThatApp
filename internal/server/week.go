@@ -2,7 +2,7 @@ package server
 
 import (
 	"net/http"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/dgerrese/ThatApp/internal/store"
@@ -63,14 +63,14 @@ type weekDayDTO struct {
 	PushState *string `json:"pushState"`
 }
 
-// weekRowDTO carries the instance the way entryDTO does — id, name and the
-// 0-based position instanceHue keys its dot off — so a row needs no second call
-// to colour itself.
+// weekRowDTO carries the instance the way entryDTO does — id, name, display
+// position and colour slot — so a row needs no second call to colour itself.
 type weekRowDTO struct {
-	InstanceID       int64  `json:"instanceId"`
-	InstanceName     string `json:"instanceName"`
-	InstancePosition int    `json:"instancePosition"`
-	IssueKey         string `json:"issueKey"`
+	InstanceID         int64  `json:"instanceId"`
+	InstanceName       string `json:"instanceName"`
+	InstancePosition   int    `json:"instancePosition"`
+	InstanceColourSlot int    `json:"instanceColourSlot"`
+	IssueKey           string `json:"issueKey"`
 	// Cached from Jira at the last issue sync; "" when nothing is cached.
 	Summary string `json:"summary"`
 	// The human-facing link to the issue, empty when its instance has no site —
@@ -257,14 +257,7 @@ func rollUp(
 	for key := range byCell {
 		keys = append(keys, key)
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		left, right := positions[keys[i].instanceID], positions[keys[j].instanceID]
-		if left != right {
-			return left < right
-		}
-
-		return keys[i].issueKey < keys[j].issueKey
-	})
+	slices.SortFunc(keys, func(a, b rowKey) int { return compareRowKeys(positions, a, b) })
 
 	_, weekNumber := startAt.ISOWeek()
 
@@ -286,13 +279,14 @@ func rollUp(
 
 	for _, key := range keys {
 		row := weekRowDTO{
-			InstanceID:       key.instanceID,
-			InstanceName:     instances[key.instanceID].Name,
-			InstancePosition: positions[key.instanceID],
-			IssueKey:         key.issueKey,
-			Summary:          summaries[key],
-			URL:              browseURL(instances[key.instanceID].SiteURL, key.issueKey),
-			Cells:            make([]weekCellDTO, daysInWeek),
+			InstanceID:         key.instanceID,
+			InstanceName:       instances[key.instanceID].Name,
+			InstancePosition:   positions[key.instanceID],
+			InstanceColourSlot: instances[key.instanceID].ColourSlot,
+			IssueKey:           key.issueKey,
+			Summary:            summaries[key],
+			URL:                browseURL(instances[key.instanceID].SiteURL, key.issueKey),
+			Cells:              make([]weekCellDTO, daysInWeek),
 		}
 		for i, cell := range byCell[key] {
 			seconds := countedSeconds(cell)

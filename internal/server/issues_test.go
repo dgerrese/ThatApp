@@ -105,7 +105,7 @@ func TestGetIssuesReturnsEveryInstancesIssues(t *testing.T) {
 	if len(body.Instances) != 2 {
 		t.Fatalf("got %d instance groups, want 2", len(body.Instances))
 	}
-	// Order is the store's — created_at, id — not the order the goroutines
+	// Order is the store's — sort_order, id — not the order the goroutines
 	// happened to finish in.
 	if body.Instances[0].Name != "Work" || body.Instances[1].Name != "Personal" {
 		t.Errorf("names = %q, %q; want Work, Personal",
@@ -287,4 +287,26 @@ func TestGetIssuesFillsTheIssueCache(t *testing.T) {
 		t.Errorf("week summary = %q, want %q", got, "First thing")
 	}
 	requireCachedFigures(t, db, inst.ID, "WORK-1")
+}
+
+func TestGetIssuesFollowsTheManualOrder(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	first := seedInstance(t, db, sealer, "First", "", jiraSearchServer(t, "ONE", http.StatusOK, 0).URL)
+	second := seedInstance(t, db, sealer, "Second", "", jiraSearchServer(t, "TWO", http.StatusOK, 0).URL)
+	if err := db.SetInstanceOrder(context.Background(), []int64{second.ID, first.ID}); err != nil {
+		t.Fatalf("reordering: %v", err)
+	}
+
+	_, body := getIssues(t, srv)
+
+	if len(body.Instances) != 2 {
+		t.Fatalf("got %d groups, want 2", len(body.Instances))
+	}
+	g0, g1 := body.Instances[0], body.Instances[1]
+	if g0.ID != second.ID || g1.ID != first.ID {
+		t.Errorf("group ids = %d, %d; want %d, %d", g0.ID, g1.ID, second.ID, first.ID)
+	}
+	if g0.ColourSlot != 1 || g1.ColourSlot != 0 {
+		t.Errorf("colourSlot = %d, %d; want 1, 0", g0.ColourSlot, g1.ColourSlot)
+	}
 }

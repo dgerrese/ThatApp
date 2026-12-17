@@ -22,20 +22,22 @@ func validRound(round store.Rounding) bool {
 // InstancePosition are joined in exactly as entryDTOFrom does, so the rail can
 // draw a split slice for the running instance without a second fetch.
 type timerDTO struct {
-	InstanceID       int64  `json:"instanceId"`
-	InstanceName     string `json:"instanceName"`
-	InstancePosition int    `json:"instancePosition"`
-	IssueKey         string `json:"issueKey"`
-	StartedAt        string `json:"startedAt"`
+	InstanceID         int64  `json:"instanceId"`
+	InstanceName       string `json:"instanceName"`
+	InstancePosition   int    `json:"instancePosition"`
+	InstanceColourSlot int    `json:"instanceColourSlot"`
+	IssueKey           string `json:"issueKey"`
+	StartedAt          string `json:"startedAt"`
 }
 
 func (s *Server) timerDTOFrom(timer store.Timer, inst store.Instance, position int) timerDTO {
 	return timerDTO{
-		InstanceID:       timer.InstanceID,
-		InstanceName:     inst.Name,
-		InstancePosition: position,
-		IssueKey:         timer.IssueKey,
-		StartedAt:        timer.StartedAt.In(s.cfg.Location).Format(time.RFC3339),
+		InstanceID:         timer.InstanceID,
+		InstanceName:       inst.Name,
+		InstancePosition:   position,
+		InstanceColourSlot: inst.ColourSlot,
+		IssueKey:           timer.IssueKey,
+		StartedAt:          timer.StartedAt.In(s.cfg.Location).Format(time.RFC3339),
 	}
 }
 

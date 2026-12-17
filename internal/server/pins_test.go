@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -632,4 +633,58 @@ func TestCreatePinFillsTheIssueCache(t *testing.T) {
 		t.Errorf("week summary = %q, want %q", got, "Weekly standup")
 	}
 	requireCachedFigures(t, db, inst.ID, "SHARED-12")
+}
+
+func TestGetPinsSortByManualOrderThenNaturalKey(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	a := seedInstance(t, db, sealer, "A", "https://a.atlassian.net", "https://api.example")
+	b := seedInstance(t, db, sealer, "B", "https://b.atlassian.net", "https://api.example")
+	seedPin(t, db, a.ID, "P-10")
+	seedPin(t, db, b.ID, "Q-1")
+	seedPin(t, db, a.ID, "P-9")
+	if err := db.SetInstanceOrder(context.Background(), []int64{b.ID, a.ID}); err != nil {
+		t.Fatalf("reordering: %v", err)
+	}
+
+	_, body := getPins(t, srv, "")
+
+	keys := make([]string, 0, len(body))
+	positions := make([]int, 0, len(body))
+	for _, pin := range body {
+		keys = append(keys, pin.Key)
+		positions = append(positions, pin.InstancePosition)
+	}
+	if got, want := strings.Join(keys, ","), "Q-1,P-9,P-10"; got != want {
+		t.Errorf("keys = %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(positions), "[0 1 1]"; got != want {
+		t.Errorf("instancePosition = %s, want %s", got, want)
+	}
+}
+
+// refreshPins writes into dtos by the index of pins, so the two must be in one
+// order. Created P-10 first, the pins sort to P-9, P-10; a refresh that sorted
+// only one of the two slices would give each row the other's summary.
+func TestRefreshAfterSortingWritesEachPinItsOwnIssue(t *testing.T) {
+	srv, db, sealer := newServerWithStore(t)
+	jiraSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.URL.Path, "/rest/api/3/issue/")
+		_, _ = w.Write([]byte(`{"key":"` + key + `","fields":{"summary":"about ` + key +
+			`","status":{"name":"Done"}}}`))
+	}))
+	t.Cleanup(jiraSrv.Close)
+	inst := seedInstance(t, db, sealer, "Work", "https://work.atlassian.net", jiraSrv.URL)
+	seedPin(t, db, inst.ID, "P-10")
+	seedPin(t, db, inst.ID, "P-9")
+
+	_, body := getPins(t, srv, "?refresh=1")
+
+	if len(body) != 2 || body[0].Key != "P-9" {
+		t.Fatalf("pins = %+v, want P-9 then P-10", body)
+	}
+	for _, pin := range body {
+		if want := "about " + pin.Key; pin.Summary != want {
+			t.Errorf("%s summary = %q, want %q", pin.Key, pin.Summary, want)
+		}
+	}
 }
