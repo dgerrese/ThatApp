@@ -206,13 +206,12 @@ async function refresh(regions: Regions): Promise<void> {
 }
 
 function reconcileList(regions: Regions, instances: Instance[]): void {
-  // A redraw mid-lift would leave the lifted row wherever the redraw put it.
-  regions.reorder?.cancel();
   const slot = regions.listSlot;
   const notice = slot.querySelector("[data-empty-notice]");
   let list = slot.querySelector("ul");
 
   if (instances.length === 0) {
+    regions.reorder?.cancel();
     list?.remove();
     if (!notice) {
       slot.append(emptyNotice());
@@ -271,6 +270,9 @@ function reconcileList(regions: Regions, instances: Instance[]): void {
   )) {
     part.hidden = instances.length === 1;
   }
+
+  // A redraw mid-lift puts the lifted row back, announced against the list as it now stands.
+  regions.reorder?.cancel();
 }
 
 function showForm(regions: Regions, editing: Instance | undefined, opener: HTMLElement): void {

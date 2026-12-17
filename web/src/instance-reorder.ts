@@ -104,6 +104,10 @@ export function mountInstanceReorder(
     lifted = { row, grip, from: rows(), drag };
     row.dataset["lifted"] = "";
     row.classList.add(...LIFT_LOOK, ...(drag ? POINTER_LOOK : KEYBOARD_LOOK));
+    // Left open, the handle's tooltip would take the first Escape (CB#267) and stay behind as
+    // the row moves.
+    const tip = grip.nextElementSibling;
+    if (tip instanceof HTMLElement && tip.matches(":popover-open")) tip.hidePopover();
     return lifted;
   }
 
@@ -155,7 +159,8 @@ export function mountInstanceReorder(
 
   function cancel(): void {
     const was = release();
-    if (!was) return;
+    // A redraw removed the lifted row: there is nothing to put back or announce.
+    if (!was?.row.isConnected) return;
     putBack(was);
     say(was.row, { kind: "cancel", position: positionOf(was.row) });
   }

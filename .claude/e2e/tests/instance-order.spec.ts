@@ -307,6 +307,31 @@ test("Escape puts the row back; a second Escape closes Settings", async ({ page 
   await expect(settings(page)).toBeHidden();
 });
 
+test("from a Tab-reached handle, one Escape cancels and a second closes Settings", async ({
+  page,
+}) => {
+  await stubOrderedInstances(page);
+  await openSettings(page);
+  await page.getByRole("button", { name: "Remove Northwind" }).focus();
+  // Tab gives keyboard focus, so the handle's tooltip opens, as it does for a real keyboard user.
+  await page.keyboard.press("Tab");
+  await expect(grip(page, "Lakeside")).toBeFocused();
+  const tooltip = settings(page).locator('that-tooltip[for="that-instance-move-3"]');
+  await expect(tooltip).toBeVisible();
+
+  await page.keyboard.press("Space");
+  await expect(tooltip).toBeHidden();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Escape");
+
+  await expect(live(page)).toHaveText("Lakeside back at position 3 of 4. Nothing changed.");
+  expect(await rowNames(page)).toEqual(ORIGINAL);
+  await expect(settings(page)).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toBeHidden();
+});
+
 test("a failed save puts the row back and says what failed", async ({ page }) => {
   await stubOrderedInstances(page, { putStatus: 500 });
   await openSettings(page);
@@ -341,7 +366,29 @@ test("a redraw mid-lift puts the row back", async ({ page }) => {
   await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(3);
   await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
   expect(await rowNames(page)).toEqual(["Ridgeline", "Northwind", "Lakeside"]);
-  await expect(live(page)).toContainText("Lakeside back at position 3");
+  // Counted after the redraw: Harbour is gone.
+  await expect(live(page)).toHaveText("Lakeside back at position 3 of 3. Nothing changed.");
+  await expectOnlyRows(page);
+});
+
+test("a redraw that removes the lifted row leaves the others where they were", async ({ page }) => {
+  await stubOrderedInstances(page);
+  await openSettings(page);
+  await grip(page, "Lakeside").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+
+  await page.getByRole("button", { name: "Remove Lakeside" }).click();
+  await page
+    .getByRole("dialog", { name: /^Remove / })
+    .getByRole("button", { name: "Remove instance" })
+    .click();
+
+  await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(3);
+  expect(await rowNames(page)).toEqual(["Ridgeline", "Northwind", "Harbour"]);
+  // Nothing is put back, so nothing new is announced.
+  await expect(live(page)).toHaveText("Lakeside moved to position 2 of 4.");
+  await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
   await expectOnlyRows(page);
 });
 
