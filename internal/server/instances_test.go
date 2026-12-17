@@ -301,6 +301,7 @@ func TestPutInstanceOrder(t *testing.T) {
 		"unknown id":    {body: `{"ids":[C,A,999]}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_order", wantOrder: "ABC"},
 		"no ids":        {body: `{}`, wantStatus: http.StatusBadRequest, wantCode: "invalid_order", wantOrder: "ABC"},
 		"not JSON":      {body: `{`, wantStatus: http.StatusBadRequest, wantCode: "invalid_json", wantOrder: "ABC"},
+		"empty body":    {body: ``, wantStatus: http.StatusBadRequest, wantCode: "invalid_json", wantOrder: "ABC"},
 	}
 
 	for name, tc := range cases {
