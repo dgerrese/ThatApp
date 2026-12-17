@@ -3,23 +3,34 @@ import "./components/that-button";
 import "./components/that-confirm";
 
 import { alertFor, messageOf } from "./alert";
-import { createInstance, deleteInstance, listInstances, testInstance, updateInstance } from "./api";
+import {
+  createInstance,
+  deleteInstance,
+  listInstances,
+  setInstanceOrder,
+  testInstance,
+  updateInstance,
+} from "./api";
 import { confirmDestructive } from "./components/that-confirm";
 import { cutTextTooltip } from "./cut-text-tooltip";
 import { announceEntriesChanged } from "./entries-changed";
 import { clockTime } from "./format";
 import { iconMarkup } from "./icons";
 import { paintInstanceDot } from "./instance-hue";
+import { gripButton, mountInstanceReorder } from "./instance-reorder";
 import { navigate } from "./router";
 import { toast } from "./toast";
 import { setThemePreference, themePreference } from "./theme";
 import type { IconName } from "./icons";
+import type { Reorder } from "./instance-reorder";
 import type { Instance } from "./types";
 import type { ThemePreference } from "./theme";
 
 interface Regions {
   errorSlot: HTMLElement;
   listSlot: HTMLElement;
+  reorderLive: HTMLElement;
+  reorder: Reorder | null;
   formSection: HTMLElement;
   addButton: HTMLButtonElement;
   // Numbers every list read this dialog starts, so refresh() can tell the
@@ -61,6 +72,8 @@ export function showSettings(): void {
   const regions: Regions = {
     errorSlot: document.createElement("div"),
     listSlot: document.createElement("div"),
+    reorderLive: document.createElement("p"),
+    reorder: null,
     formSection: document.createElement("section"),
     addButton,
     latestListRead: 0,
@@ -74,8 +87,12 @@ export function showSettings(): void {
   regions.errorSlot.dataset["errorSlot"] = "";
   regions.errorSlot.className = "mb-2.5 empty:mb-0";
 
+  regions.reorderLive.setAttribute("role", "status");
+  regions.reorderLive.dataset["reorderLive"] = "";
+  regions.reorderLive.className = "text-ink-muted mx-0.5 mt-1.5 text-sm empty:mt-0";
+
   const instances = section("Jira instances");
-  instances.append(regions.errorSlot, regions.listSlot, addButton);
+  instances.append(regions.errorSlot, regions.listSlot, regions.reorderLive, addButton);
 
   const appearance = section("Appearance");
   appearance.append(themeControl());
@@ -189,6 +206,8 @@ async function refresh(regions: Regions): Promise<void> {
 }
 
 function reconcileList(regions: Regions, instances: Instance[]): void {
+  // A redraw mid-lift would leave the lifted row wherever the redraw put it.
+  regions.reorder?.cancel();
   const slot = regions.listSlot;
   const notice = slot.querySelector("[data-empty-notice]");
   let list = slot.querySelector("ul");
@@ -206,6 +225,18 @@ function reconcileList(regions: Regions, instances: Instance[]): void {
   if (!list) {
     list = newList();
     slot.append(list);
+    regions.reorder = mountInstanceReorder(list, regions.reorderLive, {
+      save: setInstanceOrder,
+      saved: () => {
+        regions.errorSlot.replaceChildren();
+        markChanged(regions);
+      },
+      failed: (error) => {
+        regions.errorSlot.replaceChildren(
+          alertFor("error", `Could not save the new order. ${messageOf(error)}`),
+        );
+      },
+    });
   }
 
   const existing = new Map<string, HTMLElement>();
@@ -232,6 +263,13 @@ function reconcileList(regions: Regions, instances: Instance[]): void {
 
   for (const stale of existing.values()) {
     stale.remove();
+  }
+
+  // One instance has nothing to be ordered against.
+  for (const part of list.querySelectorAll<HTMLElement>(
+    "[data-row-grip], [data-row-grip] + that-tooltip",
+  )) {
+    part.hidden = instances.length === 1;
   }
 }
 
@@ -379,7 +417,8 @@ function instanceRow(regions: Regions, instance: Instance): HTMLElement {
   const [remove, removeTip] = rowButton("remove", instance.id);
   actions.append(test, testTip, edit, editTip, remove, removeTip);
 
-  line.append(dot, identity, health, actions);
+  const [grip, gripTip] = gripButton(instance.id);
+  line.append(grip, gripTip, dot, identity, health, actions);
   row.append(line);
 
   test.addEventListener("click", () => {
@@ -438,6 +477,7 @@ function patchRow(row: HTMLElement, instance: Instance): void {
     const hostTip = host.nextElementSibling;
     if (hostTip) hostTip.textContent = hostLine(instance);
   }
+  row.querySelector("[data-row-grip]")?.setAttribute("aria-label", `Move ${instance.name}`);
   for (const button of row.querySelectorAll<HTMLElement>("[data-row-action]")) {
     const action = button.dataset["rowAction"];
     if (action === "test" || action === "edit" || action === "remove") {
@@ -592,7 +632,7 @@ async function removeInstance(
 function refocusAfterRemoval(regions: Regions): void {
   if (document.activeElement !== document.body) return;
 
-  (regions.listSlot.querySelector<HTMLElement>("button") ?? regions.addButton).focus();
+  (regions.listSlot.querySelector<HTMLElement>("[data-row-action]") ?? regions.addButton).focus();
 }
 
 function instanceForm(regions: Regions, editing: Instance | undefined): HTMLElement {

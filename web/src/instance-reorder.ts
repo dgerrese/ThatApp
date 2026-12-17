@@ -118,8 +118,13 @@ export function mountInstanceReorder(
     return was;
   }
 
-  function putBack({ grip, from }: Lift): void {
-    list.append(...from);
+  // Moves the other rows around the lifted one: detaching it would blur its handle, and the
+  // refocus would reopen the handle's tooltip, which takes the next Escape (CB#267). A row a
+  // redraw removed in the meantime stays removed.
+  function putBack({ row, grip, from }: Lift): void {
+    const at = from.indexOf(row);
+    for (const other of from.slice(0, at)) if (other.isConnected) row.before(other);
+    for (const other of from.slice(at + 1)) if (other.isConnected) list.append(other);
     grip.focus();
   }
 
