@@ -30,7 +30,7 @@ None. The ticket and the drawing settle everything that changes what gets built.
 - **The next slot's shape.** `GET /api/instances` answers `{"instances":[…],"nextColourSlot":3}` instead of a bare array. This mirrors `/api/issues` (`{"instances":[…]}`) and `/api/estimates`. A field on each instance cannot carry the slot, because #33's add form needs it when no instance exists yet. A response header would break nothing, but it hides data from every reader of the body, so it was not chosen. The cost is that 20 e2e stubs and two Go tests change in Task 2, which the plan lists one by one.
 - **"Unit test on the order passed to `placeInStacks`."** There is no client-side sort to test: Today places cards in the order `/api/issues` answers. The proof is a Go test on the `/api/issues` order after a reorder (Task 4), plus the e2e "reorder, reload, check card order" (Task 7).
 - **"Survives another browser"** is proven by a Go test, PUT then GET on a fresh request (Task 2). The e2e stubs cannot prove it.
-- **An old offline cache.** A `/api/issues` or `/api/pins` body that the service worker cached before the upgrade has no colour slot. Offline, until the next successful read, those dots paint hue 265 (`instanceHue(undefined)` falls back to the ramp's first hue). Nothing is lost, and the first read online repairs it.
+- **An old offline cache.** A `/api/issues` or `/api/pins` body that the service worker cached before the upgrade has no colour slot. Offline, until the next successful read, those rows and cards draw **no dot**. Every paint site checks for a missing slot (Task 5), so none paints a wrong hue. Nothing is lost, and the first read online repairs it.
 - **The drop is announced after the save answers.** "Lakeside dropped at position 1 of 4." is written when the save succeeds, or at once for a drop that changed nothing. A failed save writes nothing to the live region, because the alert announces it.
 - **A keyboard lift draws no gap.** The ticket says a keyboard lift has "the same look as a drag". It gets the lift (ring, shadow, 3px rise). But the row itself moves in the list as Up and Down are pressed, so its place is always where it will land, and there is nothing for a gap to mark.
 - **A pointer drag announces only the drop.** The lift and move messages tell a keyboard user which keys to press, so they are written for a keyboard lift only.
@@ -49,7 +49,7 @@ These are in addition to the calls the ticket body already records.
 
 - **The handle is a native `<button type="button">`**, `aria-label="Move {name}"`, with the grip drawn by its own markup (`GRIP_SVG`). `icons.ts` draws stroked icons only, and the grip is six filled circles.
 - **Space and Enter lift and drop through the button's `click` event, never `keydown`.** A native button turns Space (on keyup) and Enter (on keydown) into exactly one `click`, so one press lifts once in both browsers. A keyboard `click` has `detail === 0`. A mouse `click` (`detail > 0`) is ignored, because the pointer handlers own the mouse. A plain mouse click on the handle therefore lifts and drops at the same place, and saves nothing.
-- **Pointer events with `setPointerCapture`, not HTML5 drag and drop.** Playwright's `mouse.down/move/up` drives them in both browsers. During a drag the row is taken out of flow (`absolute inset-x-0`, its `top` following the pointer) and an empty gap row holds its place. The gap moves when the pointer crosses another row's midpoint.
+- **Pointer events with `setPointerCapture`, not HTML5 drag and drop.** Playwright's `mouse.down/move/up` drives them in both browsers. The control puts `relative` on the list `ul`, so the list is the containing block. During a drag the row is taken out of flow (`absolute inset-x-0`, its `top` set inline and following the pointer), and an empty gap row holds its place. A pointer-lifted row never carries `relative`. Two position utilities on one element resolve by stylesheet order, not class order, so `relative` would keep the row in flow. The gap moves when the pointer crosses another row's midpoint.
 - **To move a row by keyboard, move its neighbour.** Up runs `row.after(previous)` and Down runs `row.before(next)`, so the focused handle never leaves the document and focus is never lost.
 - **Escape while lifted calls `preventDefault()` on the `keydown`.** Without it the dialog's `cancel` closes Settings. A second Escape, with nothing lifted, closes Settings as before.
 - **Up and Down call `preventDefault()` only while lifted**, so the dialog does not scroll. Before a lift, the handle has no arrow-key handler at all.
@@ -74,7 +74,7 @@ These are in addition to the calls the ticket body already records.
 | 4 | `GET /api/instances` and `GET /api/issues` in the manual order; search groups in it | Task 2 (`TestPutThenGetInstancesKeepsTheOrder`), Task 4 (`TestGetIssuesFollowsTheManualOrder`, `TestSearchGroupsInTheManualOrder`) |
 | 5 | Reordering changes no colour anywhere; deleting changes no other colour | Task 4 (`TestColourSlotSurvivesReorderAndDelete`), Task 5 (e2e "a dot keeps its slot's hue in a different order") |
 | 6 | Today places cards in the manual order | Task 4 (`/api/issues` order), Task 7 (e2e reload and close-Settings) |
-| 7 | Week, Pinned and off-list rows group by manual order, then natural key | Task 3 (shared case table, Go and TS), Task 4 (`TestRollUpSortsByManualOrderThenNaturalKey`, `TestGetPinsSortByManualOrderThenNaturalKey`), Task 5 (off-list unit row) |
+| 7 | Week, Pinned and off-list rows group by manual order, then natural key | Task 3 (shared case table, Go and TS), Task 4 (`TestRollUpSortsByManualOrderThenNaturalKey`, `TestGetPinsSortByManualOrderThenNaturalKey`, and the TS call sites `mergeWeekRows` and `offListIssuesFrom`) |
 | 8 | Drag handle works by pointer in Firefox and Chromium | Task 7 (e2e) |
 | 9 | Keyboard flow, every live message, arrows inert before a lift | Task 6 (happy-dom), Task 7 (e2e, both browsers) |
 | 10 | Failed save puts the row back, alert names what failed | Task 6 (happy-dom), Task 7 (e2e) |
@@ -170,7 +170,7 @@ INSERT INTO instance_colour_counter (id, next_slot) SELECT 1, count(*) FROM inst
 ```
 
 - [ ] **Step 2: Write the failing tests.**
-  - `TestInstanceOrderBackfill` in `migrate_test.go`. Copy `TestPushedSecondsBackfill` (line 367): seed, `Open`, close, then rewind with `ALTER TABLE instances DROP COLUMN sort_order`, `… DROP COLUMN colour_slot`, `DROP TABLE instance_colour_counter`, and `DELETE FROM schema_migrations WHERE version = '2026-12-17_100000_instance_order.sql'`. Insert id 2 with `created_at` `2026-08-01T09:00:00Z` (older than the seeded id 1 at `2026-08-07T12:00:00Z`) and id 3 at `2026-08-07T12:00:00Z` (a tie with id 1). Reopen. Assert:
+  - `TestInstanceOrderBackfill` in `migrate_test.go`. Copy `TestPushedSecondsBackfill` (line 367): seed, `Open`, close, then rewind with `ALTER TABLE instances DROP COLUMN sort_order`, `… DROP COLUMN colour_slot`, `DROP TABLE instance_colour_counter`, and `DELETE FROM schema_migrations WHERE version = '2026-12-17_100000_instance_order.sql'`. Insert with the post-migration columns (`site_url`, not the seed's `base_url`, which the 2026-08-12 migration split): id 2 with `created_at` `2026-08-01T09:00:00Z` (older than the seeded id 1 at `2026-08-07T12:00:00Z`) and id 3 at `2026-08-07T12:00:00Z` (a tie with id 1). Reopen. Assert:
     - `Instances()` ids are `[2, 1, 3]`;
     - `ColourSlot` by id is `{2: 0, 1: 1, 3: 2}`;
     - `NextColourSlot()` is 3.
@@ -242,7 +242,7 @@ export function setInstanceOrder(ids: number[]): Promise<void>; // PUT /api/inst
     - "missing id" `{"ids":[c,a]}`, "duplicate id" `{"ids":[c,a,a]}`, "unknown id" `{"ids":[c,a,999]}`, "no ids" `{}`: 400, `code` `invalid_order`, order `[a,b,c]`.
     - "not JSON" `{`: 400, `code` `invalid_json`, order `[a,b,c]`.
   - `TestPutThenGetInstancesKeepsTheOrder`: PUT `[c,a,b]`, then a separate `GET /api/instances` request. Its `instances` ids are `[c,a,b]`, their `colourSlot`s are `[2,0,1]`, and `nextColourSlot` is 3. This is the "another browser" proof: the second request shares nothing with the first but the store.
-  - Update `TestGetInstances…` (line 223) to decode `instanceListDTO`. Rename `TestGetInstancesReturnsAnEmptyArrayNotNull` (line 237) to `TestGetInstancesWithNoneIsAnEmptyList`, and make its want the body `{"instances":[],"nextColourSlot":0}`.
+  - Update `TestGetInstancesNeverReturnsTheToken` (line 193; it decodes at line 223) to decode `instanceListDTO`. Rename `TestGetInstancesReturnsAnEmptyArrayNotNull` (line 236) to `TestGetInstancesWithNoneIsAnEmptyList`, and make its want the body `{"instances":[],"nextColourSlot":0}`.
   - A POST test (extend the existing create test) asserts that the created DTO carries `colourSlot` 0 for the first instance and 1 for the second. The existing PATCH test, run on the second instance, asserts that the response carries `colourSlot` 1. `handleUpdateInstance` answers from `s.db.Instance` read back after the write, so this holds once `scanInstance` reads the column.
 - [ ] **Step 2: Stub, then watch them fail.** Register the route with a handler that answers 204 without doing anything. Run `docker compose run --rm --no-deps app go test ./internal/server/ -run 'Instance' -v`. Expected: "missing id" FAILS with `status = 204, want 400`. The `GET` test fails on decoding an array into the struct.
 - [ ] **Step 3: Implement.**
@@ -314,6 +314,7 @@ export function compareByInstanceThenKey(a: InstanceKeyed, b: InstanceKeyed): nu
   - TS: `docker compose run --build --rm --no-deps web node --test src/instance-order.test.ts`. Expected: FAIL (`0 !== -1`).
 - [ ] **Step 3: Implement.**
   - Go: `strings.LastIndexByte`, a digits-only tail check, `strconv.Atoi` (an error counts as no tail), `strings.Compare`, `cmp.Compare`.
+  - Both comparators carry the same limit comment, because Go's `Atoi` and TS's `Number` disagree on very long tails: `// ponytail: numeric tails past 2^53 (TS) or the int range (Go) compare differently in the two twins; real Jira issue numbers never get near that. Parse as big integers if one ever does.`
   - TS: reuse `parseKey` from `table-sort.ts`, compare the project with `<`/`>`, the number by subtraction. A key with no numeric tail goes after one that has one. Otherwise, fall back to `<`/`>` on the whole key.
 - [ ] **Step 4: Watch them pass**, then run `make lint tsc`. Mutations:
   - Fall back to a byte compare for a mixed pair. The `A-5x`/`A-10` row fails.
@@ -330,9 +331,19 @@ export function compareByInstanceThenKey(a: InstanceKeyed, b: InstanceKeyed): nu
 **Files:**
 - Modify: `internal/server/entries.go:28` (`entryDTO`, `entryDTOFrom`), `timer.go:24` (`timerDTO`, `timerDTOFrom`), `pins.go:21,50-66,127-155` (`pinDTO`, `pinDTOFrom`, `handleListPins`, `pinsWithInstances`), `issue_search.go:30,143` (`issueHitDTO`, `hitFrom`), `issues.go:34,67` (`instanceIssuesDTO`, `issuesForInstance`), `week.go:69,260,288` (`weekRowDTO`, the sort, the row build)
 - Test: `internal/server/week_test.go`, `pins_test.go`, `issues_test.go`, `issue_search_test.go`, and a new `internal/server/colour_slot_test.go`
+- Modify (client sorts, kept in the same task as the server sorts so the two never disagree between tasks): `web/src/instance-order.ts`, `web/src/instance-order.test.ts`, `web/src/views/week.ts` (`AddedRow`, `syntheticRow`, `compareRows`, `mergeRows`, `:39-88`), `web/src/views/today.ts` (`OffListIssue`, `offListIssues`, `:833-877`)
 
 **Interfaces:**
-- Consumes: Task 1's store, Task 3's `compareRowKeys`.
+- Consumes: Task 1's store, Task 3's `compareRowKeys` and `compareByInstanceThenKey`.
+- Produces (TS, moved into `instance-order.ts` so a node test can import them; `week.ts` and `today.ts` import components that call `customElements.define`):
+```ts
+export interface AddedRow { instanceId: number; instanceName: string; instancePosition: number; issueKey: string; summary: string; url: string }
+export function mergeWeekRows(rows: WeekRow[], added: Map<string, AddedRow>): WeekRow[]; // was week.ts mergeRows + syntheticRow
+export interface OffListIssue { instanceId: number; instanceName: string; instancePosition: number; issueKey: string }
+/** The entries whose ticket `isListed` rejects, one per instance and key, in manual instance order, then natural key order. */
+export function offListIssuesFrom(entries: Entry[], isListed: (entry: Entry) => boolean): OffListIssue[];
+```
+  - `week.ts` deletes `compareRows`, `mergeRows`, `syntheticRow` and `AddedRow`, and calls `mergeWeekRows`. `today.ts` `offListIssues` builds its listed-key sets as now, and returns `offListIssuesFrom(regions.entries, (e) => assignedKeys.has(totalKey(…)) || pinnedKeys.has(totalKey(…)))`.
 - Produces (JSON): `instanceColourSlot` on entries, the timer, pins, search hits and week rows; `colourSlot` on each `/api/issues` group. `instancePosition` stays and keeps meaning display order.
 - `pinsWithInstances` returns `instancePositions(instances)` instead of building its own map.
 
@@ -347,7 +358,10 @@ export function compareByInstanceThenKey(a: InstanceKeyed, b: InstanceKeyed): nu
     3. after `DELETE /api/instances/{A}`.
 
     At all three points B's slot is 1 and C's is 2, asserted as values, so a DTO that answers 0 fails. A's slot is 0 at the first two points.
-- [ ] **Step 2: Stub, then watch them fail.** Add the DTO fields, set to 0. Run `docker compose run --rm --no-deps app go test ./internal/server/ -run 'RollUpSorts|GetPinsSort|FollowsTheManualOrder|GroupsInTheManualOrder|ColourSlotSurvives' -v`. Expected:
+  - TS, `instance-order.test.ts`, at the two call sites:
+    - `mergeWeekRows`: the server-ordered rollup rows `ABC-9`, `ABC-10` (instance position 0), plus added `ABC-11` and `ABC-10x` (position 0) and `ABC-9` (already a real row, so skipped). The output keys are `["ABC-9","ABC-10","ABC-11","ABC-10x"]`, which is the order the Go rollup gives the same keys. `ABC-10x` has no numeric tail, so it goes last. An added `B-1` at position 1 comes after all of them.
+    - `offListIssuesFrom`: entries on (position 0, `ABC-10`), (0, `ABC-9`), (0, `ABC-10`) again, (1, `XYZ-1`), and (0, `ABC-2`), where `isListed` accepts `ABC-2`. The output keys are `["ABC-9","ABC-10","XYZ-1"]`, with one `ABC-10`.
+- [ ] **Step 2: Stub, then watch them fail.** Add the DTO fields, set to 0. For the TS side, move the two functions into `instance-order.ts` unchanged, so they still sort through `compareRows` and `localeCompare`. Their tests fail on `ABC-10` before `ABC-9`. Run `docker compose run --build --rm --no-deps web node --test src/instance-order.test.ts` for them. Run `docker compose run --rm --no-deps app go test ./internal/server/ -run 'RollUpSorts|GetPinsSort|FollowsTheManualOrder|GroupsInTheManualOrder|ColourSlotSurvives' -v`. Expected:
   - The rollup FAILS on order (`ABC-10` before `ABC-9`).
   - Pins FAIL on order (creation order).
   - The issues and search tests FAIL on `colourSlot` (`0, want 1`). Their order already passes, because `fanOutInstances` keeps the store's order. Say so in the report.
@@ -357,37 +371,38 @@ export function compareByInstanceThenKey(a: InstanceKeyed, b: InstanceKeyed): nu
   - `week.go:260`: `slices.SortFunc(keys, func(a, b rowKey) int { return compareRowKeys(positions, a, b) })`.
   - `handleListPins`: `slices.SortFunc(pins, …)` with `compareRowKeys` on `rowKey{pin.InstanceID, pin.IssueKey}`, **before** the DTO loop.
   - Rewrite the doc comments that say "created_at order" (`instancePositions`, `entryDTO`, `weekRowDTO`, `instanceIndex`, `pinsWithInstances`) to say display order, with colour from the slot.
-- [ ] **Step 4: Watch them pass**, then run `make test-go lint`. Mutations:
+  - `mergeWeekRows` and `offListIssuesFrom` sort with `compareByInstanceThenKey`.
+- [ ] **Step 4: Watch them pass**, then run `make verify` and `make test-e2e E2E_ARGS="tests/week.spec.ts tests/today.spec.ts"`. Mutations:
+  - Restore `compareRows`' byte comparison in `mergeWeekRows`. The `mergeWeekRows` test fails.
+  - Restore `localeCompare` in `offListIssuesFrom`. The `offListIssuesFrom` test fails.
   - Sort pins after building the DTOs. The pins test fails, and so does `refreshPins`' per-pin error test, if one exists (name it in the report).
   - `InstanceColourSlot: position` in `entryDTOFrom`. The entries row of `ColourSlotSurvives` fails.
   - The same for `timerDTOFrom`, `pinDTOFrom`, `hitFrom`, the week row and `issuesForInstance`. Each one's test fails.
   - Restore the byte comparison in the week sort. The rollup test fails.
-- [ ] **Step 5: Commit**: `git add internal/server && git commit -m "feat(server): every instance colour comes from its slot; week and pins follow the manual order (#28)"`
+- [ ] **Step 5: Commit**: `git add internal/server web/src && git commit -m "feat: every instance colour comes from its slot; week, pins and off-list rows follow the manual order (#28)"`
 
 ---
 
-### Task 5: The client paints from the slot and sorts with the shared comparator
+### Task 5: The client paints from the slot
 
 **Files:**
-- Modify: `web/src/types.ts`, `web/src/instance-hue.ts`, `web/src/views/today.ts` (`:511`, `:817`, `:837-876`, `:991`, `:1016-1021`, `:1263-1272`, `:1465`, `:1481`), `web/src/components/that-ticket-row.ts` (`:58`, `:439-451`, `:524-531`), `web/src/ticket-key.ts:7,26`, `web/src/ticket-details.ts:46-48`, `web/src/components/that-entry-dialog.ts` (`:33-43`, `:242-266`), `web/src/components/that-issue-search.ts` (`:608`, `:633`, `:699`), `web/src/components/that-stop-dialog.ts` (`:33`, `:81`, `:224-233`), `web/src/timer-state.ts:123`, `web/src/rail.ts` (`:192-208`, `:532-558`, `:617`, `:634`, `:696`), `web/src/week-grid.ts` (`:155`, `:223`, `:396`), `web/src/views/week.ts` (`:39`, `:52`, `:61-68`, `:439`)
+- Modify: `web/src/types.ts`, `web/src/instance-hue.ts`, `web/src/views/today.ts` (`:511`, `:817`, `:837-876`, `:991`, `:1016-1021`, `:1263-1272`, `:1465`, `:1481`), `web/src/components/that-ticket-row.ts` (`:58`, `:439-451`, `:524-531`), `web/src/ticket-key.ts:7,26`, `web/src/ticket-details.ts:46-48`, `web/src/components/that-entry-dialog.ts` (`:33-43`, `:242-266`), `web/src/components/that-issue-search.ts` (`:608`, `:633`, `:699`), `web/src/components/that-stop-dialog.ts` (`:33`, `:81`, `:224-233`), `web/src/timer-state.ts:123`, `web/src/rail.ts` (`:192-208`, `:532-558`, `:617`, `:634`, `:696`), `web/src/week-grid.ts` (`:155`, `:223`, `:396`), `web/src/views/week.ts:439`, `web/src/instance-order.ts` (`AddedRow`, `OffListIssue` gain the slot)
 - Test: `web/src/estimate.test.ts`, `web/src/ticket-details.test.ts`, `web/src/ticket-key.test.ts`, `web/src/week-grid.test.ts`; e2e fixtures in `ticket-details.spec.ts:595-819`, `week.spec.ts:613-680`, `settings.spec.ts:1392`, `instance-dot.spec.ts`
 
 **Interfaces:**
-- Consumes: Task 4's JSON fields, Task 3's `compareByInstanceThenKey`.
+- Consumes: Task 4's JSON fields, and its `AddedRow` and `OffListIssue` in `instance-order.ts`.
 - Produces:
-  - `types.ts`: `instanceColourSlot: number` on `Pin`, `IssueHit`, `Entry`, `WeekRow` and `RunningTimer`, and `colourSlot: number` on `InstanceIssues`. On `DetailsTicket` and `EntryTicket`, `instancePosition?: number` **becomes** `instanceColourSlot?: number`, because colour is its only reader.
+  - `types.ts`: `instanceColourSlot: number` on `IssueHit`, `Entry`, `WeekRow` and `RunningTimer`. On `Pin` it is `instanceColourSlot?: number`, and on `InstanceIssues` it is `colourSlot?: number`, because those two are the service worker's cached reads, and a body cached before the upgrade has no slot. The type says so, so every reader must handle it. On `DetailsTicket` and `EntryTicket`, `instancePosition?: number` **becomes** `instanceColourSlot?: number`, because colour is its only reader.
   - `instance-hue.ts`: `instanceHue(slot: number)` and `paintInstanceDot(element, slot, name)`. Rename the parameter, and change the doc comment to "the instance's stored colour slot (#28)".
   - Attribute renames: `instance-position` → `instance-colour-slot` (`that-ticket-row`, `today.ts`), `details-position` → `details-colour-slot`, and the dataset key `detailsPosition` → `detailsColourSlot` (`ticket-key.ts`).
-  - `today.ts`: `instancePositionOf` → `instanceColourSlotOf(regions, instanceId): number | undefined`. It returns the group's `colourSlot` from `lastIssues`, else a pin's `instanceColourSlot`. `instanceSection` and `instanceHeading` take `group.colourSlot`, not the map index.
+  - `today.ts`: `instancePositionOf` → `instanceColourSlotOf(regions, instanceId): number | undefined`. It returns the group's `colourSlot` from `lastIssues`, else a pin's `instanceColourSlot`. `instanceSection` and `instanceHeading` take `group.colourSlot`, not the map index, and draw no dot when it is `undefined`. The same holds for the pinned row: `paintInstanceDot` is never called with `undefined`.
   - `that-stop-dialog.ts`: the property `instancePosition` → `instanceColourSlot`, and the `confirmStop` parameter is renamed to match.
   - `rail.ts`: `Slice` gains `colourSlot: number`. Slices still sort by `position`. `--h` comes from `colourSlot`, and the redraw key at `:208` includes `colourSlot`.
-  - `week.ts`: `AddedRow` gains `instanceColourSlot`. `compareRows` is deleted and `mergeRows` sorts with `compareByInstanceThenKey`.
-  - `today.ts` `offListIssues`: `OffListIssue` gains `instanceColourSlot`, and the sort becomes `compareByInstanceThenKey`.
+  - `instance-order.ts`: `AddedRow` and `OffListIssue` gain `instanceColourSlot` (week.ts:439 and `offListIssuesFrom` fill it from the hit and the entry). Their sorting is Task 4's.
 - `instancePosition` stays on the DTO types: the rail and Week still sort by it.
 
 - [ ] **Step 1: Write the failing tests.**
   - The unit tests that build these fixtures (`estimate.test.ts`, `ticket-details.test.ts`, `ticket-key.test.ts`, `week-grid.test.ts`) use the new names. `ticket-key.test.ts` asserts the round trip of `instanceColourSlot` through `data-details-colour-slot`. `week-grid.test.ts` asserts `--h` from a row whose `instanceColourSlot` (2 → hue 295) differs from its `instancePosition` (0).
-  - `instance-order.test.ts` gains the off-list row: `[{0,"ABC-10"},{0,"ABC-9"}]` sorted gives `ABC-9` first. It is the comparator `offListIssues` and `mergeRows` both call.
   - e2e: `instance-dot.spec.ts` gains "a dot keeps its slot's hue in a different order". Two instances are listed in the order Northwind (slot 1), Ridgeline (slot 0). Today's card heading dots, a pinned row's dot, a search hit's dot and the Settings row dot read `--h` 175 for Northwind and 265 for Ridgeline.
   - The colour-asserting fixtures (`ticket-details.spec.ts` `expectHeaderDot`, `week.spec.ts` `RIDGELINE_HUE`/`NORTHWIND_HUE`, `settings.spec.ts:1392`) add `colourSlot`/`instanceColourSlot` equal to their old position, so they keep their meaning.
   - **Every fixture gains the slot.** Three paint sites are gated, so a fixture without a slot loses its dot, not just its hue: `ticket-details.ts:46` and `that-entry-dialog.ts:263` test `!== undefined`, and `that-ticket-row`'s `position()` (`:431`) reads the attribute `"undefined"` as no slot. Hence:
@@ -399,7 +414,7 @@ export function compareByInstanceThenKey(a: InstanceKeyed, b: InstanceKeyed): nu
 - [ ] **Step 4: Watch them pass.** Run `make verify` and `make test-e2e E2E_ARGS="tests/instance-dot.spec.ts tests/ticket-details.spec.ts tests/week.spec.ts tests/settings.spec.ts tests/timer.spec.ts tests/search.spec.ts tests/pins.spec.ts"` while working, then the full `make test-e2e` before the commit. Mutations:
   - Paint the rail's dot from `position`. Name the e2e or unit test that fails. If none does, add a rail row to the new e2e.
   - `instanceSection` from the map index again. The new e2e fails on the card heading.
-  - Restore `localeCompare` in `offListIssues`. The off-list row fails.
+  - Call `paintInstanceDot` with an `undefined` `colourSlot` in `instanceHeading`. A unit or e2e case with a group stub that has no `colourSlot` must fail on a dot being present. Add that case to `instance-dot.spec.ts`: "a cached group without a slot draws no dot".
 - [ ] **Step 5: Commit**: `git add web/src .claude/e2e/tests && git commit -m "feat(web): every instance colour comes from its slot (#28)"`
 
 ---
@@ -436,7 +451,7 @@ const GRIP_SVG =
   '<circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/>' +
   '<circle cx="9" cy="17.5" r="1.5"/><circle cx="15" cy="17.5" r="1.5"/></svg>';
 ```
-- The classes. The handle (`.m-grip`, 24×36, margin `0 -4px 0 -6px`): `text-ink-muted hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink -mr-1 -ml-1.5 inline-flex h-9 w-6 shrink-0 cursor-grab items-center justify-center rounded-sm`. The tooltip is a `that-tooltip` with `anchor="right"`. The lifted row gets `data-lifted` and `relative z-10 -translate-y-[3px] shadow-popover ring-1 ring-primary`. The gap is an empty `li[data-reorder-gap]` with `mb-[7px] rounded-sm outline-1 outline-dashed outline-edge -outline-offset-1` and the lifted row's `offsetHeight` as its height.
+- The classes. The handle (`.m-grip`, 24×36, margin `0 -4px 0 -6px`): `text-ink-muted hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink -mr-1 -ml-1.5 inline-flex h-9 w-6 shrink-0 cursor-grab items-center justify-center rounded-sm`. The tooltip is a `that-tooltip` with `anchor="right"`. `mountInstanceReorder` adds `relative` to the list `ul`, so the list is the containing block of a dragged row. Every lifted row gets `data-lifted` and the look `z-10 -translate-y-[3px] shadow-popover ring-1 ring-primary`. A keyboard lift adds `relative`, so `z-10` applies while the row stays in flow. A pointer lift adds `absolute inset-x-0` and sets `style.top` inline, and **never** `relative`, because two position utilities resolve by stylesheet order. A drop or cancel removes all of them and clears `style.top`. The gap is an empty `li[data-reorder-gap]` with `mb-[7px] rounded-sm outline-1 outline-dashed outline-edge -outline-offset-1` and the lifted row's `offsetHeight` as its height.
 - **Behaviour** (each one is a test below):
   - `click` with `detail === 0` on a grip lifts its row if nothing is lifted, and drops it if it is lifted. `click` with `detail > 0` does nothing.
   - `keydown` on the lifted grip: ArrowUp/ArrowDown move a neighbour (`preventDefault`); at an end they write first/last and move nothing. Escape (`preventDefault`) cancels. Any other key does nothing. With nothing lifted, no key is handled.
@@ -499,7 +514,7 @@ const GRIP_SVG =
     - Pins and entries are empty, and the timer is idle (`stubTimerIdle`, as `keyboard-audit.spec.ts` does).
   - Helpers: `rowNames(page)` reads `li[data-instance-id] [data-row-name]` in DOM order, and `grip(page, name)` is `getByRole("button", { name: "Move " + name })`.
   - **Tests:**
-    - "a pointer drag moves Lakeside first and saves once": drag Lakeside's grip with `page.mouse` to above Ridgeline's midpoint in 8 steps. Mid-drag, before `up`: `[data-lifted]` is visible and `[data-reorder-gap]` is the list's first `li`. After `up`: `rowNames` is `[Lakeside, Ridgeline, Northwind, Harbour]`, and `puts` is `[[3,1,2,4]]`.
+    - "a pointer drag moves Lakeside first and saves once": drag Lakeside's grip with `page.mouse` to above Ridgeline's midpoint in 8 steps. Record Lakeside's and Harbour's `boundingBox().y` first. After `down` and a 2px move: the gap's `y` is within 1px of Lakeside's old `y`, and Harbour's `y` is unchanged within 1px (the gap really takes the row's place, and the row left the flow). Mid-drag, before `up`: `[data-lifted]` is visible and `[data-reorder-gap]` is the list's first `li`. After `up`: `rowNames` is `[Lakeside, Ridgeline, Northwind, Harbour]`, and `puts` is `[[3,1,2,4]]`.
     - "a click on a handle saves nothing": `grip.click()`, then `puts` is `[]` and no `[data-lifted]` is left.
     - "the keyboard moves a row and every step is announced": focus Lakeside's grip.
       - ArrowUp first: `rowNames` is unchanged and the live line is empty (arrows before a lift).
@@ -508,6 +523,7 @@ const GRIP_SVG =
       - ArrowUp: "Lakeside is already first."
       - Enter: "Lakeside dropped at position 1 of 4." `puts` is `[[3,1,2,4]]`, and the grip is focused.
     - "already last": Harbour, Space, ArrowDown gives "Harbour is already last."
+    - "Enter lifts and Space drops": Lakeside, Enter (the lift message, `[data-lifted]` present), ArrowUp, Space (the drop message for position 2). `puts` is `[[1,3,2,4]]`. Run in both browsers, as every test here is.
     - "Escape puts the row back; a second Escape closes Settings": Space, ArrowUp, Escape. The cancel message shows, `rowNames` is the original, `puts` is `[]`, the dialog is open, and the grip is focused. Then Escape again, and the dialog is closed.
     - "a failed save puts the row back and says what failed": `putStatus: 500`. Space, ArrowUp, Enter. `rowNames` is the original, the alert in `[data-error-slot]` reads "Could not save the new order. could not store the instance order", and the grip is focused.
     - "one instance draws no handle": serve Ridgeline alone, and `grip(page, "Ridgeline")` is hidden.
