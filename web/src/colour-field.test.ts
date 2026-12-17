@@ -174,8 +174,11 @@ test("moving the slider names the colour, warns within 20 degrees and reports th
   assert.equal(field.chosenHue(), 160);
   assert.deepEqual(calls, [160]);
 
+  // The note is a live region: an unchanged text must not be rewritten, or it is spoken again.
+  const before = note()?.firstChild;
   slide(field, 155);
   assert.equal(note()?.textContent, "Close to Northwind — hard to tell apart.");
+  assert.equal(note()?.firstChild === before, true);
 
   slide(field, 150);
   assert.equal(note()?.textContent, HUE_NOTE);
@@ -188,6 +191,10 @@ test("moving the slider names the colour, warns within 20 degrees and reports th
   assert.equal(field.chosenHue(), 0);
   assert.equal(note()?.textContent, "Close to Lakeside — hard to tell apart.");
   assert.deepEqual(calls, [160, 155, 150, 355, 0]);
+
+  // Moved away and back to the start is still a choice.
+  slide(field, 205);
+  assert.equal(field.chosenHue(), 205);
 });
 
 test("opening at a close hue warns at once", () => {

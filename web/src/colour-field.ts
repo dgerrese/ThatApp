@@ -112,9 +112,13 @@ export function colourField(
     input.style.setProperty("--h", String(hue));
     input.setAttribute("aria-valuetext", hueValueText(hue));
     const close = closestInstance(hue, others);
+    const text = close ? `Close to ${close.name} — hard to tell apart.` : HUE_NOTE;
+    // The note is a polite live region: rewriting an unchanged text makes a
+    // screen reader repeat it on every 5-degree step.
+    if (note.textContent === text) return;
     note.className = `text-xs leading-[1.4] ${close ? "text-failed" : "text-ink-muted"}`;
     note.toggleAttribute("data-warning", close !== undefined);
-    note.textContent = close ? `Close to ${close.name} — hard to tell apart.` : HUE_NOTE;
+    note.textContent = text;
   };
   show(start);
 
