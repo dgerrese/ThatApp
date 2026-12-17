@@ -11,9 +11,10 @@ import (
 // tail sorts after every key that has one; two such keys, or two keys that tie
 // (ABC-01, ABC-1), compare by byte. A plain byte fallback for a mixed pair
 // would not be transitive. web/src/instance-order.ts is its twin; both tests
-// share one case table, and the Week merge depends on the two agreeing.
+// read one case file, web/src/issue-key-order-cases.json, and the Week merge
+// depends on the two agreeing.
 //
-// ponytail: numeric tails past 2^53 (TS) or the int range (Go) compare differently in the two twins; real Jira issue numbers never get near that. Parse as big integers if one ever does.
+// ponytail: assumes ASCII keys (issueKeyPattern, internal/server/issue_search.go:28), where Go's UTF-8 byte order and JS's UTF-16 code-unit order agree. A digits-only tail past Go's int range fails Atoi, so Go treats the key as having no number while TS keeps an imprecise one (exact only to 2^53); from about 309 digits TS gets Infinity - Infinity = NaN. Real Jira keys reach neither limit. Compare by rune and parse as big integers if one ever does.
 func compareIssueKeys(a, b string) int {
 	projectA, numberA, okA := splitIssueKey(a)
 	projectB, numberB, okB := splitIssueKey(b)
@@ -42,7 +43,7 @@ func splitIssueKey(key string) (project string, number int, ok bool) {
 		return "", 0, false
 	}
 	tail := key[dash+1:]
-	if tail == "" || strings.TrimLeft(tail, "0123456789") != "" {
+	if strings.TrimLeft(tail, "0123456789") != "" {
 		return "", 0, false
 	}
 	n, err := strconv.Atoi(tail)

@@ -1,0 +1,30 @@
+[
+  { "a": "ABC-9", "b": "ABC-10", "sign": -1, "why": "the number by value" },
+  { "a": "ABC-10", "b": "ABC-9", "sign": 1, "why": "the mirror" },
+  { "a": "ABC-2", "b": "ABD-1", "sign": -1, "why": "the project first" },
+  { "a": "AB-10", "b": "ABC-1", "sign": -1, "why": "AB before ABC" },
+  { "a": "X-1", "b": "ABC-2", "sign": 1, "why": "two projects" },
+  { "a": "ABC-1", "b": "ABC-1", "sign": 0, "why": "equal" },
+  { "a": "ABC-01", "b": "ABC-1", "sign": -1, "why": "a numeric tie falls back to the whole key" },
+  {
+    "a": "AB_C-1",
+    "b": "ABC-1",
+    "sign": 1,
+    "why": "_ (0x5F) after C (0x43); localeCompare would say -1"
+  },
+  { "a": "ABC", "b": "ABC-1", "sign": 1, "why": "no numeric tail sorts after a key with one" },
+  { "a": "A-5x", "b": "A-10", "sign": 1, "why": "the same; a byte compare happens to agree here" },
+  {
+    "a": "A-5x",
+    "b": "A-9",
+    "sign": 1,
+    "why": "the same, where a byte compare would say -1 (the cycle A-9 < A-10 < A-5x < A-9)"
+  },
+  { "a": "A-5x", "b": "ABC", "sign": -1, "why": "two keys with no numeric tail compare by byte" },
+  {
+    "a": "A-+5",
+    "b": "A-10",
+    "sign": 1,
+    "why": "a signed tail is not digits-only; Atoi alone would accept it"
+  }
+]

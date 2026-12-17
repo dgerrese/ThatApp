@@ -2,35 +2,36 @@ package server
 
 import (
 	"cmp"
+	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 )
 
-// The same table is in web/src/instance-order.test.ts; the two must stay identical.
+// web/src/instance-order.test.ts reads the same file, so the Go and TS
+// comparators cannot drift apart without one of the two tests failing.
+const issueKeyOrderCases = "../../web/src/issue-key-order-cases.json"
+
 func TestCompareIssueKeys(t *testing.T) {
-	cases := []struct {
-		a, b string
-		sign int
-		why  string
-	}{
-		{"ABC-9", "ABC-10", -1, "the number by value"},
-		{"ABC-10", "ABC-9", 1, "the mirror"},
-		{"ABC-2", "ABD-1", -1, "the project first"},
-		{"AB-10", "ABC-1", -1, "AB before ABC"},
-		{"X-1", "ABC-2", 1, "two projects"},
-		{"ABC-1", "ABC-1", 0, "equal"},
-		{"ABC-01", "ABC-1", -1, "a numeric tie falls back to the whole key"},
-		{"AB_C-1", "ABC-1", 1, "_ (0x5F) after C (0x43); localeCompare would say -1"},
-		{"ABC", "ABC-1", 1, "no numeric tail sorts after a key with one"},
-		{"A-5x", "A-10", 1, "the same; a byte compare happens to agree here"},
-		{"A-5x", "A-9", 1, "the same, where a byte compare would say -1 (the cycle A-9 < A-10 < A-5x < A-9)"},
-		{"A-5x", "ABC", -1, "two keys with no numeric tail compare by byte"},
-		{"A-+5", "A-10", 1, "a signed tail is not digits-only; Atoi alone would accept it"},
+	raw, err := os.ReadFile(issueKeyOrderCases)
+	if err != nil {
+		t.Fatalf("reading the shared case table: %v", err)
+	}
+	var cases []struct {
+		A, B string
+		Sign int
+		Why  string
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatalf("decoding the shared case table: %v", err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("the shared case table is empty")
 	}
 	for _, tc := range cases {
-		t.Run(tc.a+"/"+tc.b, func(t *testing.T) {
-			if got := cmp.Compare(compareIssueKeys(tc.a, tc.b), 0); got != tc.sign {
-				t.Errorf("compareIssueKeys(%q, %q) sign = %d, want %d (%s)", tc.a, tc.b, got, tc.sign, tc.why)
+		t.Run(tc.A+"/"+tc.B, func(t *testing.T) {
+			if got := cmp.Compare(compareIssueKeys(tc.A, tc.B), 0); got != tc.Sign {
+				t.Errorf("compareIssueKeys(%q, %q) sign = %d, want %d (%s)", tc.A, tc.B, got, tc.Sign, tc.Why)
 			}
 		})
 	}

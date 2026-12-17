@@ -7,9 +7,10 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
  * code unit, then the issue number by value. A key with no numeric tail sorts
  * after every key that has one; two such keys, or a numeric tie (ABC-01,
  * ABC-1), compare by code unit, which keeps the order transitive. Both tests
- * share one case table, and the Week merge depends on the two agreeing.
+ * read one case file, issue-key-order-cases.json, and the Week merge depends on
+ * the two agreeing.
  */
-// ponytail: numeric tails past 2^53 (TS) or the int range (Go) compare differently in the two twins; real Jira issue numbers never get near that. Parse as big integers if one ever does.
+// ponytail: assumes ASCII keys (issueKeyPattern, internal/server/issue_search.go:28), where Go's UTF-8 byte order and JS's UTF-16 code-unit order agree. A digits-only tail past Go's int range fails Atoi, so Go treats the key as having no number while TS keeps an imprecise one (exact only to 2^53); from about 309 digits TS gets Infinity - Infinity = NaN. Real Jira keys reach neither limit. Compare by rune and parse as big integers if one ever does.
 export function compareIssueKeys(a: string, b: string): number {
   const parsedA = parseKey(a);
   const parsedB = parseKey(b);
