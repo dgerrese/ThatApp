@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -525,6 +526,103 @@ func TestDeleteInstanceCascadesToChildren(t *testing.T) {
 			}
 			if remaining != 0 {
 				t.Errorf("%s has %d rows after deleting the instance, want 0", child.table, remaining)
+			}
+		})
+	}
+}
+
+func hueString(h *int) string {
+	if h == nil {
+		return "<nil>"
+	}
+
+	return strconv.Itoa(*h)
+}
+
+func TestInstanceColourHue(t *testing.T) {
+	cases := []struct {
+		name string
+		hue  *int
+	}{
+		{"never chosen", nil},
+		{"zero is a hue", intPtr(0)},
+		{"the top of the slider", intPtr(355)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := openTestStore(t)
+			ctx := context.Background()
+
+			created, err := s.CreateInstance(ctx, InstanceInput{
+				Name: "Northwind", SiteURL: "https://northwind.atlassian.net", Email: "a@b.c",
+				TokenEnc: []byte{0x01}, ColourHue: tc.hue,
+			})
+			if err != nil {
+				t.Fatalf("CreateInstance() returned error: %v", err)
+			}
+			if got, want := hueString(created.ColourHue), hueString(tc.hue); got != want {
+				t.Errorf("created ColourHue = %s, want %s", got, want)
+			}
+
+			one, err := s.Instance(ctx, created.ID)
+			if err != nil {
+				t.Fatalf("Instance() returned error: %v", err)
+			}
+			if got, want := hueString(one.ColourHue), hueString(tc.hue); got != want {
+				t.Errorf("Instance() ColourHue = %s, want %s", got, want)
+			}
+
+			all, err := s.Instances(ctx)
+			if err != nil {
+				t.Fatalf("Instances() returned error: %v", err)
+			}
+			if len(all) != 1 {
+				t.Fatalf("Instances() returned %d rows, want 1", len(all))
+			}
+			if got, want := hueString(all[0].ColourHue), hueString(tc.hue); got != want {
+				t.Errorf("Instances() ColourHue = %s, want %s", got, want)
+			}
+		})
+	}
+
+	t.Run("update overwrites the hue", func(t *testing.T) {
+		s := openTestStore(t)
+		ctx := context.Background()
+		inst := createTestInstance(t, s)
+
+		for _, want := range []*int{intPtr(40), nil} {
+			if err := s.UpdateInstance(ctx, inst.ID, InstanceInput{
+				Name: inst.Name, SiteURL: inst.SiteURL, Email: inst.Email,
+				TokenEnc: inst.TokenEnc, ColourHue: want,
+			}); err != nil {
+				t.Fatalf("UpdateInstance(%s) returned error: %v", hueString(want), err)
+			}
+			stored, err := s.Instance(ctx, inst.ID)
+			if err != nil {
+				t.Fatalf("Instance() returned error: %v", err)
+			}
+			if got := hueString(stored.ColourHue); got != hueString(want) {
+				t.Errorf("after UpdateInstance(%s) ColourHue = %s", hueString(want), got)
+			}
+		}
+	})
+}
+
+func TestInstanceColourHueOutsideTheSliderIsRefused(t *testing.T) {
+	for _, hue := range []int{42, 360, -5} {
+		t.Run(strconv.Itoa(hue), func(t *testing.T) {
+			s := openTestStore(t)
+			ctx := context.Background()
+
+			_, err := s.CreateInstance(ctx, InstanceInput{
+				Name: "Northwind", SiteURL: "https://northwind.atlassian.net", Email: "a@b.c",
+				TokenEnc: []byte{0x01}, ColourHue: intPtr(hue),
+			})
+			if err == nil {
+				t.Errorf("CreateInstance(ColourHue %d): err = nil, want a refusal", hue)
+			}
+			if all := instanceIDsNow(t, s); len(all) != 0 {
+				t.Errorf("Instances() = %v, want none stored", all)
 			}
 		})
 	}
