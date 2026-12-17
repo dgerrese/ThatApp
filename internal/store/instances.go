@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -275,31 +276,25 @@ func (s *Store) SetInstanceOrder(ctx context.Context, ids []int64) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM instances`)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM instances ORDER BY id`)
 	if err != nil {
 		return fmt.Errorf("reading instance ids: %w", err)
 	}
-	unseen := map[int64]bool{}
+	var stored []int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
 			_ = rows.Close()
 			return fmt.Errorf("scanning instance id: %w", err)
 		}
-		unseen[id] = true
+		stored = append(stored, id)
 	}
 	if err := rows.Close(); err != nil {
 		return fmt.Errorf("reading instance ids: %w", err)
 	}
 
-	if len(ids) != len(unseen) {
+	if !slices.Equal(stored, slices.Sorted(slices.Values(ids))) {
 		return fmt.Errorf("setting the instance order to %v: %w", ids, ErrNotAPermutation)
-	}
-	for _, id := range ids {
-		if !unseen[id] {
-			return fmt.Errorf("setting the instance order to %v: %w", ids, ErrNotAPermutation)
-		}
-		delete(unseen, id)
 	}
 
 	for i, id := range ids {
