@@ -58,6 +58,7 @@ async function stubOrderedInstances(
     putAnswered,
     deleteAnswered,
     addedDuringSave,
+    runningOn,
   }: {
     putStatus?: number;
     instances?: Named[];
@@ -68,6 +69,8 @@ async function stubOrderedInstances(
     deleteAnswered?: Promise<void>;
     // Another session adds this instance just before the PUT arrives, so the PUT names too few.
     addedDuringSave?: Named;
+    // A timer runs on this instance, its position read from the current order.
+    runningOn?: Named;
   } = {},
 ): Promise<Stub> {
   const stub: Stub = { puts: [], order: [...instances] };
@@ -160,7 +163,16 @@ async function stubOrderedInstances(
   await page.route("**/api/timer", (route) => {
     if (route.request().method() !== "GET") return route.fallback();
 
-    return route.fulfill({ status: 200, json: { running: null, stopped: null } });
+    const running = runningOn && {
+      instanceId: runningOn.id,
+      instanceName: runningOn.name,
+      instancePosition: stub.order.indexOf(runningOn),
+      instanceColourSlot: runningOn.slot,
+      issueKey: `${runningOn.key}-1`,
+      startedAt: new Date(Date.now() - 600_000).toISOString(),
+    };
+
+    return route.fulfill({ status: 200, json: { running: running ?? null, stopped: null } });
   });
 
   return stub;
@@ -630,4 +642,24 @@ test("Today's off-list rows follow the manual order, then the natural key order"
     "LAK-10",
     "RID-20",
   ]);
+});
+
+test("reorder, close Settings: the rail's split follows, the running timer's instance too", async ({
+  page,
+}) => {
+  await stubOrderedInstances(page, {
+    runningOn: LAKESIDE,
+    entries: (order) => [entryOf(RIDGELINE, order.indexOf(RIDGELINE), 1, "RID-1")],
+  });
+  const split = page.locator("div:has(> [data-split-figure])");
+  await openSettings(page);
+  await expect(split).toHaveCount(2);
+  await expect(split.first()).toContainText("Ridgeline");
+
+  await reorderLakesideFirst(page);
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toBeHidden();
+
+  await expect(split.first()).toContainText("Lakeside");
+  await expect(split.nth(1)).toContainText("Ridgeline");
 });

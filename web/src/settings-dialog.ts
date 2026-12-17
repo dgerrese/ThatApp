@@ -20,6 +20,7 @@ import { iconMarkup } from "./icons";
 import { paintInstanceDot } from "./instance-hue";
 import { gripButton, mountInstanceReorder } from "./instance-reorder";
 import { navigate } from "./router";
+import { readTimer } from "./timer-state";
 import { toast } from "./toast";
 import { setThemePreference, themePreference } from "./theme";
 import type { IconName } from "./icons";
@@ -140,6 +141,9 @@ function markChanged(regions: Regions): void {
 async function redrawBeneath(): Promise<void> {
   const redrawn = navigate(window.location.pathname + window.location.search);
   announceEntriesChanged();
+  // The running timer carries its instance's position too, and the rail sorts by it. A failed
+  // read leaves the old one; the rail's own retry and the next tick put it right.
+  void readTimer().catch(() => undefined);
   await redrawn;
   // Today's "Open Settings" is the opener the dialog hands focus back to, and
   // the redraw just replaced it, which drops focus to <body>.
