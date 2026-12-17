@@ -136,7 +136,12 @@ func instanceIDsNow(t *testing.T, s *Store) []int64 {
 func TestInstancesFollowSortOrderThenID(t *testing.T) {
 	s := openTestStore(t)
 
-	// One created_at for all four, so only sort_order and id can decide.
+	// One created_at for all four, so only sort_order and id can decide. The
+	// table is scanned in id order, which would hide a dropped id tie-break;
+	// this index offers SQLite the ties in reverse id order instead.
+	if _, err := s.db.Exec(`CREATE INDEX test_ties_reversed ON instances (sort_order, id DESC)`); err != nil {
+		t.Fatalf("creating the index: %v", err)
+	}
 	for _, row := range []struct{ id, sortOrder int64 }{{9, 0}, {1, 2}, {5, 1}, {7, 1}} {
 		if _, err := s.db.Exec(
 			`INSERT INTO instances (id, name, site_url, email, api_token_enc, created_at, sort_order)
