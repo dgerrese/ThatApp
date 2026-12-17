@@ -32,6 +32,7 @@ type issueHitDTO struct {
 	InstanceName       string `json:"instanceName"`
 	InstancePosition   int    `json:"instancePosition"`
 	InstanceColourSlot int    `json:"instanceColourSlot"`
+	InstanceColourHue  *int   `json:"instanceColourHue,omitempty"`
 	Key                string `json:"key"`
 	Summary            string `json:"summary"`
 	Status             string `json:"status"`
@@ -147,6 +148,7 @@ func hitFrom(inst store.Instance, issue jira.Issue, position int) issueHitDTO {
 		InstanceName:       inst.Name,
 		InstancePosition:   position,
 		InstanceColourSlot: inst.ColourSlot,
+		InstanceColourHue:  inst.ColourHue,
 		Key:                issue.Key,
 		Summary:            issue.Summary,
 		Status:             issue.Status,

@@ -166,9 +166,9 @@ type instanceFields struct {
 
 // decodeInstanceRequest reads and validates the fields common to POST and
 // PATCH bodies, in the order each field is checked: name, email, then
-// (only when requireToken) the token, then the site URL, then the colour hue. It writes the error
-// response itself and returns ok=false on any failure, so callers can return
-// immediately.
+// (only when requireToken) the token, then the site URL, then the colour hue.
+// It writes the error response itself and returns ok=false on any failure, so
+// callers can return immediately.
 func decodeInstanceRequest(w http.ResponseWriter, r *http.Request, requireToken bool) (instanceFields, bool) {
 	var req instanceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

@@ -32,6 +32,7 @@ type entryDTO struct {
 	InstanceName       string `json:"instanceName"`
 	InstancePosition   int    `json:"instancePosition"`
 	InstanceColourSlot int    `json:"instanceColourSlot"`
+	InstanceColourHue  *int   `json:"instanceColourHue,omitempty"`
 	IssueKey           string `json:"issueKey"`
 	Day                string `json:"day"`
 	StartedAt          string `json:"startedAt"`
@@ -79,6 +80,7 @@ func (s *Server) entryDTOFrom(entry store.Entry, inst store.Instance, position i
 		InstanceName:       inst.Name,
 		InstancePosition:   position,
 		InstanceColourSlot: inst.ColourSlot,
+		InstanceColourHue:  inst.ColourHue,
 		IssueKey:           entry.IssueKey,
 		Day:                entry.Day,
 		StartedAt:          entry.StartedAt.In(s.cfg.Location).Format(time.RFC3339),
