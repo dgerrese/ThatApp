@@ -98,6 +98,28 @@ export function mountInstanceReorder(
     return grip && list.contains(grip) ? grip : null;
   };
 
+  // Tab, or a click elsewhere, ends a keyboard lift; left lifted, it would block every other
+  // handle. Focus stays where it went. A press in the list waits for its release: rows moved
+  // under the pointer would send the release to another control, and the click would be lost.
+  let pressing = false;
+  list.addEventListener(
+    "pointerdown",
+    () => {
+      pressing = true;
+      window.addEventListener("pointerup", () => (pressing = false), { once: true });
+    },
+    true,
+  );
+  const onFocusOut = (event: FocusEvent): void => {
+    const keep = event.relatedTarget instanceof Element ? event.relatedTarget : null;
+    if (!pressing) {
+      cancel(keep);
+      return;
+    }
+    // The click is dispatched in the same task as pointerup, so this runs after it.
+    window.addEventListener("pointerup", () => setTimeout(() => cancel(keep)), { once: true });
+  };
+
   function lift(grip: HTMLElement, drag: Lift["drag"]): Lift | null {
     const row = grip.closest<HTMLElement>("li[data-instance-id]");
     if (!row || busy || lifted) return null;
@@ -108,6 +130,7 @@ export function mountInstanceReorder(
     // the row moves.
     const tip = grip.nextElementSibling;
     if (tip instanceof HTMLElement && tip.matches(":popover-open")) tip.hidePopover();
+    if (!drag) grip.addEventListener("focusout", onFocusOut);
     return lifted;
   }
 
@@ -116,20 +139,27 @@ export function mountInstanceReorder(
     if (!was) return null;
     lifted = null;
     delete was.row.dataset["lifted"];
+    was.grip.removeEventListener("focusout", onFocusOut);
     was.row.classList.remove(...LIFT_LOOK, ...KEYBOARD_LOOK, ...POINTER_LOOK);
     was.row.style.top = "";
     was.drag?.gap.remove();
     return was;
   }
 
-  // Moves the other rows around the lifted one: detaching it would blur its handle, and the
-  // refocus would reopen the handle's tooltip, which takes the next Escape (CB#267). A row a
-  // redraw removed in the meantime stays removed.
-  function putBack({ row, grip, from }: Lift): void {
+  // Never detaches the row holding `keep`, where focus is or is going: a detached focused handle
+  // blurs, and its refocus would reopen its tooltip, which takes the next Escape (CB#267); a
+  // control detached between mousedown and mouseup loses its click. A row a redraw removed in
+  // the meantime stays removed.
+  function putBack({ row, from }: Lift, keep: Element | null): void {
     const at = from.indexOf(row);
-    for (const other of from.slice(0, at)) if (other.isConnected) row.before(other);
-    for (const other of from.slice(at + 1)) if (other.isConnected) list.append(other);
-    grip.focus();
+    if (keep && row.contains(keep)) {
+      for (const other of from.slice(0, at)) if (other.isConnected) row.before(other);
+      for (const other of from.slice(at + 1)) if (other.isConnected) list.append(other);
+      return;
+    }
+    const next = from.slice(at + 1).find((other) => other.isConnected);
+    if (next) next.before(row);
+    else list.append(row);
   }
 
   function drop(): void {
@@ -151,17 +181,26 @@ export function mountInstanceReorder(
       (error: unknown) => {
         busy = false;
         live.textContent = "";
-        if (was.row.isConnected) putBack(was);
+        if (was.row.isConnected) {
+          putBack(was, was.grip);
+          was.grip.focus();
+        }
         hooks.failed(error);
       },
     );
   }
 
-  function cancel(): void {
+  // `leftFor` is set when focus left the handle: what it went to keeps it.
+  function cancel(leftFor?: Element | null): void {
     const was = release();
     // A redraw removed the lifted row: there is nothing to put back or announce.
     if (!was?.row.isConnected) return;
-    putBack(was);
+    if (leftFor === undefined) {
+      putBack(was, was.grip);
+      was.grip.focus();
+    } else {
+      putBack(was, leftFor);
+    }
     say(was.row, { kind: "cancel", position: positionOf(was.row) });
   }
 

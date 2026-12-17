@@ -299,3 +299,18 @@ for (const ok of [true, false]) {
     assert.equal(failures.length, ok ? 0 : 1);
   });
 }
+
+test("focus leaving a lifted handle puts the row back and leaves focus where it went", () => {
+  const { live } = fixture();
+  keyClick(3);
+  press("ArrowUp");
+  const elsewhere = document.createElement("button");
+  document.body.append(elsewhere);
+
+  elsewhere.focus();
+
+  assert.deepEqual(names(), ORIGINAL);
+  assert.equal(document.querySelectorAll("[data-lifted]").length, 0);
+  assert.equal(live.textContent, "Lakeside back at position 3 of 4. Nothing changed.");
+  assert.equal(document.activeElement === elsewhere, true);
+});

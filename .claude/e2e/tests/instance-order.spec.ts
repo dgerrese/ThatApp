@@ -56,12 +56,15 @@ async function stubOrderedInstances(
     instances = FOUR,
     entries = () => [],
     putAnswered,
+    deleteAnswered,
   }: {
     putStatus?: number;
     instances?: Named[];
     entries?: (order: Named[]) => unknown[];
     // The PUT holds its answer until this settles, so a test can act mid-save.
     putAnswered?: Promise<void>;
+    // The DELETE holds its answer until this settles; the instance is gone at once.
+    deleteAnswered?: Promise<void>;
   } = {},
 ): Promise<Stub> {
   const stub: Stub = { puts: [], order: [...instances] };
@@ -87,10 +90,11 @@ async function stubOrderedInstances(
       json: { code: "store_failed", message: "could not store the instance order" },
     });
   });
-  await page.route("**/api/instances/*", (route) => {
+  await page.route("**/api/instances/*", async (route) => {
     if (route.request().method() !== "DELETE") return route.fallback();
     const id = Number(new URL(route.request().url()).pathname.split("/").pop());
     stub.order = stub.order.filter((instance) => instance.id !== id);
+    await deleteAnswered;
 
     return route.fulfill({ status: 204 });
   });
@@ -332,6 +336,49 @@ test("from a Tab-reached handle, one Escape cancels and a second closes Settings
   await expect(settings(page)).toBeHidden();
 });
 
+test("Tab out of a lift puts the row back and moves on", async ({ page }) => {
+  const stub = await stubOrderedInstances(page);
+  await openSettings(page);
+  await grip(page, "Lakeside").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+
+  await page.keyboard.press("Tab");
+
+  await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
+  expect(await rowNames(page)).toEqual(ORIGINAL);
+  await expect(live(page)).toHaveText("Lakeside back at position 3 of 4. Nothing changed.");
+  // The next control after the handle is its own row's host line.
+  await expect(rowOf(page, "Lakeside").locator("[data-row-host]")).toBeFocused();
+  expect(stub.puts).toEqual([]);
+
+  // Nothing is left lifted, so another handle lifts.
+  await grip(page, "Harbour").focus();
+  await page.keyboard.press("Space");
+  await expect(rowOf(page, "Harbour")).toHaveAttribute("data-lifted", "");
+});
+
+// A click focuses the host line on press, and the row goes back after the release; the row
+// holding the focus stays put, so the focus is not lost.
+for (const clicked of ["Northwind", "Lakeside"]) {
+  test(`a click on ${clicked}'s host line mid-lift puts the row back and keeps the focus`, async ({
+    page,
+  }) => {
+    await stubOrderedInstances(page);
+    await openSettings(page);
+    await grip(page, "Lakeside").focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowUp");
+
+    const host = rowOf(page, clicked).locator("[data-row-host]");
+    await host.click();
+
+    await expect(live(page)).toHaveText("Lakeside back at position 3 of 4. Nothing changed.");
+    expect(await rowNames(page)).toEqual(ORIGINAL);
+    await expect(host).toBeFocused();
+  });
+}
+
 test("a failed save puts the row back and says what failed", async ({ page }) => {
   await stubOrderedInstances(page, { putStatus: 500 });
   await openSettings(page);
@@ -350,20 +397,41 @@ test("a failed save puts the row back and says what failed", async ({ page }) =>
   await expectOnlyRows(page);
 });
 
-test("a redraw mid-lift puts the row back", async ({ page }) => {
-  await stubOrderedInstances(page);
+/**
+ * Removes `removed` with its DELETE answer held, drags Lakeside's handle above Ridgeline, and
+ * lets the DELETE answer mid-drag, so its redraw lands while the row is lifted. A keyboard lift
+ * cannot meet a redraw: every action that redraws moves focus first, which ends the lift.
+ */
+async function redrawMidDrag(page: Page, removed: string): Promise<void> {
+  let answer = (): void => undefined;
+  const deleteAnswered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await stubOrderedInstances(page, { deleteAnswered });
   await openSettings(page);
-  await grip(page, "Lakeside").focus();
-  await page.keyboard.press("Space");
-  await page.keyboard.press("ArrowUp");
-
-  await page.getByRole("button", { name: "Remove Harbour" }).click();
+  await page.getByRole("button", { name: `Remove ${removed}` }).click();
   await page
     .getByRole("dialog", { name: /^Remove / })
     .getByRole("button", { name: "Remove instance" })
     .click();
 
+  const handle = await boxOf(grip(page, "Lakeside"));
+  const ridgeline = await boxOf(rowOf(page, "Ridgeline"));
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, ridgeline.y + ridgeline.height / 4, {
+    steps: 8,
+  });
+  await expect(rowOf(page, "Lakeside")).toHaveAttribute("data-lifted", "");
+
+  answer();
   await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(3);
+  await page.mouse.up();
+}
+
+test("a redraw mid-drag puts the row back", async ({ page }) => {
+  await redrawMidDrag(page, "Harbour");
+
   await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
   expect(await rowNames(page)).toEqual(["Ridgeline", "Northwind", "Lakeside"]);
   // Counted after the redraw: Harbour is gone.
@@ -372,26 +440,29 @@ test("a redraw mid-lift puts the row back", async ({ page }) => {
 });
 
 test("a redraw that removes the lifted row leaves the others where they were", async ({ page }) => {
+  await redrawMidDrag(page, "Lakeside");
+
+  expect(await rowNames(page)).toEqual(["Ridgeline", "Northwind", "Harbour"]);
+  // Nothing is put back, so nothing is announced.
+  await expect(live(page)).toHaveText("");
+  await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
+  await expectOnlyRows(page);
+});
+
+test("a click elsewhere mid-lift puts the row back and still clicks", async ({ page }) => {
   await stubOrderedInstances(page);
   await openSettings(page);
   await grip(page, "Lakeside").focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowUp");
 
-  await page.getByRole("button", { name: "Remove Lakeside" }).click();
-  await page
-    .getByRole("dialog", { name: /^Remove / })
-    .getByRole("button", { name: "Remove instance" })
-    .click();
+  await page.getByRole("button", { name: "Remove Northwind" }).click();
 
-  await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(3);
-  expect(await rowNames(page)).toEqual(["Ridgeline", "Northwind", "Harbour"]);
-  // Nothing is put back, so nothing new is announced.
-  await expect(live(page)).toHaveText("Lakeside moved to position 2 of 4.");
+  await expect(page.getByRole("dialog", { name: "Remove Northwind?" })).toBeVisible();
+  expect(await rowNames(page)).toEqual(ORIGINAL);
+  await expect(live(page)).toHaveText("Lakeside back at position 3 of 4. Nothing changed.");
   await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
-  await expectOnlyRows(page);
 });
-
 /** Lifts Lakeside, moves it up once, drops it, and removes `removed` while the save is held. */
 async function removeDuringSave(
   page: Page,
