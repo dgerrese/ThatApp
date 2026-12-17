@@ -55,8 +55,8 @@ export interface ReorderHooks {
 }
 
 export interface Reorder {
-  /** Runs `draw`, which may move or remove rows, with any lift ended first; then puts the lifted
-   *  row back and announces it against the list `draw` left. */
+  /** Runs `draw`, which lays the rows out in the server's order, with any lift ended first; then
+   *  announces the lifted row where `draw` left it and refocuses its handle. */
   redraw(draw: () => void): void;
 }
 
@@ -199,13 +199,8 @@ export function mountInstanceReorder(
 
   // `leftFor` is set when focus left the handle: what it went to keeps it.
   function cancel(leftFor?: Element | null): void {
-    settle(release(), leftFor);
-  }
-
-  // Puts a released lift's row back and announces it. A redraw that removed the row leaves
-  // nothing to put back or announce.
-  function settle(was: Lift | null, leftFor?: Element | null): void {
-    if (!was?.row.isConnected) return;
+    const was = release();
+    if (!was) return;
     if (leftFor === undefined) {
       putBack(was, was.grip);
       was.grip.focus();
@@ -303,7 +298,11 @@ export function mountInstanceReorder(
       // a focusout that would otherwise cancel the lift halfway through the redraw.
       const was = release();
       draw();
-      settle(was);
+      // The draw laid the rows out in the server's order, the lifted one included, so nothing is
+      // put back. A row the draw removed has nothing to announce.
+      if (!was?.row.isConnected) return;
+      was.grip.focus();
+      say(was.row, { kind: "cancel", position: positionOf(was.row) });
     },
   };
 }

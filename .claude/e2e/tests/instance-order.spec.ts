@@ -59,6 +59,7 @@ async function stubOrderedInstances(
     deleteAnswered,
     addedDuringSave,
     runningOn,
+    created,
   }: {
     putStatus?: number;
     instances?: Named[];
@@ -71,16 +72,25 @@ async function stubOrderedInstances(
     addedDuringSave?: Named;
     // A timer runs on this instance, its position read from the current order.
     runningOn?: Named;
+    // A POST stores this instance at once and holds its answer until `answered` settles.
+    created?: { instance: Named; answered: Promise<void> };
   } = {},
 ): Promise<Stub> {
   const stub: Stub = { puts: [], order: [...instances] };
 
-  await page.route("**/api/instances", (route) =>
-    route.fulfill({
+  await page.route("**/api/instances", async (route) => {
+    if (route.request().method() === "POST" && created) {
+      stub.order = [...stub.order, created.instance];
+      await created.answered;
+
+      return route.fulfill({ status: 201, json: instanceOf(created.instance) });
+    }
+
+    return route.fulfill({
       status: 200,
       json: { instances: stub.order.map(instanceOf), nextColourSlot: 4 },
-    }),
-  );
+    });
+  });
   await page.route("**/api/instances/order", async (route) => {
     const { ids } = route.request().postDataJSON() as { ids: number[] };
     stub.puts.push(ids);
@@ -477,6 +487,35 @@ test("a redraw during a keyboard lift puts the row back once", async ({ page }) 
   expect(await rowNames(page)).toEqual(stub.order.map((instance) => instance.name));
   expect(await rowNames(page)).toEqual(["Ridgeline", "Northwind", "Lakeside"]);
   await expect(live(page)).toHaveText("Lakeside back at position 3 of 3. Nothing changed.");
+  await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
+  await expect(grip(page, "Lakeside")).toBeFocused();
+  await expectOnlyRows(page);
+});
+
+test("a create answered during a keyboard lift keeps the server's order", async ({ page }) => {
+  const SEAVIEW: Named = { id: 5, name: "Seaview", slot: 4, key: "SEA" };
+  let answer = (): void => undefined;
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const stub = await stubOrderedInstances(page, { created: { instance: SEAVIEW, answered } });
+  await openSettings(page);
+  await page.getByRole("button", { name: "Add an instance" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Seaview");
+  await page.getByLabel("Site URL").fill("https://seaview.atlassian.net");
+  await page.getByLabel("Account email").fill("dion@this.nl");
+  await page.getByLabel("API token", { exact: true }).fill("secret");
+  await page.getByRole("button", { name: "Add instance" }).click();
+  await grip(page, "Lakeside").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await expect(rowOf(page, "Lakeside")).toHaveAttribute("data-lifted", "");
+
+  answer();
+
+  await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(5);
+  expect(await rowNames(page)).toEqual(stub.order.map((instance) => instance.name));
+  await expect(live(page)).toHaveText("Lakeside back at position 3 of 5. Nothing changed.");
   await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
   await expect(grip(page, "Lakeside")).toBeFocused();
   await expectOnlyRows(page);

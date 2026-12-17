@@ -214,15 +214,24 @@ test("no lift while a save is in flight", async () => {
   assert.equal(document.querySelector("[data-lifted]") === null, true);
 });
 
-test("redraw() mid-lift puts the row back and counts the rows the redraw left", () => {
+test("redraw() mid-lift keeps the order it drew, counts its rows and refocuses the handle", () => {
   const { live, reorder } = fixture();
   keyClick(3);
   press("ArrowUp");
   reorder.redraw(() => {
-    document.querySelector('li[data-instance-id="4"]')?.remove();
+    // As drawList does: every row appended in the server's order, a new one last.
+    const list = document.querySelector("ul");
+    const added = document.createElement("li");
+    added.dataset["instanceId"] = "5";
+    added.innerHTML = "<span data-row-name>Seaview</span>";
+    for (const id of ["1", "2", "3", "4"]) {
+      const row = document.querySelector(`li[data-instance-id="${id}"]`);
+      if (row) list?.append(row);
+    }
+    list?.append(added);
   });
-  assert.deepEqual(names(), ["Ridgeline", "Northwind", "Lakeside"]);
-  assert.equal(live.textContent, "Lakeside back at position 3 of 3. Nothing changed.");
+  assert.deepEqual(names(), [...ORIGINAL, "Seaview"]);
+  assert.equal(live.textContent, "Lakeside back at position 3 of 5. Nothing changed.");
   assert.equal(document.activeElement?.id, "that-instance-move-3");
 });
 
