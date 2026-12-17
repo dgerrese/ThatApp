@@ -288,7 +288,9 @@ stored instance. A list redraw while the form is open (a removal, say) keeps the
 save keeps it too, until Cancel. The add form has no row, so only the thumb shows the hue.
 
 **Starting hue.** An edit form starts at the instance's effective hue. The add form starts at the
-ramp hue of `nextColourSlot`. A slider that is never moved sends no hue, so the slot decides the
+ramp hue of `nextColourSlot`. The start hue, like the ticks, is fixed when the form opens; a
+later change to the list does not move it. If the list read failed, the add form starts at slot 0's
+hue, 265, and draws no ticks. A slider that is never moved sends no hue, so the slot decides the
 colour; moving it and moving it back still sends one.
 
 **The API.** `POST /api/instances` and `PATCH /api/instances/{id}` take an optional `colourHue`: a
@@ -318,6 +320,10 @@ nothing reads it by truthiness.
   therefore sit where the thumb would be, not at `hue / 360` of the track. The gradient keeps the
   drawing's 0–360 stops, so near the ends the colour under the thumb is a few degrees off its hue.
 - The thumb has a focus ring the drawing does not draw.
+- The note is 12px, as the drawing of record has it; the background drawing's `.m-warn` is 12.5px.
+- The slider's look is one unlayered rule in `styles.css`, `.that-hue-slider` with its
+  `::-webkit-slider-*` and `::-moz-range-*` pseudo-elements: `--h` must resolve on the element, and
+  pseudo-elements cannot take utilities.
 - The warning replaces the note rather than sitting beside it.
 - After a removal while the form is open, the warning can still name the removed instance until the
   form is opened again.

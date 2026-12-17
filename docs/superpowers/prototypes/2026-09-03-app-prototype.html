@@ -941,7 +941,9 @@
       d = Math.min(d, 360 - d);
       if (d < best) { best = d; close = t.dataset.for; }
     });
-    hueNote.textContent = close ? 'Close to ' + close + ' — hard to tell apart.' : HUE_NOTE;
+    var text = close ? 'Close to ' + close + ' — hard to tell apart.' : HUE_NOTE;
+    if (hueNote.textContent === text) return; // a polite live region repeats a rewritten text
+    hueNote.textContent = text;
     hueNote.classList.toggle('warn', !!close);
   }
   function restoreDot() { if (editDot) editDot.style.background = editDot.dataset.was; editDot = null; }
