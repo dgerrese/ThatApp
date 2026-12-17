@@ -32,7 +32,29 @@ further down is history and says otherwise in places.
 > a `#<n>` here is a GitHub number, and `CB#<n>` is a closed Codeberg item, linked to its archive
 > file in `docs/archive/codeberg/` where one exists. See *Decisions taken*.
 
-### 2026-12-09 — read this first
+### 2026-12-17 — read this first
+
+Day file: [`handoff/2026-12-17.md`](handoff/2026-12-17.md). **An autopilot run finished the milestone
+"Today: issue list"**, in the worktree `../ThatApp-autopilot` (`COMPOSE_PROJECT_NAME=thatapp-autopilot`,
+`THAT_PORT=8091`), which now sits on `issue-33-instance-colour`. **Nothing is merged.**
+
+- **Shipped, stacked, CI green:** #28 → PR #104 on #99 (#25); #33 → PR #105 on #104.
+  **Today stack merge order: #95 → #97 → #98 → #99 → #104 → #105.**
+- **Every open ticket in "Today: issue list" now has an open PR.** The run cannot take anything more
+  there.
+- **Readings for the owner** are in each PR body and as an issue comment on #28 and #33. The ones
+  that change what was asked: `GET /api/instances` answers `{instances, nextColourSlot}`; the colour
+  slider's dark track uses 0.72, not the drawing's 0.70.
+- **Merge risk with PR #80, added by this run:** `PUT /api/instances/order` (#28); the changed
+  `GET /api/instances` shape (#28); an optional `colourHue` on instance create and update (#33); new
+  `colourSlot`, `instanceColourSlot`, `colourHue` and `instanceColourHue` fields on the DTOs. Both PR
+  bodies list them.
+- **New intakes:** #102 (`today-filter.spec.ts:422` races its own 1500 ms delay), #103 (the visual
+  language says `--text-sm` is 12px; styles.css sets 13px).
+- **The e2e profile in the worktree leaves `thatapp-autopilot-web-1` running** after a run. Stop it
+  with `docker compose stop web && docker compose rm -f web` in the worktree.
+
+### 2026-12-09 — superseded where the 2026-12-17 entry says otherwise
 
 Day file: [`handoff/2026-12-09.md`](handoff/2026-12-09.md). **An autopilot run worked the board in
 milestone order** (the owner's word: "in order of progress and ability to finish them"), in the
@@ -58,9 +80,7 @@ on the owner.**
 - **Merge risk with PR #80:** whichever lands second adds these routes to `docs/openapi.json`:
   `GET /api/estimates` (#27), `GET /api/issues/{id}/{key}` and `GET /api/instances/{id}/image` (#14),
   `GET /api/issues/{id}/{key}/comments` (#34).
-- **#28 is in progress** on `issue-28-instance-order`, stacked on #25's branch, pushed with no new
-  commits. **No plan is written yet**; the planner's research notes are in the day file verbatim.
-  Resume by writing the plan from them. **#33** (colour picker) waits for #28.
+- **#28 and #33** shipped on 2026-12-17 as PRs #104 and #105; see that entry.
 - **New intake:** #96, a one-off Chromium failure in `cut-text.spec.ts:277` that did not reproduce in
   60 runs.
 - **Run queue after the Today milestone** (not started): Hardening, Polish, Team reporting, UI
