@@ -4,7 +4,8 @@ export function markDetailsKey(el: HTMLElement, t: DetailsTicket): void {
   el.dataset["detailsInstance"] = String(t.instanceId);
   el.dataset["detailsKey"] = t.issueKey;
   el.dataset["detailsInstanceName"] = t.instanceName;
-  if (t.instancePosition !== undefined) el.dataset["detailsPosition"] = String(t.instancePosition);
+  if (t.instanceColourSlot !== undefined)
+    el.dataset["detailsColourSlot"] = String(t.instanceColourSlot);
   if (t.summary !== undefined) el.dataset["detailsSummary"] = t.summary;
   if (el.tagName !== "A") {
     el.setAttribute("role", "button");
@@ -23,7 +24,7 @@ export function detailsTicketOf(el: Element): DetailsTicket | null {
     issueKey,
     instanceName: d["detailsInstanceName"] ?? "",
   };
-  if (d["detailsPosition"] !== undefined) t.instancePosition = Number(d["detailsPosition"]);
+  if (d["detailsColourSlot"] !== undefined) t.instanceColourSlot = Number(d["detailsColourSlot"]);
   if (d["detailsSummary"] !== undefined) t.summary = d["detailsSummary"];
 
   return t;

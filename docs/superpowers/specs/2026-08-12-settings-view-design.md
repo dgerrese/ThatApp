@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-12
 **Supersedes:** nothing
-**Superseded by:** nothing
+**Superseded by:** nothing. *Frontend* was amended on 2026-12-17 by [#28](https://github.com/dgerrese/ThatApp/issues/28) (the instance order).
 
 The design for [CB#4](https://codeberg.org/DionGerrese/ThatApp/issues/4). It elaborates the ticket
 sequence's fourth entry in
@@ -174,6 +174,66 @@ rejected credential from an unreachable host without matching on message text. A
 
 Every control is a custom element in light DOM. No shadow roots: they would stop Tailwind's
 utilities reaching component internals.
+
+## Instance order (#28)
+
+The owner sets the order of the instances by hand, in the Settings list. Today, Settings, search,
+Week and pins all follow it. The drawing is option A of the #28 design session
+(`instance-order.html`), and the prototype draws it in its Settings list. The control is
+`web/src/instance-reorder.ts`; `settings-dialog.ts` only mounts it.
+
+**The handle.** A native `<button type="button">` leads each row, before the instance's dot. It is
+24×36, pulled 6px left and 4px right, so it sits 6px from the row's edge and 8px from the dot (the row's 12px gap less the 4px pull). It draws a grip
+of six filled circles in muted ink, with the `grab` cursor and the hover wash. Its label is
+"Move {name}" and its tooltip, on the right, is "drag, or press Space to move". A lift closes the
+tooltip, so the next Escape reaches the lift. With one instance the handle and its tooltip are
+hidden, and a removal refocuses the first row action, never a hidden handle.
+
+**The pointer drag.** Pressing the handle lifts the row: a 1px primary ring, `shadow-popover` and a
+3px rise. The row leaves the flow and follows the pointer, and an empty row of the same height, with a
+dashed edge outline, holds the place where it will land. The gap moves when the pointer crosses
+another row's midpoint. Releasing drops the row into the gap. A pointer drag announces only its drop.
+
+**The keyboard.** Space or Enter on the handle lifts the row (the same lift, without a gap: the row
+itself moves, so its place is always where it lands). Up and Down move it by moving its neighbour,
+so the focused handle never leaves the document. Space or Enter drops it, and Escape puts it back
+without closing Settings; a second Escape closes Settings. Before a lift, the arrow keys do nothing.
+Focus leaving the handle (Tab, or a click elsewhere) puts the row back, announces the cancel, and
+leaves focus where it went; a click lands first, and the row goes back after it.
+A live line (`role="status"`, 13px muted text) sits between the list and "Add an instance". It is
+empty, and takes no room, until a move. It says:
+
+- lift: "{name} lifted, position {p} of {n}. Arrow keys move it, Space or Enter drops it, Escape cancels."
+- move: "{name} moved to position {p} of {n}." — at an end, "{name} is already first." or "{name} is already last."
+- drop: "{name} dropped at position {p} of {n}."
+- cancel: "{name} back at position {p} of {n}. Nothing changed."
+
+**Saving.** A drop saves at once with `PUT /api/instances/order`, body `{"ids":[3,1,2,4]}`, answer
+204. A missing, duplicate or unknown id answers 400 `invalid_order` and changes nothing. A drop at
+the place it was lifted from sends nothing. No new lift starts while a save is in flight. The drop
+message is written when the save succeeds. A failed save puts every row back in its lift-time order,
+refocuses the handle, empties the live line, and shows "Could not save the new order: {reason}" as
+an alert above the list; the next successful save clears it. On `invalid_order` (an instance came or
+went while the order saved) Settings reads the list again and the alert says "Could not save the new
+order: the instances changed while it saved. The list now shows them as they are." A successful
+save marks Today for a redraw when Settings closes, and that redraw reads the running timer again,
+so the rail's split follows the new order. A redraw mid-lift (a removal or an edit answered while a
+row is lifted, by keyboard or by pointer) ends the lift before it moves any row, then puts the lifted
+row back, announces the cancel with the count the redraw left, and returns focus to its handle. A
+row the redraw removed is not announced, and focus follows the removal's own refocus rule.
+
+**The list and the colour slot.** `GET /api/instances` answers
+`{"instances":[…],"nextColourSlot":n}`. Each instance carries `sort_order`, which decides the
+order, and `colour_slot`, which decides its dot's hue. Both were backfilled from creation order. A new
+instance goes last and takes its slot from `instance_colour_counter`, a one-row counter that only
+grows, so a slot is never handed out twice: deleting the instance with the highest slot and adding
+another gives a new slot. A reorder or a delete therefore never recolours a dot. Week rows and pins
+sort by the manual order, then by natural key order (`ABC-9` before `ABC-10`).
+
+**Calls the owner can reverse.** A plain mouse click on the handle lifts and drops in place and
+saves nothing. A keyboard lift draws no gap. An old offline cache with no colour slot draws no dot
+until the next read online. The Settings panel is vertically centred, so it moves up 9.3px the first
+time the live line gets text.
 
 ## Testing
 

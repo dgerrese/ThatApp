@@ -8,6 +8,7 @@ import type {
   EntryEdit,
   ExpectedTimer,
   Instance,
+  InstanceList,
   InstanceDraft,
   IssueDetails,
   IssueHit,
@@ -97,8 +98,12 @@ async function errorFrom(response: Response): Promise<[string, string]> {
   return ["unexpected", `The server returned ${response.status}.`];
 }
 
-export function listInstances(): Promise<Instance[]> {
-  return request<Instance[]>("/api/instances");
+export function listInstances(): Promise<InstanceList> {
+  return request<InstanceList>("/api/instances");
+}
+
+export function setInstanceOrder(ids: number[]): Promise<void> {
+  return request<void>("/api/instances/order", { method: "PUT", body: JSON.stringify({ ids }) });
 }
 
 export function createInstance(draft: InstanceDraft): Promise<Instance> {

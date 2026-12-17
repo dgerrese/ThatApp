@@ -270,6 +270,7 @@ test("the duration trigger's right edge does not move with its own figure's widt
             instanceId: 1,
             instanceName: "Ridgeline",
             instancePosition: 0,
+            instanceColourSlot: 0,
             issueKey: ridgelineIssues[0]!.key,
             day: "2026-09-09",
             startedAt: "2026-09-09T09:00:00+02:00",
@@ -282,6 +283,7 @@ test("the duration trigger's right edge does not move with its own figure's widt
             instanceId: 1,
             instanceName: "Ridgeline",
             instancePosition: 0,
+            instanceColourSlot: 0,
             issueKey: ridgelineIssues[1]!.key,
             day: "2026-09-09",
             startedAt: "2026-09-09T10:00:00+02:00",
@@ -371,6 +373,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -387,6 +390,7 @@ function stubEntry(id: number, issueKey: string, seconds: number): StubEntry {
     instanceId: 1,
     instanceName: "Ridgeline",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day: SORT_DAY,
     startedAt: `${SORT_DAY}T09:00:00+02:00`,
@@ -431,6 +435,7 @@ async function stubSortablePins(page: Page): Promise<void> {
           instanceId: 1,
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: "RIDGE-50",
           summary: "Pinned Bravo",
           status: "To Do",
@@ -442,6 +447,7 @@ async function stubSortablePins(page: Page): Promise<void> {
           instanceId: 1,
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: "RIDGE-60",
           summary: "Pinned Alpha",
           status: "Blocked",
@@ -733,6 +739,7 @@ test("a failure note under the summary stays 12px and truncated", async ({ page 
           instanceId: 1,
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: "RIDGE-1",
           summary: "Weekly standup",
           status: "To Do",

@@ -5,6 +5,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -34,6 +35,7 @@ function entry(id: number, issueKey: string, seconds: number, options?: Partial<
     instanceId: 1,
     instanceName: "Ridgeline",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day: DAY,
     startedAt: `${DAY}T09:15:00+02:00`,
@@ -93,6 +95,7 @@ async function stubEntries(page: Page, seed: StubEntry[] = []): Promise<Recorder
           instanceId: Number(body["instanceId"]),
           instanceName: Number(body["instanceId"]) === 2 ? "Personal" : "Ridgeline",
           instancePosition: Number(body["instanceId"]) === 2 ? 1 : 0,
+          instanceColourSlot: Number(body["instanceId"]) === 2 ? 1 : 0,
           day,
           startedAt: `${day}T${String(nextHour).padStart(2, "0")}:15:00+02:00`,
           comment: String(body["comment"] ?? ""),
@@ -133,9 +136,10 @@ async function stubEntries(page: Page, seed: StubEntry[] = []): Promise<Recorder
   return recorder;
 }
 
-async function stubIssues(page: Page, groups: unknown[]): Promise<void> {
+async function stubIssues(page: Page, groups: object[]): Promise<void> {
+  const instances = groups.map((group, colourSlot) => ({ colourSlot, ...group }));
   await page.route("**/api/issues", (route) =>
-    route.fulfill({ status: 200, json: { instances: groups } }),
+    route.fulfill({ status: 200, json: { instances } }),
   );
 }
 
@@ -369,6 +373,7 @@ test("the dialog opens from a pinned row as well as an assigned one", async ({ p
       instanceId: 1,
       instanceName: "Ridgeline",
       instancePosition: 0,
+      instanceColourSlot: 0,
       key: "SHARED-12",
       summary: "Weekly standup",
       status: "In Progress",
@@ -393,7 +398,9 @@ test("the dialog opens from a pinned row as well as an assigned one", async ({ p
  * keep showing the right figure without knowing it exists.
  */
 test("the rail keeps the total while Settings is open over Today", async ({ page }) => {
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await openToday(page);
 
   await trigger(page, "WORK-412").click();
@@ -793,7 +800,7 @@ test("a failed first fetch retries until the rail holds a real figure", async ({
 test("the split names every instance with time against it", async ({ page }) => {
   await stubEntries(page, [
     entry(1, "WORK-412", 3600),
-    entry(2, "PERS-7", 1800, { instanceId: 2, instanceName: "Personal", instancePosition: 1 }),
+    entry(2, "PERS-7", 1800, { instanceId: 2, instanceName: "Personal", instancePosition: 1, instanceColourSlot: 1 }),
   ]);
   await stubPins(page, []);
   await stubIssues(page, [{ id: 1, name: "Ridgeline", issues: [workIssue], error: null }]);

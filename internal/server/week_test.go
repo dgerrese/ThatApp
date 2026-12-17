@@ -690,3 +690,34 @@ func cacheSummaries(t *testing.T, db *store.Store, issues ...store.CachedIssue) 
 		t.Fatalf("caching the summaries: %v", err)
 	}
 }
+
+// TestRollUpSortsByManualOrderThenNaturalKey: instance 2 is displayed first,
+// and ABC-9 comes before ABC-10. Slot and position differ on purpose, so a row
+// carrying its position as its colour fails.
+func TestRollUpSortsByManualOrderThenNaturalKey(t *testing.T) {
+	instances := map[int64]store.Instance{
+		1: {ID: 1, Name: "One", ColourSlot: 5},
+		2: {ID: 2, Name: "Two", ColourSlot: 0},
+	}
+	positions := map[int64]int{2: 0, 1: 1}
+	entry := func(instanceID int64, key string) store.Entry {
+		return store.Entry{InstanceID: instanceID, IssueKey: key, Day: "2026-12-15", Seconds: 60}
+	}
+	entries := []store.Entry{entry(1, "ABC-10"), entry(1, "ABC-9"), entry(2, "B-1"), entry(1, "AB-2")}
+
+	got := rollUp(time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), entries, instances, positions, nil, nil)
+
+	want := []rowKey{{2, "B-1"}, {1, "AB-2"}, {1, "ABC-9"}, {1, "ABC-10"}}
+	if len(got.Rows) != len(want) {
+		t.Fatalf("got %d rows, want %d", len(got.Rows), len(want))
+	}
+	for i, row := range got.Rows {
+		if (rowKey{row.InstanceID, row.IssueKey}) != want[i] {
+			t.Errorf("row %d = (%d, %s), want (%d, %s)",
+				i, row.InstanceID, row.IssueKey, want[i].instanceID, want[i].issueKey)
+		}
+		if wantSlot := instances[row.InstanceID].ColourSlot; row.InstanceColourSlot != wantSlot {
+			t.Errorf("row %d slot = %d, want %d", i, row.InstanceColourSlot, wantSlot)
+		}
+	}
+}

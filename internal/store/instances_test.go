@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,49 +113,171 @@ func TestInstancesReturnsEveryRow(t *testing.T) {
 	}
 }
 
-func TestInstancesAreOldestFirst(t *testing.T) {
-	// instances.id is INTEGER PRIMARY KEY without AUTOINCREMENT, so SQLite may
-	// reuse a rowid freed by a delete. Ordering by id alone would then put a newly
-	// created site before older ones.
-	s := openTestStore(t)
-
-	rows := []struct {
-		id        int64
-		name      string
-		createdAt string
-	}{
-		{id: 9, name: "oldest", createdAt: "2026-08-01T09:00:00Z"},
-		{id: 1, name: "newest", createdAt: "2026-08-03T09:00:00Z"},
-		{id: 5, name: "middle", createdAt: "2026-08-02T09:00:00Z"},
-	}
-	for _, row := range rows {
-		if _, err := s.db.Exec(
-			`INSERT INTO instances (id, name, site_url, email, api_token_enc, created_at)
-			 VALUES (?, ?, 'https://x.example', 'a@b.c', X'01', ?)`,
-			row.id, row.name, row.createdAt,
-		); err != nil {
-			t.Fatalf("inserting %q: %v", row.name, err)
-		}
+func instanceIDs(all []Instance) []int64 {
+	ids := make([]int64, len(all))
+	for i, inst := range all {
+		ids[i] = inst.ID
 	}
 
-	all, err := s.Instances(context.Background())
+	return ids
+}
+
+func instanceIDsNow(t *testing.T, s *Store) []int64 {
+	t.Helper()
+
+	all, err := s.Instances(t.Context())
 	if err != nil {
 		t.Fatalf("Instances() returned error: %v", err)
 	}
 
-	want := []string{"oldest", "middle", "newest"}
-	if len(all) != len(want) {
-		t.Fatalf("len(Instances()) = %d, want %d", len(all), len(want))
+	return instanceIDs(all)
+}
+
+func TestInstancesFollowSortOrderThenID(t *testing.T) {
+	s := openTestStore(t)
+
+	// One created_at for all four, so only sort_order and id can decide. The
+	// table is scanned in id order, which would hide a dropped id tie-break;
+	// this index offers SQLite the ties in reverse id order instead.
+	if _, err := s.db.Exec(`CREATE INDEX test_ties_reversed ON instances (sort_order, id DESC)`); err != nil {
+		t.Fatalf("creating the index: %v", err)
 	}
-	for i, name := range want {
-		if all[i].Name != name {
-			got := make([]string, len(all))
-			for j, inst := range all {
-				got[j] = inst.Name
-			}
-			t.Fatalf("Instances() order = %v, want %v", got, want)
+	for _, row := range []struct{ id, sortOrder int64 }{{9, 0}, {1, 2}, {5, 1}, {7, 1}} {
+		if _, err := s.db.Exec(
+			`INSERT INTO instances (id, name, site_url, email, api_token_enc, created_at, sort_order)
+			 VALUES (?, 'x', 'https://x.example', 'a@b.c', X'01', '2026-08-01T09:00:00Z', ?)`,
+			row.id, row.sortOrder,
+		); err != nil {
+			t.Fatalf("inserting %d: %v", row.id, err)
 		}
 	}
+
+	if got, want := instanceIDsNow(t, s), []int64{9, 5, 7, 1}; !slices.Equal(got, want) {
+		t.Errorf("Instances() ids = %v, want %v", got, want)
+	}
+}
+
+func TestCreateInstancePlacesLastAndTakesTheNextSlot(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("a reorder and a delete of the top slot", func(t *testing.T) {
+		s := openTestStore(t)
+		a := createTestInstanceNamed(t, s, "A")
+		b := createTestInstanceNamed(t, s, "B")
+		c := createTestInstanceNamed(t, s, "C")
+
+		for i, inst := range []*Instance{a, b, c} {
+			if inst.ColourSlot != i {
+				t.Errorf("%s ColourSlot = %d, want %d", inst.Name, inst.ColourSlot, i)
+			}
+			stored, err := s.Instance(ctx, inst.ID)
+			if err != nil {
+				t.Fatalf("Instance(%d) returned error: %v", inst.ID, err)
+			}
+			if stored.ColourSlot != inst.ColourSlot {
+				t.Errorf("%s stored ColourSlot = %d, returned %d", inst.Name, stored.ColourSlot, inst.ColourSlot)
+			}
+		}
+		if got, want := instanceIDsNow(t, s), []int64{a.ID, b.ID, c.ID}; !slices.Equal(got, want) {
+			t.Errorf("Instances() ids = %v, want %v", got, want)
+		}
+
+		if err := s.SetInstanceOrder(ctx, []int64{c.ID, a.ID, b.ID}); err != nil {
+			t.Fatalf("SetInstanceOrder() returned error: %v", err)
+		}
+		if err := s.DeleteInstance(ctx, c.ID); err != nil {
+			t.Fatalf("DeleteInstance() returned error: %v", err)
+		}
+		d := createTestInstanceNamed(t, s, "D")
+
+		if got, want := instanceIDsNow(t, s), []int64{a.ID, b.ID, d.ID}; !slices.Equal(got, want) {
+			t.Errorf("Instances() ids = %v, want %v", got, want)
+		}
+		if d.ColourSlot != 3 {
+			t.Errorf("D ColourSlot = %d, want 3 — deleting C must not free its slot 2", d.ColourSlot)
+		}
+		next, err := s.NextColourSlot(ctx)
+		if err != nil {
+			t.Fatalf("NextColourSlot() returned error: %v", err)
+		}
+		if next != 4 {
+			t.Errorf("NextColourSlot() = %d, want 4", next)
+		}
+	})
+
+	t.Run("deleting the first two still places the new one last", func(t *testing.T) {
+		s := openTestStore(t)
+		a := createTestInstanceNamed(t, s, "A")
+		b := createTestInstanceNamed(t, s, "B")
+		c := createTestInstanceNamed(t, s, "C")
+		d := createTestInstanceNamed(t, s, "D")
+		for _, inst := range []*Instance{a, b} {
+			if err := s.DeleteInstance(ctx, inst.ID); err != nil {
+				t.Fatalf("DeleteInstance(%d) returned error: %v", inst.ID, err)
+			}
+		}
+		e := createTestInstanceNamed(t, s, "E")
+
+		if got, want := instanceIDsNow(t, s), []int64{c.ID, d.ID, e.ID}; !slices.Equal(got, want) {
+			t.Errorf("Instances() ids = %v, want %v", got, want)
+		}
+	})
+}
+
+func TestSetInstanceOrder(t *testing.T) {
+	ctx := context.Background()
+
+	// Names stand for the ids A, B and C receive; "?" is an id no instance has.
+	cases := map[string]struct {
+		order   []string
+		wantErr bool
+	}{
+		"a permutation": {order: []string{"C", "A", "B"}},
+		"missing id":    {order: []string{"C", "A"}, wantErr: true},
+		"duplicate id":  {order: []string{"C", "A", "A"}, wantErr: true},
+		"unknown id":    {order: []string{"C", "A", "?"}, wantErr: true},
+		"empty":         {order: []string{}, wantErr: true},
+		"nil":           {order: nil, wantErr: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := openTestStore(t)
+			idOf := map[string]int64{"?": 999}
+			for _, n := range []string{"A", "B", "C"} {
+				idOf[n] = createTestInstanceNamed(t, s, n).ID
+			}
+			var ids []int64
+			if tc.order != nil {
+				ids = make([]int64, len(tc.order))
+				for i, n := range tc.order {
+					ids[i] = idOf[n]
+				}
+			}
+
+			err := s.SetInstanceOrder(ctx, ids)
+			want := []int64{idOf["A"], idOf["B"], idOf["C"]}
+			if tc.wantErr {
+				if !errors.Is(err, ErrNotAPermutation) {
+					t.Errorf("SetInstanceOrder() = %v, want an error wrapping ErrNotAPermutation", err)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("SetInstanceOrder() returned error: %v", err)
+				}
+				want = ids
+			}
+			if got := instanceIDsNow(t, s); !slices.Equal(got, want) {
+				t.Errorf("Instances() ids = %v, want %v", got, want)
+			}
+		})
+	}
+
+	t.Run("no instances, empty list", func(t *testing.T) {
+		s := openTestStore(t)
+		if err := s.SetInstanceOrder(ctx, []int64{}); err != nil {
+			t.Errorf("SetInstanceOrder([]) on an empty store = %v, want nil", err)
+		}
+	})
 }
 
 func TestInstanceDoesNotSerialiseItsToken(t *testing.T) {

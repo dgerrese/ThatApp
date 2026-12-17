@@ -55,7 +55,7 @@ export class ThatTicketRow extends HTMLElement {
       "url",
       "instance-id",
       "instance-name",
-      "instance-position",
+      "instance-colour-slot",
       "seconds",
       "estimate",
       "logged",
@@ -428,27 +428,27 @@ export class ThatTicketRow extends HTMLElement {
    * fraction are refused. Number() would read null and "" as 0 and paint the first
    * instance's hue on a row that never claimed one.
    */
-  private position(attribute: string): number | undefined {
+  private colourSlot(attribute: string): number | undefined {
     const declared = this.getAttribute(attribute)?.trim() ?? "";
-    const position = declared === "" ? Number.NaN : Number(declared);
+    const slot = declared === "" ? Number.NaN : Number(declared);
 
-    return Number.isInteger(position) ? position : undefined;
+    return Number.isInteger(slot) ? slot : undefined;
   }
 
   /**
-   * `details-position` gives the modal's header its dot where the key cell must
+   * `details-colour-slot` gives the modal's header its dot where the key cell must
    * stay dotless (a per-instance card, whose heading already carries the dot).
    */
   private detailsTicket(): DetailsTicket {
     const { instanceId, instanceName, issueKey, summary } = this.ticket();
-    const position = this.position("instance-position") ?? this.position("details-position");
+    const slot = this.colourSlot("instance-colour-slot") ?? this.colourSlot("details-colour-slot");
 
     return {
       instanceId,
       instanceName,
       issueKey,
       summary,
-      ...(position === undefined ? {} : { instancePosition: position }),
+      ...(slot === undefined ? {} : { instanceColourSlot: slot }),
     };
   }
 
@@ -521,14 +521,14 @@ export class ThatTicketRow extends HTMLElement {
   private keyContent(url: string): HTMLElement {
     const label = this.keyLabel(url);
     markDetailsKey(label, this.detailsTicket());
-    const position = this.position("instance-position");
-    if (position === undefined) return label;
+    const slot = this.colourSlot("instance-colour-slot");
+    if (slot === undefined) return label;
 
     const holder = document.createElement("span");
     holder.className = "inline-flex items-center gap-2";
     const dot = document.createElement("span");
     const name = this.getAttribute("instance-name") ?? "";
-    paintInstanceDot(dot, position, name);
+    paintInstanceDot(dot, slot, name);
     dot.id = this.dotId;
     const tooltip = document.createElement("that-tooltip");
     tooltip.setAttribute("for", this.dotId);

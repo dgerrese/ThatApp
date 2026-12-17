@@ -19,6 +19,7 @@ const pinned = {
   instanceId: 1,
   instanceName: "Ridgeline",
   instancePosition: 0,
+  instanceColourSlot: 0,
   key: "SHARED-12",
   summary: "Weekly standup",
   status: "In Progress",
@@ -30,6 +31,7 @@ const hit = {
   instanceId: 1,
   instanceName: "Ridgeline",
   instancePosition: 0,
+  instanceColourSlot: 0,
   key: "RIDGE-5140",
   summary: "Capacity planning spreadsheet is out of date",
   status: "To Do",
@@ -48,7 +50,9 @@ async function stubToday(page: Page): Promise<void> {
   await page.route("**/api/issues", (route) =>
     route.fulfill({
       status: 200,
-      json: { instances: [{ id: 1, name: "Ridgeline", issues: [issue], error: null }] },
+      json: {
+        instances: [{ id: 1, name: "Ridgeline", colourSlot: 0, issues: [issue], error: null }],
+      },
     }),
   );
   await page.route("**/api/issues/search**", (route) =>
@@ -57,16 +61,20 @@ async function stubToday(page: Page): Promise<void> {
   await page.route("**/api/instances", (route) =>
     route.fulfill({
       status: 200,
-      json: [
-        {
-          id: 1,
-          name: "Ridgeline",
-          siteUrl: "https://ridgeline.atlassian.net",
-          apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
-          email: "dion@this.nl",
-          createdAt: "2026-09-01T09:00:00Z",
-        },
-      ],
+      json: {
+        instances: [
+          {
+            id: 1,
+            name: "Ridgeline",
+            siteUrl: "https://ridgeline.atlassian.net",
+            apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
+            email: "dion@this.nl",
+            createdAt: "2026-09-01T09:00:00Z",
+            colourSlot: 0,
+          },
+        ],
+        nextColourSlot: 1,
+      },
     }),
   );
 }
@@ -97,6 +105,7 @@ async function stubWeek(page: Page): Promise<void> {
             instanceId: 1,
             instanceName: "Ridgeline",
             instancePosition: 0,
+            instanceColourSlot: 0,
             issueKey: "RIDGE-1",
             summary: "Summary of RIDGE-1",
             url: "https://ridgeline.atlassian.net/browse/RIDGE-1",
@@ -262,4 +271,253 @@ test("a dot is never a Tab stop", async ({ page }) => {
   await expect(page.locator("tbody tr", { hasText: "RIDGE-1" })).toBeVisible();
   await expect(page.locator(".that-dot[tabindex]")).toHaveCount(0);
   expect(await focusTrail(page, 15)).toEqual(WEEK_TABS);
+});
+
+/**
+ * #28: a dot's hue comes from the instance's stored colour slot, never from
+ * where the instance sits in the list. Northwind is listed first but holds
+ * slot 1 (175); Ridgeline is listed second and holds slot 0 (265).
+ */
+const NORTHWIND = { id: 2, name: "Northwind", position: 0, slot: 1, hue: "175" };
+const RIDGELINE = { id: 1, name: "Ridgeline", position: 1, slot: 0, hue: "265" };
+
+function entryOf(
+  instance: typeof NORTHWIND,
+  id: number,
+  issueKey: string,
+): Record<string, unknown> {
+  return {
+    id,
+    instanceId: instance.id,
+    instanceName: instance.name,
+    instancePosition: instance.position,
+    instanceColourSlot: instance.slot,
+    issueKey,
+    day: DAY,
+    startedAt: `${DAY}T09:00:00+02:00`,
+    seconds: 1800,
+    comment: "",
+    pushState: "unpushed",
+  };
+}
+
+async function stubReordered(
+  page: Page,
+  slots: { northwind?: number; ridgeline?: number; pin?: number } = {
+    northwind: NORTHWIND.slot,
+    ridgeline: RIDGELINE.slot,
+    pin: NORTHWIND.slot,
+  },
+): Promise<void> {
+  const group = (instance: typeof NORTHWIND, slot: number | undefined, key: string) => ({
+    id: instance.id,
+    name: instance.name,
+    ...(slot === undefined ? {} : { colourSlot: slot }),
+    issues: [{ ...issue, key, url: `https://x.atlassian.net/browse/${key}` }],
+    error: null,
+  });
+  await page.route("**/api/entries**", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        today: DAY,
+        entries: [
+          entryOf(NORTHWIND, 1, "NW-1"),
+          entryOf(RIDGELINE, 2, "RIDGE-1"),
+          entryOf(NORTHWIND, 3, "NW-99"),
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/pins**", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+
+    return route.fulfill({
+      status: 200,
+      json: [
+        {
+          ...pinned,
+          instanceId: NORTHWIND.id,
+          instanceName: NORTHWIND.name,
+          instancePosition: NORTHWIND.position,
+          // undefined leaves the key out of the JSON, as in a pin cached before #28.
+          instanceColourSlot: slots.pin,
+          key: "NW-7",
+        },
+      ],
+    });
+  });
+  await page.route("**/api/issues", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        instances: [
+          group(NORTHWIND, slots.northwind, "NW-1"),
+          group(RIDGELINE, slots.ridgeline, "RIDGE-1"),
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/issues/search**", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        results: [NORTHWIND, RIDGELINE].map((instance) => ({
+          ...hit,
+          instanceId: instance.id,
+          instanceName: instance.name,
+          instancePosition: instance.position,
+          instanceColourSlot: instance.slot,
+          key: `${instance.name.toUpperCase()}-5140`,
+        })),
+        errors: [],
+      },
+    }),
+  );
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        instances: [NORTHWIND, RIDGELINE].map((instance) => ({
+          id: instance.id,
+          name: instance.name,
+          siteUrl: `https://${instance.name.toLowerCase()}.atlassian.net`,
+          apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
+          email: "dion@this.nl",
+          createdAt: "2026-09-01T09:00:00Z",
+          colourSlot: instance.slot,
+        })),
+        nextColourSlot: 2,
+      },
+    }),
+  );
+  await page.route("**/api/issues/*/*", (route) => {
+    const key = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+
+    return route.fulfill({
+      status: 200,
+      json: {
+        instanceId: NORTHWIND.id,
+        issueKey: key,
+        summary: `Summary of ${key}`,
+        status: "To Do",
+        priority: "Medium",
+        reporter: null,
+        descriptionHtml: "<p>x</p>",
+        siteUrl: "",
+        url: "",
+      },
+    });
+  });
+  await page.route("**/api/issues/*/*/comments**", (route) =>
+    route.fulfill({ status: 200, json: { startAt: 0, total: 0, comments: [] } }),
+  );
+}
+
+const hueOf = (dot: Locator): Promise<string> =>
+  dot.evaluate((el) => (el instanceof HTMLElement ? el.style.getPropertyValue("--h") : ""));
+
+/** The details modal's header dot, opened from `source`. */
+async function expectDetailsDot(page: Page, key: string, source: string): Promise<void> {
+  const dot = page.locator(`dialog[aria-label="${key} details"] > div:first-child i`);
+  expect(await hueOf(dot), `details opened from ${source}`).toBe(NORTHWIND.hue);
+  await page.keyboard.press("Escape");
+  await expect(dot).toHaveCount(0);
+}
+
+test("a dot keeps its slot's hue in a different order", async ({ page }) => {
+  await stubReordered(page);
+  await page.goto("/today");
+  await expect(page.getByRole("region", { name: "Pinned" }).getByText("NW-7")).toBeVisible();
+
+  for (const instance of [NORTHWIND, RIDGELINE]) {
+    const heading = page
+      .getByRole("heading", { name: instance.name, exact: true })
+      .locator("..")
+      .locator(".that-dot");
+    expect(await hueOf(heading), `${instance.name} card heading`).toBe(instance.hue);
+
+    const railDot = page
+      .locator("div:has(> [data-split-figure])", { hasText: instance.name })
+      .locator(".that-dot");
+    expect(await hueOf(railDot), `${instance.name} rail dot`).toBe(instance.hue);
+  }
+  const segments = page.locator(".that-split-bar > span");
+  expect(await hueOf(segments.nth(0)), "Northwind rail segment").toBe(NORTHWIND.hue);
+  expect(await hueOf(segments.nth(1)), "Ridgeline rail segment").toBe(RIDGELINE.hue);
+
+  const pinnedDot = page.getByRole("region", { name: "Pinned" }).locator(".that-dot");
+  expect(await hueOf(pinnedDot), "pinned row").toBe(NORTHWIND.hue);
+
+  const offList = page.getByRole("region", { name: "Logged today, not on your list" });
+  expect(await hueOf(offList.locator(".that-dot")), "off-list row").toBe(NORTHWIND.hue);
+
+  await page.getByRole("link", { name: "NW-1", exact: true }).click();
+  await expectDetailsDot(page, "NW-1", "a Today card");
+
+  await page.getByRole("button", { name: /Log time against NW-1,/ }).click();
+  const entryDot = page.locator("that-entry-dialog dialog .that-dot");
+  expect(await hueOf(entryDot), "entry dialog").toBe(NORTHWIND.hue);
+  await page.locator("that-entry-dialog dialog .that-key").click();
+  await expectDetailsDot(page, "NW-1", "the entry dialog");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  for (const instance of [NORTHWIND, RIDGELINE]) {
+    const rowDot = page.locator("li", { hasText: instance.name }).locator("[data-row-dot]");
+    expect(await hueOf(rowDot), `${instance.name} Settings row`).toBe(instance.hue);
+  }
+  await page.keyboard.press("Escape");
+
+  const panel = page.locator("that-issue-search");
+  await page.getByRole("textbox", { name: "Search all instances" }).fill("capacity");
+  await expect(panel.getByText("RIDGELINE-5140")).toBeVisible();
+  for (const instance of [NORTHWIND, RIDGELINE]) {
+    const dot = panel.locator(`.that-dot[aria-label="${instance.name}"]`);
+    expect(await hueOf(dot), `${instance.name} search group`).toBe(instance.hue);
+  }
+  await panel.getByRole("link", { name: "NORTHWIND-5140", exact: true }).click();
+  await expectDetailsDot(page, "NORTHWIND-5140", "a search result");
+
+  await page.route("**/api/timer", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        running: {
+          instanceId: NORTHWIND.id,
+          instanceName: NORTHWIND.name,
+          instancePosition: NORTHWIND.position,
+          instanceColourSlot: NORTHWIND.slot,
+          issueKey: "NW-1",
+          startedAt: new Date(Date.now() - 600_000).toISOString(),
+        },
+        stopped: null,
+      },
+    }),
+  );
+  await page.goto("/today");
+  await page.locator("#rail-timer [data-details-key]").click();
+  await expectDetailsDot(page, "NW-1", "the rail's running line");
+  await page.locator("#rail-timer").getByRole("button", { name: "stop timer" }).click();
+  await page.locator("that-stop-dialog dialog .that-key").click();
+  await expectDetailsDot(page, "NW-1", "the stop dialog");
+});
+
+test("a cached group without a slot draws no dot", async ({ page }) => {
+  await stubReordered(page, { ridgeline: RIDGELINE.slot });
+  await page.goto("/today");
+  await expect(page.getByRole("heading", { name: "Ridgeline", exact: true })).toBeVisible();
+
+  const heading = (name: string) =>
+    page.getByRole("heading", { name, exact: true }).locator("..").locator(".that-dot");
+  await expect(heading("Northwind")).toHaveCount(0);
+  await expect(heading("Ridgeline")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Pinned" }).getByText("NW-7")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pinned" }).locator(".that-dot")).toHaveCount(0);
+  await expect(
+    page.locator("that-ticket-row[key='NW-1'][details-colour-slot]"),
+  ).toHaveCount(0);
+  await expect(
+    page.locator("[instance-colour-slot='undefined'], [details-colour-slot='undefined']"),
+  ).toHaveCount(0);
 });

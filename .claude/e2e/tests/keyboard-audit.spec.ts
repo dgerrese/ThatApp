@@ -63,6 +63,7 @@ test.describe("Settings: Remove does not drop focus to <body> (CB#143)", () => {
         apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
         email: "dion@this.nl",
         createdAt: "2026-09-01T09:00:00Z",
+        colourSlot: 0,
       },
       {
         id: 2,
@@ -71,10 +72,11 @@ test.describe("Settings: Remove does not drop focus to <body> (CB#143)", () => {
         apiBaseUrl: "https://api.atlassian.com/ex/jira/def",
         email: "dion@this.nl",
         createdAt: "2026-09-02T09:00:00Z",
+        colourSlot: 1,
       },
     ];
     await page.route("**/api/instances", async (route) => {
-      await route.fulfill({ status: 200, json: instances });
+      await route.fulfill({ status: 200, json: { instances, nextColourSlot: instances.length } });
     });
     await page.route("**/api/instances/1", async (route) => {
       if (route.request().method() === "DELETE") {
@@ -108,10 +110,11 @@ test.describe("Settings: Remove does not drop focus to <body> (CB#143)", () => {
         apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
         email: "dion@this.nl",
         createdAt: "2026-09-01T09:00:00Z",
+        colourSlot: 0,
       },
     ];
     await page.route("**/api/instances", async (route) => {
-      await route.fulfill({ status: 200, json: instances });
+      await route.fulfill({ status: 200, json: { instances, nextColourSlot: instances.length } });
     });
     await page.route("**/api/instances/1", async (route) => {
       if (route.request().method() === "DELETE") {
@@ -150,6 +153,7 @@ test.describe("Today: pin/unpin does not drop focus to <body> (CB#143)", () => {
         instanceId: 1,
         instanceName: "Ridgeline",
         instancePosition: 0,
+        instanceColourSlot: 0,
         key: "RIDGE-9",
         summary: "A pinned ticket",
         status: "To Do",
@@ -190,6 +194,7 @@ test.describe("Today: pin/unpin does not drop focus to <body> (CB#143)", () => {
             instanceId: 1,
             instanceName: "Ridgeline",
             instancePosition: 0,
+            instanceColourSlot: 0,
             key: "OFF-1",
             summary: "Off-list ticket",
             status: "To Do",
@@ -213,6 +218,7 @@ test.describe("Today: pin/unpin does not drop focus to <body> (CB#143)", () => {
               instanceId: 1,
               instanceName: "Ridgeline",
               instancePosition: 0,
+              instanceColourSlot: 0,
               issueKey: "OFF-1",
               day: "2026-09-25",
               startedAt: "2026-09-25T09:00:00+02:00",
@@ -260,6 +266,7 @@ test.describe("Entry dialog: deleting an entry does not drop focus out of the di
         instanceId: 1,
         instanceName: "Ridgeline",
         instancePosition: 0,
+        instanceColourSlot: 0,
         issueKey: "RIDGE-1",
         day: "2026-09-25",
         startedAt: "2026-09-25T09:00:00+02:00",

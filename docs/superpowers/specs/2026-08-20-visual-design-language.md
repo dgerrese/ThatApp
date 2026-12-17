@@ -139,8 +139,9 @@ loud — no instance looks more important than another because of where it sits 
 - On a card: `oklch(0.60 0.13 H)` light, `oklch(0.72 0.12 H)` dark
 - On the rail: `oklch(0.70 0.13 H)` in both
 
-**The ramp** is `265, 175, 295, 205, 115, 235`, assigned by the instance's `created_at` order and
-cycling when there are more instances than hues. 265 and 175 come first because they are the two the
+**The ramp** is `265, 175, 295, 205, 115, 235`, assigned by the instance's stored `colour_slot`: the hue is `RAMP[colour_slot % 6]`. A counter hands
+out the slot when the instance is created and never hands out the same slot twice, so a reorder or a
+delete recolours nothing (#28). 265 and 175 come first because they are the two the
 canvas drew.
 
 Every hue sits at least 25° from the reserved four — primary 330, running 150, not-pushed 85, failed
@@ -297,7 +298,8 @@ Push visible and disabled.
 A native `<button>` resolves to the default arrow cursor and Tailwind v4's Preflight deliberately
 leaves it there. **Every button therefore sets `cursor-pointer` explicitly**, and a disabled one
 says `not-allowed`. This is in `that-button`'s base, so it is one decision rather than one per
-caller.
+caller. The one exception is a drag handle, such as the instance order's grip (#28): it is a native
+`<button>` that sets `cursor-grab`, as the drawing shows.
 
 ## The ticket row
 

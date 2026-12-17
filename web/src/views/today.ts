@@ -52,6 +52,7 @@ import { onEntriesChanged } from "../entries-changed";
 import { estimateFor } from "../estimate";
 import { clockTime, totalFigure } from "../format";
 import { paintInstanceDot } from "../instance-hue";
+import { offListIssuesFrom, type OffListIssue } from "../instance-order";
 import { openSettings } from "../open-settings";
 import { pageHeading } from "../page-heading";
 import { countsInTotals } from "../push-marks";
@@ -508,7 +509,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
     const request = (event as CustomEvent<EntryTicket>).detail;
     openEntryDialog(root, {
       ...request,
-      instancePosition: instancePositionOf(regions, request.instanceId),
+      instanceColourSlot: instanceColourSlotOf(regions, request.instanceId),
     });
   });
 
@@ -814,7 +815,9 @@ function pinnedRow(pin: Pin): HTMLElement {
   // section. It sits inside the key cell, which is where Pinned differs from a
   // per-instance card: this table is cross-instance and its heading cannot say
   // which Jira a row came from.
-  row.setAttribute("instance-position", String(pin.instancePosition));
+  if (pin.instanceColourSlot !== undefined) {
+    row.setAttribute("instance-colour-slot", String(pin.instanceColourSlot));
+  }
   // What makes the row's own control read as unpin rather than pin, and the
   // whole reason the mark can be trusted: it is set from what the server
   // answered, never from what the control was last clicked to.
@@ -827,15 +830,6 @@ function pinnedRow(pin: Pin): HTMLElement {
   }
 
   return row;
-}
-
-/** One issue an entry names that has no row anywhere else on Today — see
- *  offListIssues. */
-interface OffListIssue {
-  instanceId: number;
-  instanceName: string;
-  instancePosition: number;
-  issueKey: string;
 }
 
 /**
@@ -858,22 +852,10 @@ function offListIssues(regions: Regions): OffListIssue[] {
   }
   const pinnedKeys = pinnedKeysOf(regions);
 
-  const seen = new Map<string, OffListIssue>();
-  for (const entry of regions.entries) {
+  return offListIssuesFrom(regions.entries, (entry) => {
     const id = totalKey(entry.instanceId, entry.issueKey);
-    if (assignedKeys.has(id) || pinnedKeys.has(id) || seen.has(id)) continue;
-
-    seen.set(id, {
-      instanceId: entry.instanceId,
-      instanceName: entry.instanceName,
-      instancePosition: entry.instancePosition,
-      issueKey: entry.issueKey,
-    });
-  }
-
-  return [...seen.values()].sort(
-    (a, b) => a.instancePosition - b.instancePosition || a.issueKey.localeCompare(b.issueKey),
-  );
+    return assignedKeys.has(id) || pinnedKeys.has(id);
+  });
 }
 
 /**
@@ -988,7 +970,7 @@ function offListRow(
   // Cross-instance, like Pinned: this section can hold issues from any
   // instance, so its key cell carries the same dot Pinned's does — see
   // that-ticket-row's keyContent.
-  row.setAttribute("instance-position", String(issue.instancePosition));
+  row.setAttribute("instance-colour-slot", String(issue.instanceColourSlot));
 
   if (info) {
     row.setAttribute("summary", info.summary);
@@ -1002,22 +984,21 @@ function offListRow(
 }
 
 /**
- * Where an instance sits in created_at order, which is what the entries
- * dialog's dot keys its hue off. A row cannot answer this: the position is a
- * property of the list the cards were drawn from, and the row knows only its
- * own instance's id and name. The assigned response is that list — the same
- * index instanceSection paints its card heading from — and a pinned ticket
- * whose instance has no assigned issues left still carries one on its pin.
+ * The instance's colour slot (#28), which is what the entries dialog's dot keys
+ * its hue off. A row cannot answer this: the row knows only its own instance's
+ * id and name. The assigned response carries it on each group — the same slot
+ * instanceSection paints its card heading from — and a pinned ticket whose
+ * instance has no assigned issues left still carries one on its pin.
  *
  * undefined rather than a guess when neither knows: the dialog draws no dot at
  * all for that, which is honest, where a fallback of 0 would paint the first
  * instance's colour on some other instance's ticket.
  */
-function instancePositionOf(regions: Regions, instanceId: number): number | undefined {
-  const index = regions.lastIssues?.instances.findIndex((group) => group.id === instanceId) ?? -1;
-  if (index >= 0) return index;
+function instanceColourSlotOf(regions: Regions, instanceId: number): number | undefined {
+  const group = regions.lastIssues?.instances.find((candidate) => candidate.id === instanceId);
+  if (group?.colourSlot !== undefined) return group.colourSlot;
 
-  return regions.pins.find((pin) => pin.instanceId === instanceId)?.instancePosition;
+  return regions.pins.find((pin) => pin.instanceId === instanceId)?.instanceColourSlot;
 }
 
 /**
@@ -1257,19 +1238,9 @@ function renderResponse(
   regions.refresh.hidden = false;
   const filterInstanceList = filterInstances(regions, response);
   const result = applyFilter(filterInstanceList, effectiveFilter(regions));
-  // The index is the instance's position in created_at order, which is what
-  // the hue ramp is keyed off: the store lists instances in that order and
-  // the fan-out preserves it. /api/issues carries no position of its own,
-  // unlike a pin or a search hit.
-  regions.cards = response.instances.map((group, position) => ({
+  regions.cards = response.instances.map((group) => ({
     id: group.id,
-    element: instanceSection(
-      group,
-      position,
-      regions.pins,
-      result.cards.get(group.id),
-      result.active > 0,
-    ),
+    element: instanceSection(group, regions.pins, result.cards.get(group.id), result.active > 0),
   }));
   const [left, right] = regions.stacks;
   left.replaceChildren(...regions.cards.map((card) => card.element));
@@ -1407,7 +1378,6 @@ function arrangeCards(regions: Regions, restart = false): void {
  */
 function instanceSection(
   group: InstanceIssues,
-  position: number,
   pins: Pin[],
   filter: CardFilter | undefined,
   filtering: boolean,
@@ -1417,7 +1387,7 @@ function instanceSection(
   const headingId = `today-instance-${String(group.id)}`;
   section.setAttribute("aria-labelledby", headingId);
 
-  const heading = instanceHeading(group.name, position, headingId);
+  const heading = instanceHeading(group.name, group.colourSlot, headingId);
   section.append(heading);
 
   if (group.error) {
@@ -1462,7 +1432,9 @@ function instanceSection(
     row.setAttribute("url", issue.url);
     row.setAttribute("instance-id", String(group.id));
     row.setAttribute("instance-name", group.name);
-    row.setAttribute("details-position", String(position));
+    if (group.colourSlot !== undefined) {
+      row.setAttribute("details-colour-slot", String(group.colourSlot));
+    }
     table.body.append(row);
   }
   section.append(table);
@@ -1470,15 +1442,18 @@ function instanceSection(
   return section;
 }
 
-/** The instance's dot and name over its card — the prototype's .grouph. */
-function instanceHeading(name: string, position: number, headingId: string): HTMLElement {
+/** The instance's dot and name over its card — the prototype's .grouph. No dot
+ *  without a slot: a body cached before #28 has none, and a guess would paint
+ *  another instance's hue. */
+function instanceHeading(
+  name: string,
+  colourSlot: number | undefined,
+  headingId: string,
+): HTMLElement {
   const head = document.createElement("div");
   head.className =
     "text-ink-muted mx-0.5 mb-1.5 flex items-center gap-[9px] text-xs font-bold " +
     "tracking-[0.16em] uppercase";
-
-  const dot = document.createElement("span");
-  paintInstanceDot(dot, position, name);
 
   // The heading names the instance and nothing else: the dot beside it repeats
   // that name for a reader who cannot see the hue, and a tally that changes
@@ -1487,7 +1462,12 @@ function instanceHeading(name: string, position: number, headingId: string): HTM
   title.id = headingId;
   title.textContent = name;
 
-  head.append(dot, title);
+  head.append(title);
+  if (colourSlot !== undefined) {
+    const dot = document.createElement("span");
+    paintInstanceDot(dot, colourSlot, name);
+    head.prepend(dot);
+  }
 
   return head;
 }

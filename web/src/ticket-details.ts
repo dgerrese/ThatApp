@@ -43,9 +43,9 @@ function paintHeader(
     "div",
     "flex items-center gap-2 text-[12px] font-bold tracking-[0.16em] uppercase text-ink-muted",
   );
-  if (t.instancePosition !== undefined) {
+  if (t.instanceColourSlot !== undefined) {
     const dot = document.createElement("i");
-    paintInstanceDot(dot, t.instancePosition, t.instanceName);
+    paintInstanceDot(dot, t.instanceColourSlot, t.instanceName);
     idRow.append(dot);
   }
   const separator = el("span", "shrink-0 text-[13px] leading-none", "·");

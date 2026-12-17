@@ -30,7 +30,7 @@ export class ThatStopDialog extends HTMLElement {
   instanceId = 0;
   issueKey = "";
   instanceName = "";
-  instancePosition = 0;
+  instanceColourSlot = 0;
   nextIssueKey: string | undefined;
   elapsed: () => number = () => 0;
   commit: (choice: StopChoice) => Promise<void> = () => Promise.resolve();
@@ -78,7 +78,7 @@ export class ThatStopDialog extends HTMLElement {
       instanceId: this.instanceId,
       issueKey: this.issueKey,
       instanceName: this.instanceName,
-      instancePosition: this.instancePosition,
+      instanceColourSlot: this.instanceColourSlot,
     });
     const ran = document.createElement("span");
     ran.className = "that-tnum font-mono";
@@ -221,7 +221,7 @@ export function confirmStop(
   instanceId: number,
   issueKey: string,
   instanceName: string,
-  instancePosition: number,
+  instanceColourSlot: number,
   nextIssueKey: string | undefined,
   elapsed: () => number,
   commit: (choice: StopChoice) => Promise<void>,
@@ -230,7 +230,7 @@ export function confirmStop(
   element.instanceId = instanceId;
   element.issueKey = issueKey;
   element.instanceName = instanceName;
-  element.instancePosition = instancePosition;
+  element.instanceColourSlot = instanceColourSlot;
   element.nextIssueKey = nextIssueKey;
   element.elapsed = elapsed;
   element.commit = commit;

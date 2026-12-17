@@ -32,10 +32,11 @@ type issueDTO struct {
 // Error is nil on success; Issues is never nil, so the view can iterate it
 // without a null check.
 type instanceIssuesDTO struct {
-	ID     int64      `json:"id"`
-	Name   string     `json:"name"`
-	Issues []issueDTO `json:"issues"`
-	Error  *errorBody `json:"error"`
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	ColourSlot int        `json:"colourSlot"`
+	Issues     []issueDTO `json:"issues"`
+	Error      *errorBody `json:"error"`
 }
 
 type issuesResponseDTO struct {
@@ -64,7 +65,7 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 // error: a per-instance failure is part of the response, and returning one would
 // cancel every sibling through the errgroup's context.
 func (s *Server) issuesForInstance(ctx context.Context, inst store.Instance) instanceIssuesDTO {
-	group := instanceIssuesDTO{ID: inst.ID, Name: inst.Name, Issues: []issueDTO{}}
+	group := instanceIssuesDTO{ID: inst.ID, Name: inst.Name, ColourSlot: inst.ColourSlot, Issues: []issueDTO{}}
 
 	client, err := s.clients.forInstance(ctx, &inst)
 	if err != nil {

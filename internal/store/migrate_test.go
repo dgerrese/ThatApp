@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,7 @@ func TestOpenCreatesEverySchemaTable(t *testing.T) {
 
 	for _, name := range []string{
 		"instances", "pinned_issues", "time_entries", "timers", "issue_cache", "schema_migrations",
+		"instance_colour_counter",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !tableExists(t, s, name) {
@@ -407,5 +409,61 @@ func TestPushedSecondsBackfill(t *testing.T) {
 		if got != want {
 			t.Errorf("entry %d pushed_seconds = %+v, want %+v", id, got, want)
 		}
+	}
+}
+
+func TestInstanceOrderBackfill(t *testing.T) {
+	path := seedPreMigrationDB(t, "https://example.atlassian.net")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatalf("opening the seed database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	pre, err := Open(path)
+	if err != nil {
+		t.Fatalf("migrating: %v", err)
+	}
+	_ = pre.Close()
+	// id 2 is older than the seeded id 1; id 3 ties with id 1 on created_at.
+	for _, stmt := range []string{
+		`ALTER TABLE instances DROP COLUMN sort_order`,
+		`ALTER TABLE instances DROP COLUMN colour_slot`,
+		`DROP TABLE instance_colour_counter`,
+		`DELETE FROM schema_migrations WHERE version = '2026-12-17_100000_instance_order.sql'`,
+		`INSERT INTO instances (id, name, site_url, email, api_token_enc, created_at)
+		 VALUES (2, 'Older', 'https://older.example', 'a@b.c', X'01', '2026-08-01T09:00:00Z'),
+		        (3, 'Tied', 'https://tied.example', 'a@b.c', X'01', '2026-08-07T12:00:00Z')`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("rewinding: %v", err)
+		}
+	}
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("migrating: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	all, err := s.Instances(t.Context())
+	if err != nil {
+		t.Fatalf("Instances() returned error: %v", err)
+	}
+	if got, want := instanceIDs(all), []int64{2, 1, 3}; !slices.Equal(got, want) {
+		t.Errorf("Instances() ids = %v, want %v", got, want)
+	}
+	for _, inst := range all {
+		if want := map[int64]int{2: 0, 1: 1, 3: 2}[inst.ID]; inst.ColourSlot != want {
+			t.Errorf("instance %d ColourSlot = %d, want %d", inst.ID, inst.ColourSlot, want)
+		}
+	}
+
+	next, err := s.NextColourSlot(t.Context())
+	if err != nil {
+		t.Fatalf("NextColourSlot() returned error: %v", err)
+	}
+	if next != 3 {
+		t.Errorf("NextColourSlot() = %d, want 3", next)
 	}
 }

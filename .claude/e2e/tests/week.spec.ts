@@ -21,6 +21,7 @@ interface StubRow {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   summary: string;
   url: string;
@@ -44,6 +45,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -125,6 +127,7 @@ function row(
     instanceId: instance,
     instanceName: instance === 2 ? "Personal" : "Ridgeline",
     instancePosition: instance === 2 ? 1 : 0,
+    instanceColourSlot: instance === 2 ? 1 : 0,
     issueKey,
     summary,
     url: url ?? `${siteOf(instance)}/browse/${issueKey}`,
@@ -167,6 +170,7 @@ function entry(
     instanceId: 1,
     instanceName: "Ridgeline",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day,
     startedAt: `${day}T09:00:00+02:00`,
@@ -2167,6 +2171,7 @@ interface StubIssueHit {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   key: string;
   summary: string;
   status: string;
@@ -2178,6 +2183,7 @@ function searchHit(key: string, summary: string): StubIssueHit {
     instanceId: 1,
     instanceName: "Ridgeline",
     instancePosition: 0,
+    instanceColourSlot: 0,
     key,
     summary,
     status: "To Do",
@@ -2539,6 +2545,7 @@ test.describe("Week's own search", () => {
           instanceId: body["instanceId"],
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: body["issueKey"],
           summary: "Draft the onboarding checklist",
           status: "To Do",
@@ -2596,6 +2603,7 @@ test.describe("Week's own search", () => {
           instanceId: body["instanceId"],
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: body["issueKey"],
           summary: "Draft the onboarding checklist",
           status: "To Do",
@@ -2657,6 +2665,7 @@ test.describe("Week's own search", () => {
             instanceId: 1,
             instanceName: "Ridgeline",
             instancePosition: 0,
+            instanceColourSlot: 0,
             key: "RIDGE-9001",
             summary: "Draft the onboarding checklist",
             status: "To Do",
@@ -2765,7 +2774,7 @@ test.describe("the summary lookup", () => {
         status: 200,
         json: {
           results: [
-            { ...searchHit("RIDGE-1", "Wrong instance"), instanceId: 2, instanceName: "Personal", instancePosition: 1 },
+            { ...searchHit("RIDGE-1", "Wrong instance"), instanceId: 2, instanceName: "Personal", instancePosition: 1, instanceColourSlot: 1 },
             searchHit("RIDGE-1", "<b>Right</b> one"),
           ],
           errors: [],

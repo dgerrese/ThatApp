@@ -7,6 +7,7 @@ interface StubInstance {
   apiBaseUrl: string;
   email: string;
   createdAt: string;
+  colourSlot: number;
 }
 
 interface InstancesStub {
@@ -34,13 +35,14 @@ async function stubInstancesApi(
         apiBaseUrl: "https://api.atlassian.com/ex/jira/7c41e2b6",
         email: body.email,
         createdAt: "2026-08-12T09:00:00Z",
+        colourSlot: instances.length,
       };
       instances.push(created);
       await route.fulfill({ status: 201, json: created });
       return;
     }
 
-    await route.fulfill({ status: 200, json: instances });
+    await route.fulfill({ status: 200, json: { instances, nextColourSlot: instances.length } });
   });
 
   await page.route("**/api/instances/*/test", async (route) => {
@@ -120,11 +122,14 @@ function listed(id: number, name: string): StubInstance {
     apiBaseUrl: "https://api.atlassian.com/ex/jira/abc",
     email: "dion@this.nl",
     createdAt: `2026-09-0${String(id)}T09:00:00Z`,
+    colourSlot: id - 1,
   };
 }
 
 async function stubListed(page: Page, instances: StubInstance[]): Promise<void> {
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: instances }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances, nextColourSlot: instances.length } }),
+  );
 }
 
 async function panelBox(settings: Locator): Promise<{ top: number; height: number }> {
@@ -524,7 +529,7 @@ test("saving an edit returns focus to that row's Edit button", async ({ page }) 
 // list. Whatever that stale read carries — the empty list it saw, or a
 // failure — must not replace what the save's own read put on screen.
 for (const stale of [
-  { name: "an empty list", answer: { status: 200, json: [] } },
+  { name: "an empty list", answer: { status: 200, json: { instances: [], nextColourSlot: 0 } } },
   {
     name: "a failure",
     answer: { status: 500, json: { code: "store_failed", message: "could not read the stored instances" } },

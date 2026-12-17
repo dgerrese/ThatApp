@@ -23,19 +23,21 @@ const maxEntrySeconds = 24 * 60 * 60
 // entryDTO is one logged entry as the dialog and the rail need it. InstanceName
 // and InstancePosition are joined in here rather than resolved in the browser,
 // which would be a round trip to answer a question the server already had in
-// hand; position is the 0-based index into store.Instances' created_at order,
-// which is what instanceHue.ts keys its colour off.
+// hand. Position is the 0-based index in display order (store.Instances'
+// sort_order); the colour comes from InstanceColourSlot, which a reorder or a
+// delete never changes.
 type entryDTO struct {
-	ID               int64  `json:"id"`
-	InstanceID       int64  `json:"instanceId"`
-	InstanceName     string `json:"instanceName"`
-	InstancePosition int    `json:"instancePosition"`
-	IssueKey         string `json:"issueKey"`
-	Day              string `json:"day"`
-	StartedAt        string `json:"startedAt"`
-	Seconds          int    `json:"seconds"`
-	Comment          string `json:"comment"`
-	PushState        string `json:"pushState"`
+	ID                 int64  `json:"id"`
+	InstanceID         int64  `json:"instanceId"`
+	InstanceName       string `json:"instanceName"`
+	InstancePosition   int    `json:"instancePosition"`
+	InstanceColourSlot int    `json:"instanceColourSlot"`
+	IssueKey           string `json:"issueKey"`
+	Day                string `json:"day"`
+	StartedAt          string `json:"startedAt"`
+	Seconds            int    `json:"seconds"`
+	Comment            string `json:"comment"`
+	PushState          string `json:"pushState"`
 }
 
 // pushStateOf reports whether an entry has reached Jira, whether what Jira
@@ -72,21 +74,22 @@ func pushStateOf(e store.Entry) string {
 // THAT_TIMEZONE, or having to agree with it.
 func (s *Server) entryDTOFrom(entry store.Entry, inst store.Instance, position int) entryDTO {
 	return entryDTO{
-		ID:               entry.ID,
-		InstanceID:       entry.InstanceID,
-		InstanceName:     inst.Name,
-		InstancePosition: position,
-		IssueKey:         entry.IssueKey,
-		Day:              entry.Day,
-		StartedAt:        entry.StartedAt.In(s.cfg.Location).Format(time.RFC3339),
-		Seconds:          entry.Seconds,
-		Comment:          entry.Comment,
-		PushState:        pushStateOf(entry),
+		ID:                 entry.ID,
+		InstanceID:         entry.InstanceID,
+		InstanceName:       inst.Name,
+		InstancePosition:   position,
+		InstanceColourSlot: inst.ColourSlot,
+		IssueKey:           entry.IssueKey,
+		Day:                entry.Day,
+		StartedAt:          entry.StartedAt.In(s.cfg.Location).Format(time.RFC3339),
+		Seconds:            entry.Seconds,
+		Comment:            entry.Comment,
+		PushState:          pushStateOf(entry),
 	}
 }
 
 // instanceIndex reads every instance and returns it indexed by id alongside its
-// 0-based position in that same created_at order. An entry whose instance is
+// 0-based position in that same display order. An entry whose instance is
 // missing cannot exist — the foreign key cascades — so both lookups are total
 // for a stored entry, and POST uses the id lookup to answer instance_not_found.
 //

@@ -18,7 +18,7 @@ const TICKET: DetailsTicket = {
   instanceId: 3,
   issueKey: "NW-812",
   instanceName: "Northwind",
-  instancePosition: 1,
+  instanceColourSlot: 1,
   summary: "Export drops a day",
 };
 
@@ -127,9 +127,10 @@ test("markDetailsKey makes a span a button and leaves an anchor alone", () => {
   assert.equal(a.getAttribute("tabindex"), null);
 });
 
-test("detailsTicketOf round-trips a ticket with and without position and summary", () => {
+test("detailsTicketOf round-trips a ticket with and without colour slot and summary", () => {
   const full = doc.createElement("span");
   markDetailsKey(full, TICKET);
+  assert.equal(full.getAttribute("data-details-colour-slot"), "1");
   assert.deepEqual(detailsTicketOf(full), TICKET);
 
   const bare: DetailsTicket = { instanceId: 2, issueKey: "X-1", instanceName: "X" };

@@ -30,17 +30,17 @@ import type { ThatEstimate } from "./that-estimate";
 /**
  * What the row that opened the dialog knows about its ticket.
  *
- * `instancePosition` is the one thing a row does not know: it is the index into
- * the instance list's created_at order, which is the view's own business — the
- * same figure `Pin` and `WeekRow` carry, and what the header's dot keys its hue
- * off. Optional because the pin events reuse this shape and have no use for it,
- * and because a wrong position paints one instance in another's colour, which
- * is worse than no dot at all.
+ * `instanceColourSlot` is the one thing a row does not know: it is the instance's
+ * stored colour slot (#28), which the view reads off the list it drew — the same
+ * figure `Pin` and `WeekRow` carry, and what the header's dot keys its hue off.
+ * Optional because the pin events reuse this shape and have no use for it, and
+ * because a wrong slot paints one instance in another's colour, which is worse
+ * than no dot at all.
  */
 export interface EntryTicket {
   instanceId: number;
   instanceName: string;
-  instancePosition?: number;
+  instanceColourSlot?: number;
   issueKey: string;
   summary: string;
   status: string;
@@ -239,9 +239,9 @@ export class ThatEntryDialog extends HTMLElement {
       instanceId: ticket.instanceId,
       issueKey: ticket.issueKey,
       instanceName: ticket.instanceName,
-      ...(ticket.instancePosition === undefined
+      ...(ticket.instanceColourSlot === undefined
         ? {}
-        : { instancePosition: ticket.instancePosition }),
+        : { instanceColourSlot: ticket.instanceColourSlot }),
       ...(ticket.summary === "" ? {} : { summary: ticket.summary }),
     });
 
@@ -260,10 +260,10 @@ export class ThatEntryDialog extends HTMLElement {
     total.textContent = totalFigure(0);
     this.total = total;
 
-    const position = ticket.instancePosition;
-    if (position !== undefined) {
+    const slot = ticket.instanceColourSlot;
+    if (slot !== undefined) {
       const dot = document.createElement("span");
-      paintInstanceDot(dot, position, ticket.instanceName);
+      paintInstanceDot(dot, slot, ticket.instanceName);
       identity.append(dot);
     }
     identity.append(heading, total, this.closeButton());

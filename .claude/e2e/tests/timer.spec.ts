@@ -11,6 +11,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -62,6 +63,7 @@ async function stubTimer(
       instanceId: running.instanceId,
       instanceName: "Acme",
       instancePosition: 0,
+      instanceColourSlot: 0,
       issueKey: running.issueKey,
       startedAt: new Date(running.startedAt).toISOString(),
     };
@@ -103,6 +105,7 @@ async function stubTimer(
       instanceId: closed.instanceId,
       instanceName: "Work",
       instancePosition: 0,
+      instanceColourSlot: 0,
       issueKey: closed.issueKey,
       day: "2026-09-21",
       startedAt: new Date(closed.startedAt).toISOString(),
@@ -576,6 +579,7 @@ interface TotalsEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -588,6 +592,7 @@ interface TotalsRunning {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   startedAt: string;
 }
@@ -639,12 +644,12 @@ test("the rail total and the running instance's split figure add the timer's ela
     page,
     [
       {
-        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
         day: DAY, startedAt: `${DAY}T08:00:00Z`, seconds: 3600, comment: "", pushState: "unpushed",
       },
     ],
     {
-      instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+      instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
       startedAt: new Date(t0 - (59 * 60 + 50) * 1000).toISOString(),
     },
   );
@@ -667,17 +672,19 @@ test("the rail total and the running instance's split figure add the timer's ela
 test("the rail total includes the running timer's elapsed time while Settings is open", async ({ page }) => {
   const t0 = Date.parse(`${DAY}T10:00:00Z`);
   await page.clock.install({ time: t0 });
-  await page.route("**/api/instances", (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route("**/api/instances", (route) =>
+    route.fulfill({ status: 200, json: { instances: [], nextColourSlot: 0 } }),
+  );
   await stubTotalsRig(
     page,
     [
       {
-        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
         day: DAY, startedAt: `${DAY}T08:00:00Z`, seconds: 3600, comment: "", pushState: "unpushed",
       },
     ],
     {
-      instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+      instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
       startedAt: new Date(t0 - (59 * 60 + 50) * 1000).toISOString(),
     },
   );
@@ -699,7 +706,7 @@ test("the split's figures node keeps its identity across ticks within the same m
   const t0 = Date.parse(`${DAY}T10:00:00Z`);
   await page.clock.install({ time: t0 });
   await stubTotalsRig(page, [], {
-    instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+    instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
     startedAt: new Date(t0).toISOString(),
   });
 
@@ -730,6 +737,7 @@ test("the split's name node — and its open tooltip — survive a minute tick t
     instanceId: 1,
     instanceName: longSplitName,
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey: "WORK-1",
     startedAt: new Date(t0 - 50_000).toISOString(),
   });
@@ -756,7 +764,7 @@ test("a running timer on an instance with no entries today still gets a named sp
   page,
 }) => {
   await stubTotalsRig(page, [], {
-    instanceId: 2, instanceName: "Personal", instancePosition: 1, issueKey: "PERS-1",
+    instanceId: 2, instanceName: "Personal", instancePosition: 1, instanceColourSlot: 1, issueKey: "PERS-1",
     startedAt: `${DAY}T09:59:00Z`,
   });
 
@@ -774,12 +782,12 @@ test("switching to Week drops the timer's elapsed time from the rail total, and 
     page,
     [
       {
-        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
         day: DAY, startedAt: `${DAY}T08:00:00Z`, seconds: 3600, comment: "", pushState: "unpushed",
       },
     ],
     {
-      instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+      instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
       startedAt: new Date(t0 - 1_800_000).toISOString(),
     },
   );
@@ -795,7 +803,7 @@ test("switching to Week drops the timer's elapsed time from the rail total, and 
         })),
         rows: [
           {
-            instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1", summary: "Summary of WORK-1", url: "",
+            instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1", summary: "Summary of WORK-1", url: "",
             cells: weekDays.map((_, index) => ({
               seconds: index === 0 ? 3600 : 0, pushState: index === 0 ? "unpushed" : null,
             })),
@@ -850,7 +858,7 @@ test("a tick during a period switch paints neither period's entries under the ot
       status: 200,
       json: {
         running: {
-          instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+          instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
           startedAt: new Date(t0 - 1_800_000).toISOString(),
         },
         stopped: null,
@@ -881,7 +889,7 @@ test("a tick during a period switch paints neither period's entries under the ot
         today: DAY,
         entries: [
           {
-            id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+            id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
             day: DAY, startedAt: `${DAY}T08:00:00Z`,
             seconds: ranged ? 7200 : 3600, comment: "", pushState: "unpushed",
           },
@@ -902,7 +910,7 @@ test("a tick during a period switch paints neither period's entries under the ot
         })),
         rows: [
           {
-            instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1", summary: "Summary of WORK-1", url: "",
+            instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1", summary: "Summary of WORK-1", url: "",
             cells: weekDays.map((_, index) => ({
               seconds: index === 0 ? 7200 : 0, pushState: index === 0 ? "unpushed" : null,
             })),
@@ -956,12 +964,12 @@ test("the unpushed count and the push confirmation's total do not move while the
     page,
     [
       {
-        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
         day: DAY, startedAt: `${DAY}T08:00:00Z`, seconds: 3600, comment: "", pushState: "unpushed",
       },
     ],
     {
-      instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+      instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
       startedAt: new Date(t0).toISOString(),
     },
   );
@@ -991,12 +999,12 @@ test("the running instance's card tally adds the timer's elapsed time and ticks 
     page,
     [
       {
-        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
         day: DAY, startedAt: `${DAY}T08:00:00Z`, seconds: 3600, comment: "", pushState: "unpushed",
       },
     ],
     {
-      instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+      instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
       startedAt: new Date(t0 - (59 * 60 + 50) * 1000).toISOString(),
     },
     [{ id: 1, name: "Work", issues: [{ key: "WORK-1", summary: "Fix it", status: "To Do", url: "" }] }],
@@ -1026,12 +1034,12 @@ test("the instance tally counts the running time even while its row is pinned", 
     page,
     [
       {
-        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
         day: DAY, startedAt: `${DAY}T08:00:00Z`, seconds: 3600, comment: "", pushState: "unpushed",
       },
     ],
     {
-      instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+      instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
       startedAt: new Date(t0 - (59 * 60 + 50) * 1000).toISOString(),
     },
     [
@@ -1046,7 +1054,7 @@ test("the instance tally counts the running time even while its row is pinned", 
     ],
     [
       {
-        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0,
+        id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0,
         key: "WORK-1", summary: "Fix it", status: "To Do", url: "", error: null,
       },
     ],
@@ -1082,12 +1090,12 @@ test("a stop settles the instance tally on logged time plus the rounded entry", 
 
   const entries: TotalsEntry[] = [
     {
-      id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+      id: 1, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
       day: DAY, startedAt: `${DAY}T08:00:00Z`, seconds: 3600, comment: "", pushState: "unpushed",
     },
   ];
   let running: TotalsRunning | null = {
-    instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+    instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
     startedAt: new Date(t0 - 5 * 60 * 1000).toISOString(),
   };
 
@@ -1104,7 +1112,7 @@ test("a stop settles the instance tally on logged time plus the rounded entry", 
   });
   await page.route("**/api/timer/stop", async (route) => {
     const rounded: TotalsEntry = {
-      id: 2, instanceId: 1, instanceName: "Work", instancePosition: 0, issueKey: "WORK-1",
+      id: 2, instanceId: 1, instanceName: "Work", instancePosition: 0, instanceColourSlot: 0, issueKey: "WORK-1",
       day: DAY, startedAt: new Date(t0 - 5 * 60 * 1000).toISOString(),
       seconds: 900, comment: "", pushState: "unpushed",
     };

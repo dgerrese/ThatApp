@@ -442,7 +442,7 @@ func TestPostEntryNamesAndPositionsTheInstance(t *testing.T) {
 	}
 	// instanceHue.ts keys the dot's colour off this index into the instance list.
 	if dto.InstancePosition != 1 {
-		t.Errorf("instancePosition = %d, want 1 in created_at order", dto.InstancePosition)
+		t.Errorf("instancePosition = %d, want 1 in display order", dto.InstancePosition)
 	}
 }
 
@@ -668,7 +668,7 @@ func TestGetEntriesNamesAndPositionsTheInstance(t *testing.T) {
 	}
 	// instanceHue.ts keys the rail's dot colour off this index.
 	if body[0].InstancePosition != 0 || body[1].InstancePosition != 1 {
-		t.Errorf("instancePosition = %d/%d, want 0/1 in created_at order",
+		t.Errorf("instancePosition = %d/%d, want 0/1 in display order",
 			body[0].InstancePosition, body[1].InstancePosition)
 	}
 }
@@ -771,7 +771,7 @@ func TestPatchEntryNamesAndPositionsTheInstance(t *testing.T) {
 			dto.InstanceName)
 	}
 	if dto.InstancePosition != 1 {
-		t.Errorf("instancePosition = %d, want 1 in created_at order", dto.InstancePosition)
+		t.Errorf("instancePosition = %d, want 1 in display order", dto.InstancePosition)
 	}
 }
 

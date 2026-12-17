@@ -13,7 +13,7 @@ const TICKET: DetailsTicket = {
   instanceId: 1,
   issueKey: "NW-812",
   instanceName: "Northwind",
-  instancePosition: 0,
+  instanceColourSlot: 0,
   summary: "Export drops a day",
 };
 
@@ -145,7 +145,7 @@ test("a reporter without an account id shows the name and no avatar", () => {
   assert.equal((dialog.textContent ?? "").includes("Mark Jansen"), true);
 });
 
-test("header: dot only with a position, Open in Jira only once loaded with a url", () => {
+test("header: dot only with a colour slot, Open in Jira only once loaded with a url", () => {
   const head = doc.createElement("div");
   const close = () => {};
   paintHeader(head, TICKET, null, close);
@@ -153,7 +153,7 @@ test("header: dot only with a position, Open in Jira only once loaded with a url
   assert.equal(head.textContent?.includes("Open in Jira"), false);
   assert.equal(text(head, "h2"), "Export drops a day");
 
-  paintHeader(head, { ...TICKET, instancePosition: undefined }, null, close);
+  paintHeader(head, { ...TICKET, instanceColourSlot: undefined }, null, close);
   assert.equal(head.querySelector(".that-dot") === null, true);
 
   paintHeader(head, TICKET, details(), close);

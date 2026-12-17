@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -28,6 +29,7 @@ type Instance struct {
 	Email      string
 	TokenEnc   []byte `json:"-"`
 	CreatedAt  time.Time
+	ColourSlot int
 }
 
 // InstanceInput carries the fields a caller supplies when storing a site. It is
@@ -54,7 +56,7 @@ func (in InstanceInput) validate() error {
 	return nil
 }
 
-const instanceColumns = `id, name, site_url, api_base_url, email, api_token_enc, created_at`
+const instanceColumns = `id, name, site_url, api_base_url, email, api_token_enc, created_at, colour_slot`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -69,6 +71,7 @@ func scanInstance(row scanner) (*Instance, error) {
 	)
 	if err := row.Scan(
 		&inst.ID, &inst.Name, &siteURL, &apiBaseURL, &inst.Email, &inst.TokenEnc, &createdAt,
+		&inst.ColourSlot,
 	); err != nil {
 		return nil, err
 	}
@@ -94,7 +97,8 @@ func nullable(s string) any {
 	return s
 }
 
-// CreateInstance stores a new Jira site and returns it with its assigned id.
+// CreateInstance stores a new Jira site last in the owner's order, with the
+// colour counter's next slot, and returns it with its assigned id.
 func (s *Store) CreateInstance(ctx context.Context, in InstanceInput) (*Instance, error) {
 	if err := in.validate(); err != nil {
 		return nil, err
@@ -104,11 +108,27 @@ func (s *Store) CreateInstance(ctx context.Context, in InstanceInput) (*Instance
 	// resolution. Without this the returned value would not equal the stored one.
 	createdAt := time.Now().UTC().Truncate(time.Second)
 
-	result, err := s.db.ExecContext(ctx,
-		`INSERT INTO instances (name, site_url, api_base_url, email, api_token_enc, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("beginning to insert instance %q: %w", in.Name, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// The counter only grows, so a deleted instance's slot is never handed out
+	// again; max(colour_slot)+1 would reuse the top slot after its delete.
+	var slot int
+	if err := tx.QueryRowContext(ctx,
+		`UPDATE instance_colour_counter SET next_slot = next_slot + 1 RETURNING next_slot - 1`,
+	).Scan(&slot); err != nil {
+		return nil, fmt.Errorf("taking a colour slot for instance %q: %w", in.Name, err)
+	}
+
+	result, err := tx.ExecContext(ctx,
+		`INSERT INTO instances
+		   (name, site_url, api_base_url, email, api_token_enc, created_at, sort_order, colour_slot)
+		 VALUES (?, ?, ?, ?, ?, ?, (SELECT coalesce(max(sort_order), -1) + 1 FROM instances), ?)`,
 		in.Name, nullable(in.SiteURL), nullable(in.APIBaseURL), in.Email, in.TokenEnc,
-		createdAt.Format(time.RFC3339),
+		createdAt.Format(time.RFC3339), slot,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("inserting instance %q: %w", in.Name, err)
@@ -119,21 +139,21 @@ func (s *Store) CreateInstance(ctx context.Context, in InstanceInput) (*Instance
 		return nil, fmt.Errorf("reading id of new instance %q: %w", in.Name, err)
 	}
 
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("committing instance %q: %w", in.Name, err)
+	}
+
 	return &Instance{
 		ID: id, Name: in.Name, SiteURL: in.SiteURL, APIBaseURL: in.APIBaseURL,
-		Email: in.Email, TokenEnc: in.TokenEnc, CreatedAt: createdAt,
+		Email: in.Email, TokenEnc: in.TokenEnc, CreatedAt: createdAt, ColourSlot: slot,
 	}, nil
 }
 
-// Instances returns every stored Jira site, oldest first.
-//
-// Ordered by created_at rather than id: id is INTEGER PRIMARY KEY without
-// AUTOINCREMENT, so SQLite may hand a new row a rowid freed by a delete, which
-// would sort a new site among the old ones. id breaks ties, since created_at
-// has one-second resolution.
+// Instances returns every stored Jira site in the order the owner set. id
+// breaks a tie, which only a hand-written row can produce.
 func (s *Store) Instances(ctx context.Context) ([]Instance, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+instanceColumns+` FROM instances ORDER BY created_at, id`)
+		`SELECT `+instanceColumns+` FROM instances ORDER BY sort_order, id`)
 	if err != nil {
 		return nil, fmt.Errorf("querying instances: %w", err)
 	}
@@ -226,6 +246,66 @@ func errNoRowsIfUnaffected(result sql.Result, action string, id int64) error {
 	}
 	if affected == 0 {
 		return fmt.Errorf("%s %d: %w", action, id, sql.ErrNoRows)
+	}
+
+	return nil
+}
+
+// ErrNotAPermutation reports an order that does not name every stored instance
+// exactly once.
+var ErrNotAPermutation = errors.New("store: the order must name every instance exactly once")
+
+// NextColourSlot returns the slot the next created instance will take.
+func (s *Store) NextColourSlot(ctx context.Context) (int, error) {
+	var next int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT next_slot FROM instance_colour_counter`).Scan(&next); err != nil {
+		return 0, fmt.Errorf("reading the next colour slot: %w", err)
+	}
+
+	return next, nil
+}
+
+// SetInstanceOrder stores ids as the owner's order. ids must name every stored
+// instance exactly once, or nothing changes and the error wraps
+// ErrNotAPermutation.
+func (s *Store) SetInstanceOrder(ctx context.Context, ids []int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("beginning to set the instance order: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM instances ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("reading instance ids: %w", err)
+	}
+	var stored []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scanning instance id: %w", err)
+		}
+		stored = append(stored, id)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("reading instance ids: %w", err)
+	}
+
+	if !slices.Equal(stored, slices.Sorted(slices.Values(ids))) {
+		return fmt.Errorf("setting the instance order to %v: %w", ids, ErrNotAPermutation)
+	}
+
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE instances SET sort_order = ? WHERE id = ?`, i, id); err != nil {
+			return fmt.Errorf("setting instance %d to position %d: %w", id, i, err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing the instance order: %w", err)
 	}
 
 	return nil

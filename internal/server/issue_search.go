@@ -28,13 +28,14 @@ const minSearchQuery = 2
 var issueKeyPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*-[0-9]+$`)
 
 type issueHitDTO struct {
-	InstanceID       int64  `json:"instanceId"`
-	InstanceName     string `json:"instanceName"`
-	InstancePosition int    `json:"instancePosition"`
-	Key              string `json:"key"`
-	Summary          string `json:"summary"`
-	Status           string `json:"status"`
-	URL              string `json:"url"`
+	InstanceID         int64  `json:"instanceId"`
+	InstanceName       string `json:"instanceName"`
+	InstancePosition   int    `json:"instancePosition"`
+	InstanceColourSlot int    `json:"instanceColourSlot"`
+	Key                string `json:"key"`
+	Summary            string `json:"summary"`
+	Status             string `json:"status"`
+	URL                string `json:"url"`
 }
 
 type instanceFailureDTO struct {
@@ -142,12 +143,13 @@ func (s *Server) searchOneInstance(
 
 func hitFrom(inst store.Instance, issue jira.Issue, position int) issueHitDTO {
 	return issueHitDTO{
-		InstanceID:       inst.ID,
-		InstanceName:     inst.Name,
-		InstancePosition: position,
-		Key:              issue.Key,
-		Summary:          issue.Summary,
-		Status:           issue.Status,
-		URL:              browseURL(inst.SiteURL, issue.Key),
+		InstanceID:         inst.ID,
+		InstanceName:       inst.Name,
+		InstancePosition:   position,
+		InstanceColourSlot: inst.ColourSlot,
+		Key:                issue.Key,
+		Summary:            issue.Summary,
+		Status:             issue.Status,
+		URL:                browseURL(inst.SiteURL, issue.Key),
 	}
 }

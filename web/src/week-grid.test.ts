@@ -35,6 +35,7 @@ function row(overrides: Partial<WeekRow> & { byDay?: Record<number, WeekCell> } 
     instanceId: 1,
     instanceName: "Acme",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey: "ABC-1",
     url: "https://acme.atlassian.net/browse/ABC-1",
     summary: "",
@@ -277,7 +278,7 @@ test("a cell opens the entries dialog for its own ticket and day", () => {
     {
       instanceId: 1,
       instanceName: "Acme",
-      instancePosition: 0,
+      instanceColourSlot: 0,
       issueKey: "ABC-1",
       summary: "Ship the thing",
       status: "",
@@ -559,4 +560,21 @@ test("a row's total cell carries the small bar for its own ticket, and nothing e
   assert.equal(minis[1]?.length, 0, "a ticket with no estimate drew a bar");
   assert.equal(minis[2]?.length, 0, "a never-read ticket drew a bar");
   assert.equal(grid.querySelectorAll("that-estimate-mini").length, 1, "the footer drew a bar");
+});
+
+test("a row's dot and its key's details take the colour slot, not the position (#28)", () => {
+  const grid = weekGrid(
+    rollup([row({ instancePosition: 0, instanceColourSlot: 2 })]),
+    noFailures(),
+    noop,
+  );
+
+  assert.equal(
+    grid.querySelector<HTMLElement>("tbody .that-dot")?.style.getPropertyValue("--h"),
+    "295",
+  );
+  assert.equal(
+    grid.querySelector("tbody [data-details-key]")?.getAttribute("data-details-colour-slot"),
+    "2",
+  );
 });

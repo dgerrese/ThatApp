@@ -190,6 +190,7 @@ export function startRail(): void {
             instanceId: running.instanceId,
             name: running.instanceName,
             position: running.instancePosition,
+            colourSlot: running.instanceColourSlot,
             seconds: elapsed,
           });
           slices.sort((a, b) => a.position - b.position);
@@ -205,7 +206,10 @@ export function startRail(): void {
     // rather than wait for a figure to cross a minute — the only other thing
     // that would otherwise change the shape.
     const shape = slices
-      .map((slice) => `${String(slice.instanceId)}:${String(slice.position)}:${slice.name}`)
+      .map(
+        (slice) =>
+          `${String(slice.instanceId)}:${String(slice.position)}:${String(slice.colourSlot)}:${slice.name}`,
+      )
       .join("|");
     const signature = `${shape}|${slices.map((slice) => totalFigure(slice.seconds)).join(",")}`;
     if (signature !== lastSplitSignature) {
@@ -530,13 +534,14 @@ interface Slice {
   instanceId: number;
   name: string;
   position: number;
+  colourSlot: number;
   seconds: number;
 }
 
 /**
- * Ordered by instance position — the created_at order the hue ramp is keyed off
- * — so the bar's segments and the figures below it stay in the same order as
- * each other and as the dots everywhere else in the app.
+ * Ordered by instance position — the owner's display order (#28) — so the
+ * bar's segments and the figures below it stay in the same order as each other
+ * and as the instances everywhere else in the app. The hue comes from the slot.
  */
 function sliceByInstance(entries: Entry[]): Slice[] {
   const slices = new Map<number, Slice>();
@@ -551,6 +556,7 @@ function sliceByInstance(entries: Entry[]): Slice[] {
       instanceId: entry.instanceId,
       name: entry.instanceName,
       position: entry.instancePosition,
+      colourSlot: entry.instanceColourSlot,
       seconds: entry.seconds,
     });
   }
@@ -614,7 +620,7 @@ function bar(slices: Slice[]): HTMLElement {
     // flex-grow proportional to the seconds themselves, so the bar divides the
     // day exactly as the figures do without a percentage being computed here.
     segment.style.flex = String(slice.seconds);
-    segment.style.setProperty("--h", String(instanceHue(slice.position)));
+    segment.style.setProperty("--h", String(instanceHue(slice.colourSlot)));
     wrapper.append(segment);
   }
 
@@ -631,7 +637,7 @@ function figures(slices: Slice[]): HTMLElement {
 
     const dot = document.createElement("span");
     dot.className = "that-dot";
-    dot.style.setProperty("--h", String(instanceHue(slice.position)));
+    dot.style.setProperty("--h", String(instanceHue(slice.colourSlot)));
     // No role="img" or label here, unlike paintInstanceDot: the name this dot
     // would announce is the very next element, and repeating it would have a
     // screen reader say every instance twice.
@@ -693,7 +699,7 @@ function runningTimerLine(
     instanceId: running.instanceId,
     issueKey: running.issueKey,
     instanceName: running.instanceName,
-    instancePosition: running.instancePosition,
+    instanceColourSlot: running.instanceColourSlot,
   });
 
   const elapsed = document.createElement("span");

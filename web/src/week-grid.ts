@@ -152,7 +152,7 @@ function keyLink(row: WeekRow): HTMLElement {
     instanceId: row.instanceId,
     issueKey: row.issueKey,
     instanceName: row.instanceName,
-    instancePosition: row.instancePosition,
+    instanceColourSlot: row.instanceColourSlot,
     ...(row.summary === "" ? {} : { summary: row.summary }),
   });
 
@@ -220,7 +220,7 @@ function gridTable(
     const dot = document.createElement("span");
     // paintInstanceDot labels the dot with the instance name, so the row says
     // which Jira it came from without the hue having to carry it alone.
-    paintInstanceDot(dot, row.instancePosition, row.instanceName);
+    paintInstanceDot(dot, row.instanceColourSlot, row.instanceName);
     dot.id = `that-week-dot-${String(++weekDotSequence)}`;
     const dotTooltip = document.createElement("that-tooltip");
     dotTooltip.setAttribute("for", dot.id);
@@ -393,7 +393,7 @@ function ticketCell(
     openEntry({
       instanceId: row.instanceId,
       instanceName: row.instanceName,
-      instancePosition: row.instancePosition,
+      instanceColourSlot: row.instanceColourSlot,
       issueKey: row.issueKey,
       summary: row.summary,
       status: "",
