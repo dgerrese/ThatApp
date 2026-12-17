@@ -120,7 +120,7 @@ async function askHowToStop(
     shown.instanceId,
     shown.issueKey,
     shown.instanceName,
-    shown.instancePosition,
+    shown.instanceColourSlot,
     nextIssueKey,
     elapsedSeconds,
     async (choice) => {

@@ -13,6 +13,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -48,6 +49,7 @@ function entry(
     instanceId: 1,
     instanceName: "Ridgeline",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day: DAY,
     startedAt: `${DAY}T${clock}:00+02:00`,
@@ -375,6 +377,7 @@ const WEEK = {
       instanceId: 1,
       instanceName: "Ridgeline",
       instancePosition: 0,
+      instanceColourSlot: 0,
       issueKey: "WORK-412",
       summary: "Summary of WORK-412",
       url: "https://work.atlassian.net/browse/WORK-412",

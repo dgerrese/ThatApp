@@ -39,6 +39,7 @@ interface StubPin {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   key: string;
   summary: string;
   status: string;
@@ -58,6 +59,7 @@ function pin(
     instanceId: id,
     instanceName,
     instancePosition,
+    instanceColourSlot: instancePosition,
     key,
     summary,
     status: "In Progress",
@@ -90,9 +92,10 @@ async function stubPins(page: Page, first: StubPin[], ...rest: StubPin[][]): Pro
   });
 }
 
-async function stubIssues(page: Page, groups: unknown[]): Promise<void> {
+async function stubIssues(page: Page, groups: object[]): Promise<void> {
   await page.route("**/api/issues", async (route) => {
-    await route.fulfill({ status: 200, json: { instances: groups } });
+    const instances = groups.map((group, colourSlot) => ({ colourSlot, ...group }));
+    await route.fulfill({ status: 200, json: { instances } });
   });
 }
 
@@ -265,6 +268,7 @@ const sharedHit = {
   instanceId: 1,
   instanceName: "Ridgeline",
   instancePosition: 0,
+  instanceColourSlot: 0,
   key: "SHARED-40",
   summary: "Vendor security review",
   status: "To Do",
@@ -285,6 +289,7 @@ test("searching finds issues across instances and pinning one adds it to Pinned"
       instanceId: 2,
       instanceName: "Personal",
       instancePosition: 1,
+      instanceColourSlot: 1,
       key: "MISC-15",
       summary: "Security questionnaire",
       status: "Open",
@@ -759,6 +764,7 @@ test.describe("a failed pin reports in a toast", () => {
               instanceId: 1,
               instanceName: "Ridgeline",
               instancePosition: 0,
+              instanceColourSlot: 0,
               issueKey: "SHARED-40",
               day: "2026-08-31",
               startedAt: "2026-08-31T09:00:00+02:00",

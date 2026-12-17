@@ -53,6 +53,7 @@ async function stubPins(page: Page): Promise<void> {
         instanceId: body.instanceId,
         instanceName: "Ridgeline",
         instancePosition: 0,
+        instanceColourSlot: 0,
         key: body.issueKey,
         summary: issue?.summary ?? "",
         status: issue?.status ?? "",
@@ -179,6 +180,7 @@ test("Up and Down land on a failure-noted row's summary, and Down from its note 
           instanceId: 1,
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: "RIDGE-9",
           summary: "Weekly standup",
           status: "To Do",
@@ -355,6 +357,7 @@ interface WeekStubRow {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   summary: string;
   url: string;
@@ -378,6 +381,7 @@ function weekRow(issueKey: string, url?: string): WeekStubRow {
     instanceId: 1,
     instanceName: "Ridgeline",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     summary: `Summary of ${issueKey}`,
     url: url ?? `https://ridgeline.atlassian.net/browse/${issueKey}`,

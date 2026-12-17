@@ -29,7 +29,12 @@ async function stubIssues(page: Page, ...responses: StubGroup[][]): Promise<void
   await page.route("**/api/issues", async (route) => {
     const index = Math.min(calls, responses.length - 1);
     calls += 1;
-    await route.fulfill({ status: 200, json: { instances: responses[index] } });
+    await route.fulfill({
+      status: 200,
+      json: {
+        instances: (responses[index] ?? []).map((group, colourSlot) => ({ colourSlot, ...group })),
+      },
+    });
   });
 }
 
@@ -673,6 +678,7 @@ test("an instance's tally counts a pinned issue's time too", async ({ page }) =>
           instanceId: 1,
           instanceName: "Work",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: workIssue.key,
           summary: workIssue.summary,
           status: workIssue.status,
@@ -694,6 +700,7 @@ test("an instance's tally counts a pinned issue's time too", async ({ page }) =>
             instanceId: 1,
             instanceName: "Work",
             instancePosition: 0,
+            instanceColourSlot: 0,
             issueKey: workIssue.key,
             day: "2026-09-09",
             startedAt: "2026-09-09T09:00:00+02:00",
@@ -706,6 +713,7 @@ test("an instance's tally counts a pinned issue's time too", async ({ page }) =>
             instanceId: 1,
             instanceName: "Work",
             instancePosition: 0,
+            instanceColourSlot: 0,
             issueKey: second.key,
             day: "2026-09-09",
             startedAt: "2026-09-09T10:00:00+02:00",
@@ -753,6 +761,7 @@ const rosterPin = {
   instanceId: 1,
   instanceName: "Work",
   instancePosition: 0,
+  instanceColourSlot: 0,
   key: "WORK-900",
   summary: "Roll the on-call schedule forward",
   status: "To Do",
@@ -766,6 +775,7 @@ function offListEntry(issueKey: string): Record<string, unknown> {
     instanceId: 1,
     instanceName: "Work",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day: "2026-09-09",
     startedAt: "2026-09-09T09:00:00+02:00",
@@ -904,6 +914,7 @@ async function stubEntriesRoundTrip(page: Page): Promise<{ created: () => Record
       instanceId: body["instanceId"],
       instanceName: "Work",
       instancePosition: 0,
+      instanceColourSlot: 0,
       issueKey: body["issueKey"],
       day: "2026-09-09",
       startedAt: "2026-09-09T09:15:00+02:00",
@@ -940,6 +951,7 @@ test("logging from a search result fills the off-list row with no lookup", async
             instanceId: 1,
             instanceName: "Work",
             instancePosition: 0,
+            instanceColourSlot: 0,
             key: "WORK-777",
             summary: "Roll the on-call schedule forward",
             status: "To Do",
@@ -1008,6 +1020,7 @@ test("a cold reload looks up an off-list issue once, and shows it loading rather
             instanceId: 1,
             instanceName: "Work",
             instancePosition: 0,
+            instanceColourSlot: 0,
             key: "WORK-777",
             summary: "Roll the on-call schedule forward",
             status: "To Do",

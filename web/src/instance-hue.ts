@@ -10,13 +10,13 @@
 const RAMP = [265, 175, 295, 205, 115, 235] as const;
 
 /**
- * The hue for the instance at `position`, which is its index in `created_at`
- * order. Cycles rather than running out, so a seventh instance is still
- * identifiable — it just shares a hue with the first, which the instance name
- * beside it disambiguates.
+ * The hue for an instance, from the instance's stored colour slot (#28).
+ * Cycles rather than running out, so a seventh slot is still identifiable — it
+ * just shares a hue with the first, which the instance name beside it
+ * disambiguates.
  */
-export function instanceHue(position: number): number {
-  const index = ((position % RAMP.length) + RAMP.length) % RAMP.length;
+export function instanceHue(slot: number): number {
+  const index = ((slot % RAMP.length) + RAMP.length) % RAMP.length;
 
   return RAMP[index] ?? RAMP[0];
 }
@@ -27,9 +27,9 @@ export function instanceHue(position: number): number {
  * monochrome screen and a colour deficiency both. It sets no `title`: a hover
  * tooltip is the caller's, where the dot is a hover target worth one.
  */
-export function paintInstanceDot(element: HTMLElement, position: number, name: string): void {
+export function paintInstanceDot(element: HTMLElement, slot: number, name: string): void {
   element.classList.add("that-dot");
-  element.style.setProperty("--h", String(instanceHue(position)));
+  element.style.setProperty("--h", String(instanceHue(slot)));
   element.setAttribute("role", "img");
   element.setAttribute("aria-label", name);
 }

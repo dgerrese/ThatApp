@@ -73,6 +73,7 @@ function entry(id: number, issueKey: string, day: string, seconds: number) {
     instanceId: 1,
     instanceName: "Ridgeline",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day,
     startedAt: `${day}T09:00:00+02:00`,

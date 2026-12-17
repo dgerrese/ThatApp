@@ -48,6 +48,8 @@ export interface Issue {
 export interface InstanceIssues {
   id: number;
   name: string;
+  /** Absent in a body the service worker cached before #28; no dot is drawn until the next read. */
+  colourSlot?: number;
   issues: Issue[];
   error: ApiErrorBody | null;
 }
@@ -60,8 +62,10 @@ export interface Pin {
   id: number;
   instanceId: number;
   instanceName: string;
-  /** 0-based index into the instance list's created_at order — what instanceHue keys its dot off. */
+  /** 0-based index into the instance list's display order. */
   instancePosition: number;
+  /** Absent in a pin the service worker cached before #28; no dot is drawn until the next read. */
+  instanceColourSlot?: number;
   key: string;
   summary: string;
   status: string;
@@ -73,6 +77,7 @@ export interface IssueHit {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   key: string;
   summary: string;
   status: string;
@@ -103,8 +108,10 @@ export interface Entry {
   id: number;
   instanceId: number;
   instanceName: string;
-  /** 0-based index into the instance list's created_at order — what instanceHue keys its dot off. */
+  /** 0-based index into the instance list's display order. */
   instancePosition: number;
+  /** The instance's stored colour slot (#28) — what instanceHue keys its dot off. */
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -208,8 +215,10 @@ export interface WeekDay {
 export interface WeekRow {
   instanceId: number;
   instanceName: string;
-  /** 0-based index into the instance list's created_at order — what instanceHue keys its dot off. */
+  /** 0-based index into the instance list's display order. */
   instancePosition: number;
+  /** The instance's stored colour slot (#28) — what instanceHue keys its dot off. */
+  instanceColourSlot: number;
   issueKey: string;
   /** Empty when the instance has no site URL, which leaves nothing to link to. */
   url: string;
@@ -225,8 +234,10 @@ export interface WeekRow {
 export interface RunningTimer {
   instanceId: number;
   instanceName: string;
-  /** 0-based index into the instance list's created_at order — what instanceHue keys its dot off. */
+  /** 0-based index into the instance list's display order. */
   instancePosition: number;
+  /** The instance's stored colour slot (#28) — what instanceHue keys its dot off. */
+  instanceColourSlot: number;
   issueKey: string;
   startedAt: string;
 }
@@ -325,6 +336,6 @@ export interface DetailsTicket {
   instanceId: number;
   issueKey: string;
   instanceName: string;
-  instancePosition?: number;
+  instanceColourSlot?: number;
   summary?: string;
 }

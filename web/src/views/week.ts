@@ -382,6 +382,7 @@ export async function render(root: HTMLElement, registerTeardown: RegisterTeardo
         instanceId: hit.instanceId,
         instanceName: hit.instanceName,
         instancePosition: hit.instancePosition,
+        instanceColourSlot: hit.instanceColourSlot,
         issueKey: hit.key,
         summary: hit.summary,
         url: hit.url,

@@ -58,6 +58,7 @@ async function stubToday(
           instanceId: 1,
           instanceName: "Site",
           instancePosition: 0,
+          instanceColourSlot: 0,
           day: "2026-08-31",
           startedAt: "2026-08-31T09:00:00Z",
           seconds: 1800,
@@ -94,12 +95,12 @@ test("a push where one entry fails names the entry that did not make it", async 
         today: "2026-08-31",
         entries: [
           {
-            id: 1, instanceId: 1, instanceName: "Site", instancePosition: 0,
+            id: 1, instanceId: 1, instanceName: "Site", instancePosition: 0, instanceColourSlot: 0,
             issueKey: "RIDGE-1", day: "2026-08-31", startedAt: "2026-08-31T09:00:00Z",
             seconds: 3600, comment: "one", pushState: "unpushed",
           },
           {
-            id: 2, instanceId: 1, instanceName: "Site", instancePosition: 0,
+            id: 2, instanceId: 1, instanceName: "Site", instancePosition: 0, instanceColourSlot: 0,
             issueKey: "RIDGE-2", day: "2026-08-31", startedAt: "2026-08-31T10:00:00Z",
             seconds: 1800, comment: "two", pushState: "unpushed",
           },
@@ -277,7 +278,7 @@ test("pressing Push on a corrected-only day sends the correction and the rail re
         today: "2026-08-31",
         entries: [
           {
-            id: 1, instanceId: 1, instanceName: "Site", instancePosition: 0,
+            id: 1, instanceId: 1, instanceName: "Site", instancePosition: 0, instanceColourSlot: 0,
             issueKey: "RIDGE-1", day: "2026-08-31", startedAt: "2026-08-31T09:00:00Z",
             seconds: 1800, comment: "", pushState: "pushed",
           },

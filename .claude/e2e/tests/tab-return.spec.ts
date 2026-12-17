@@ -19,6 +19,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -31,6 +32,7 @@ interface StubRunning {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   startedAt: string;
 }
@@ -47,6 +49,7 @@ function entry(id: number, issueKey: string, seconds: number): StubEntry {
     instanceId: 1,
     instanceName: "Work",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day: TODAY,
     startedAt: `${TODAY}T09:00:00+02:00`,
@@ -70,6 +73,7 @@ function weekOf(entries: StubEntry[]) {
       instanceId: 1,
       instanceName: "Work",
       instancePosition: 0,
+      instanceColourSlot: 0,
       issueKey,
       summary: `Summary of ${issueKey}`,
       url: "",
@@ -154,6 +158,7 @@ function writeFromOutside(server: StubServer, issueKey: string): void {
     instanceId: 1,
     instanceName: "Work",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey: "WORK-1",
     startedAt: new Date().toISOString(),
   };

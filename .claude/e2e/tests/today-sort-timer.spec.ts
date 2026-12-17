@@ -19,6 +19,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -33,6 +34,7 @@ function stubEntry(id: number, issueKey: string, seconds: number): StubEntry {
     instanceId: 1,
     instanceName: "Work",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day: DAY,
     startedAt: `${DAY}T09:00:00Z`,

@@ -26,6 +26,7 @@ interface StubPin {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   key: string;
   summary: string;
   status: string;
@@ -66,6 +67,7 @@ function pinFor(id: number, position: number, key: string): StubPin {
     instanceId: position + 1,
     instanceName: nameAt(position),
     instancePosition: position,
+    instanceColourSlot: position,
     key,
     summary: `Summary of ${key}`,
     status: "To Do",
@@ -81,7 +83,10 @@ async function stubIssues(page: Page, ...responses: StubGroup[][]): Promise<void
   await page.route("**/api/issues", async (route) => {
     const groups = responses[Math.min(calls, responses.length - 1)];
     calls += 1;
-    await route.fulfill({ status: 200, json: { instances: groups } });
+    await route.fulfill({
+      status: 200,
+      json: { instances: (groups ?? []).map((group, colourSlot) => ({ colourSlot, ...group })) },
+    });
   });
 }
 

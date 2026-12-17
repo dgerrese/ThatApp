@@ -37,6 +37,7 @@ interface StubHit {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   key: string;
   summary: string;
   status: string;
@@ -60,6 +61,7 @@ function hit(
     instanceId,
     instanceName,
     instancePosition,
+    instanceColourSlot: instancePosition,
     key,
     summary,
     status: "To Do",
@@ -113,6 +115,7 @@ async function stubEntries(page: Page): Promise<{ posted: Record<string, unknown
           instanceId: body["instanceId"],
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           issueKey: body["issueKey"],
           day: "2026-09-10",
           startedAt: "2026-09-10T09:15:00+02:00",
@@ -664,6 +667,7 @@ test.describe("that-issue-search on Today", () => {
         instanceId: 1,
         instanceName: "Ridgeline",
         instancePosition: 0,
+        instanceColourSlot: 0,
         key: "RIDGE-5140",
         summary: ridge5140.summary,
         status: "To Do",
@@ -683,6 +687,7 @@ test.describe("that-issue-search on Today", () => {
           instanceId: 1,
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: "RIDGE-5140",
           summary: ridge5140.summary,
           status: "To Do",
@@ -722,6 +727,7 @@ test.describe("that-issue-search on Today", () => {
           instanceId: 1,
           instanceName: "Ridgeline",
           instancePosition: 0,
+          instanceColourSlot: 0,
           key: "RIDGE-5140",
           summary: ridge5140.summary,
           status: "To Do",
@@ -819,6 +825,7 @@ test.describe("that-issue-search on Today", () => {
       instanceId: 1,
       instanceName: "Ridgeline",
       instancePosition: 0,
+      instanceColourSlot: 0,
       key: "RIDGE-5140",
       summary: ridge5140.summary,
       status: "To Do",
@@ -884,6 +891,7 @@ test.describe("that-issue-search on Today", () => {
       instanceId: target.instanceId,
       instanceName: target.instanceName,
       instancePosition: target.instancePosition,
+      instanceColourSlot: target.instanceColourSlot,
       key: target.key,
       summary: target.summary,
       status: target.status,
@@ -936,6 +944,7 @@ test.describe("that-issue-search on Today", () => {
       instanceId: 1,
       instanceName: "Ridgeline",
       instancePosition: 0,
+      instanceColourSlot: 0,
       key: "RIDGE-5140",
       summary: ridge5140.summary,
       status: "To Do",
@@ -1642,6 +1651,7 @@ test.describe("the search panel moves by arrow keys and Escape returns to the fi
       instanceId: rowA.instanceId,
       instanceName: rowA.instanceName,
       instancePosition: rowA.instancePosition,
+      instanceColourSlot: rowA.instanceColourSlot,
       key: rowA.key,
       summary: rowA.summary,
       status: rowA.status,

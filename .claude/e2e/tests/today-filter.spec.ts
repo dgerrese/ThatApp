@@ -24,6 +24,7 @@ interface StubIssue {
 interface StubGroup {
   id: number;
   name: string;
+  colourSlot: number;
   issues: StubIssue[];
   error: { message: string } | null;
 }
@@ -32,6 +33,7 @@ interface StubPin extends StubIssue {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   error: null;
 }
 interface StubEntry {
@@ -39,6 +41,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -55,6 +58,7 @@ function group(id: number, issues: StubIssue[], error: string | null = null): St
   return {
     id,
     name: NAMES[id - 1] ?? `Instance ${id}`,
+    colourSlot: id - 1,
     issues,
     error: error === null ? null : { message: error },
   };
@@ -87,6 +91,7 @@ function pin(id: number, instanceId: number, key: string): StubPin {
     instanceId,
     instanceName: NAMES[instanceId - 1] ?? "",
     instancePosition: instanceId - 1,
+    instanceColourSlot: instanceId - 1,
     ...issue(key),
     error: null,
   };
@@ -98,6 +103,7 @@ function entry(id: number, instanceId: number, key: string, seconds: number): St
     instanceId,
     instanceName: NAMES[instanceId - 1] ?? "",
     instancePosition: instanceId - 1,
+    instanceColourSlot: instanceId - 1,
     issueKey: key,
     day: DAY,
     startedAt: `${DAY}T09:00:00Z`,
@@ -178,6 +184,7 @@ async function stubToday(
           instanceId: run.instanceId,
           instanceName: NAMES[run.instanceId - 1] ?? "",
           instancePosition: run.instanceId - 1,
+          instanceColourSlot: run.instanceId - 1,
           issueKey: run.issueKey,
           startedAt: run.startedAt,
         },
@@ -228,6 +235,7 @@ async function stubSearch(page: Page, key: string, instanceId: number): Promise<
             instanceId,
             instanceName: NAMES[instanceId - 1],
             instancePosition: instanceId - 1,
+            instanceColourSlot: instanceId - 1,
             ...issue(key),
           },
         ],
@@ -698,6 +706,7 @@ test("switching the run moves no card and keeps the row the stop logged", async 
           instanceId: body.instanceId,
           instanceName: NAMES[body.instanceId - 1] ?? "",
           instancePosition: body.instanceId - 1,
+          instanceColourSlot: body.instanceId - 1,
           issueKey: body.issueKey,
           startedAt: store.running.startedAt,
         },

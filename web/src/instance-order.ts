@@ -43,6 +43,7 @@ export interface AddedRow {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   summary: string;
   url: string;
@@ -55,6 +56,7 @@ function syntheticRow(added: AddedRow): WeekRow {
     instanceId: added.instanceId,
     instanceName: added.instanceName,
     instancePosition: added.instancePosition,
+    instanceColourSlot: added.instanceColourSlot,
     issueKey: added.issueKey,
     summary: added.summary,
     url: added.url,
@@ -86,6 +88,7 @@ export interface OffListIssue {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
 }
 
@@ -103,6 +106,7 @@ export function offListIssuesFrom(
       instanceId: entry.instanceId,
       instanceName: entry.instanceName,
       instancePosition: entry.instancePosition,
+      instanceColourSlot: entry.instanceColourSlot,
       issueKey: entry.issueKey,
     });
   }

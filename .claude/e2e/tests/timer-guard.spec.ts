@@ -11,6 +11,7 @@ interface StubEntry {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   issueKey: string;
   day: string;
   startedAt: string;
@@ -70,6 +71,7 @@ async function stubTimer(
       instanceId: closed.instanceId,
       instanceName: "Work",
       instancePosition: 0,
+      instanceColourSlot: 0,
       issueKey: closed.issueKey,
       day: "2026-09-21",
       startedAt: new Date(closed.startedAt).toISOString(),

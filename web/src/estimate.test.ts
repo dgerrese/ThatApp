@@ -21,6 +21,7 @@ function entry(pushState: Entry["pushState"], seconds: number): Entry {
     instanceId: 1,
     instanceName: "a",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey: "A-1",
     day: "2026-12-08",
     startedAt: "2026-12-08T09:00:00Z",

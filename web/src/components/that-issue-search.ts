@@ -597,7 +597,7 @@ export class ThatIssueSearch extends HTMLElement {
    *  out per instance and this only has to survive that assumption breaking,
    *  not rely on it. */
   private groupedRows(config: IssueSearchConfig, results: IssueHit[]): HTMLElement[] {
-    const groups = new Map<number, { name: string; position: number; hits: IssueHit[] }>();
+    const groups = new Map<number, { name: string; colourSlot: number; hits: IssueHit[] }>();
     for (const result of results) {
       const group = groups.get(result.instanceId);
       if (group) {
@@ -605,7 +605,7 @@ export class ThatIssueSearch extends HTMLElement {
       } else {
         groups.set(result.instanceId, {
           name: result.instanceName,
-          position: result.instancePosition,
+          colourSlot: result.instanceColourSlot,
           hits: [result],
         });
       }
@@ -613,7 +613,7 @@ export class ThatIssueSearch extends HTMLElement {
 
     const nodes: HTMLElement[] = [];
     for (const group of groups.values()) {
-      nodes.push(this.groupHeading(group.name, group.position));
+      nodes.push(this.groupHeading(group.name, group.colourSlot));
       nodes.push(...group.hits.map((hit) => this.resultRow(config, hit)));
     }
 
@@ -623,14 +623,14 @@ export class ThatIssueSearch extends HTMLElement {
   /** The drawing's `.rgroup`: the instance dot and name a reader scans a row
    *  under, matching the same recipe instanceHeading in today.ts already
    *  uses for the same pairing. */
-  private groupHeading(name: string, position: number): HTMLElement {
+  private groupHeading(name: string, colourSlot: number): HTMLElement {
     const heading = document.createElement("div");
     heading.className =
       "flex items-center gap-[7px] px-[9px] pt-[7px] pb-1 text-xs font-bold tracking-[0.16em] " +
       "uppercase text-ink-muted";
 
     const dot = document.createElement("span");
-    paintInstanceDot(dot, position, name);
+    paintInstanceDot(dot, colourSlot, name);
 
     const label = document.createElement("span");
     label.textContent = name;
@@ -696,7 +696,7 @@ export class ThatIssueSearch extends HTMLElement {
       instanceId: hit.instanceId,
       issueKey: hit.key,
       instanceName: hit.instanceName,
-      instancePosition: hit.instancePosition,
+      instanceColourSlot: hit.instanceColourSlot,
       summary: hit.summary,
     });
 

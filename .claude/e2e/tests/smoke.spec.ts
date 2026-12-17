@@ -235,6 +235,7 @@ test.describe("the content region owns the scroll, not the page", () => {
     instanceId: 1,
     instanceName: "Work",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey: `WORK-${1000 + index}`,
     summary: `Summary of WORK-${1000 + index}`,
     url: `https://work.atlassian.net/browse/WORK-${1000 + index}`,

@@ -11,6 +11,7 @@ interface StubPin {
   instanceId: number;
   instanceName: string;
   instancePosition: number;
+  instanceColourSlot: number;
   key: string;
   summary: string;
   status: string;
@@ -27,6 +28,7 @@ function pinFor(id: number, key: string): StubPin {
     instanceId: 1,
     instanceName: "Work",
     instancePosition: 0,
+    instanceColourSlot: 0,
     key,
     summary: `Summary of ${key}`,
     status: "To Do",
@@ -44,6 +46,7 @@ function entry(id: number, issueKey: string): Record<string, unknown> {
     instanceId: 1,
     instanceName: "Work",
     instancePosition: 0,
+    instanceColourSlot: 0,
     issueKey,
     day: "2026-08-31",
     startedAt: "2026-08-31T09:00:00+02:00",
@@ -86,6 +89,7 @@ test.beforeEach(async ({ page }) => {
             instanceId: 1,
             instanceName: "Work",
             instancePosition: 0,
+            instanceColourSlot: 0,
             key: "SHARED-40",
             summary: "Vendor security review",
             status: "To Do",
