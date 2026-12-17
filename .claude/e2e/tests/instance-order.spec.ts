@@ -454,6 +454,34 @@ async function redrawMidDrag(page: Page, removed: string): Promise<void> {
   await page.mouse.up();
 }
 
+test("a redraw during a keyboard lift puts the row back once", async ({ page }) => {
+  let answer = (): void => undefined;
+  const deleteAnswered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const stub = await stubOrderedInstances(page, { deleteAnswered });
+  await openSettings(page);
+  await page.getByRole("button", { name: "Remove Harbour" }).click();
+  await page
+    .getByRole("dialog", { name: /^Remove / })
+    .getByRole("button", { name: "Remove instance" })
+    .click();
+  await grip(page, "Lakeside").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await expect(rowOf(page, "Lakeside")).toHaveAttribute("data-lifted", "");
+
+  answer();
+
+  await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(3);
+  expect(await rowNames(page)).toEqual(stub.order.map((instance) => instance.name));
+  expect(await rowNames(page)).toEqual(["Ridgeline", "Northwind", "Lakeside"]);
+  await expect(live(page)).toHaveText("Lakeside back at position 3 of 3. Nothing changed.");
+  await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
+  await expect(grip(page, "Lakeside")).toBeFocused();
+  await expectOnlyRows(page);
+});
+
 test("a redraw mid-drag puts the row back", async ({ page }) => {
   await redrawMidDrag(page, "Harbour");
 

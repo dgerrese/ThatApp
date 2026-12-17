@@ -12,6 +12,7 @@ import {
 
 const dom = new Window();
 Object.assign(globalThis, {
+  window: dom,
   document: dom.document,
   Node: dom.Node,
   Element: dom.Element,
@@ -213,18 +214,23 @@ test("no lift while a save is in flight", async () => {
   assert.equal(document.querySelector("[data-lifted]") === null, true);
 });
 
-test("cancel() mid-lift puts the row back", () => {
+test("redraw() mid-lift puts the row back and counts the rows the redraw left", () => {
   const { live, reorder } = fixture();
   keyClick(3);
   press("ArrowUp");
-  reorder.cancel();
-  assert.deepEqual(names(), ORIGINAL);
-  assert.equal(live.textContent, "Lakeside back at position 3 of 4. Nothing changed.");
+  reorder.redraw(() => {
+    document.querySelector('li[data-instance-id="4"]')?.remove();
+  });
+  assert.deepEqual(names(), ["Ridgeline", "Northwind", "Lakeside"]);
+  assert.equal(live.textContent, "Lakeside back at position 3 of 3. Nothing changed.");
+  assert.equal(document.activeElement?.id, "that-instance-move-3");
 });
 
-test("cancel() with nothing lifted does nothing", () => {
+test("redraw() with nothing lifted only draws", () => {
   const { live, reorder } = fixture();
-  reorder.cancel();
+  let drawn = false;
+  reorder.redraw(() => (drawn = true));
+  assert.equal(drawn, true);
   assert.equal(live.textContent, "");
 });
 
@@ -313,4 +319,20 @@ test("focus leaving a lifted handle puts the row back and leaves focus where it 
   assert.equal(document.querySelectorAll("[data-lifted]").length, 0);
   assert.equal(live.textContent, "Lakeside back at position 3 of 4. Nothing changed.");
   assert.equal(document.activeElement === elsewhere, true);
+});
+
+test("a cancelled press does not hold back a later focus leaving the handle", () => {
+  fixture();
+  const label = document.querySelector("[data-row-name]");
+  label?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  window.dispatchEvent(new PointerEvent("pointercancel"));
+  keyClick(3);
+  press("ArrowUp");
+  const elsewhere = document.createElement("button");
+  document.body.append(elsewhere);
+
+  elsewhere.focus();
+
+  assert.deepEqual(names(), ORIGINAL);
+  assert.equal(document.querySelectorAll("[data-lifted]").length, 0);
 });

@@ -217,8 +217,10 @@ an alert above the list; the next successful save clears it. On `invalid_order` 
 went while the order saved) Settings reads the list again and the alert says "Could not save the new
 order: the instances changed while it saved. The list now shows them as they are." A successful
 save marks Today for a redraw when Settings closes, and that redraw reads the running timer again,
-so the rail's split follows the new order. A redraw mid-drag (a removal answered late) puts the
-lifted row back after the list is redrawn, and a row the redraw removed is not announced.
+so the rail's split follows the new order. A redraw mid-lift (a removal or an edit answered while a
+row is lifted, by keyboard or by pointer) ends the lift before it moves any row, then puts the lifted
+row back, announces the cancel with the count the redraw left, and returns focus to its handle. A
+row the redraw removed is not announced, and focus follows the removal's own refocus rule.
 
 **The list and the colour slot.** `GET /api/instances` answers
 `{"instances":[…],"nextColourSlot":n}`. Each instance carries `sort_order`, which decides the

@@ -55,7 +55,9 @@ export interface ReorderHooks {
 }
 
 export interface Reorder {
-  cancel(): void;
+  /** Runs `draw`, which may move or remove rows, with any lift ended first; then puts the lifted
+   *  row back and announces it against the list `draw` left. */
+  redraw(draw: () => void): void;
 }
 
 const LIFT_LOOK = ["z-10", "-translate-y-[3px]", "shadow-popover", "ring-1", "ring-primary"];
@@ -106,7 +108,12 @@ export function mountInstanceReorder(
     "pointerdown",
     () => {
       pressing = true;
-      window.addEventListener("pointerup", () => (pressing = false), { once: true });
+      // A cancelled press never releases; left set, it would defer a later lift's cancel.
+      const released = (): void => {
+        pressing = false;
+      };
+      window.addEventListener("pointerup", released, { once: true });
+      window.addEventListener("pointercancel", released, { once: true });
     },
     true,
   );
@@ -192,8 +199,12 @@ export function mountInstanceReorder(
 
   // `leftFor` is set when focus left the handle: what it went to keeps it.
   function cancel(leftFor?: Element | null): void {
-    const was = release();
-    // A redraw removed the lifted row: there is nothing to put back or announce.
+    settle(release(), leftFor);
+  }
+
+  // Puts a released lift's row back and announces it. A redraw that removed the row leaves
+  // nothing to put back or announce.
+  function settle(was: Lift | null, leftFor?: Element | null): void {
     if (!was?.row.isConnected) return;
     if (leftFor === undefined) {
       putBack(was, was.grip);
@@ -286,5 +297,13 @@ export function mountInstanceReorder(
     if (lifted?.drag) cancel();
   });
 
-  return { cancel };
+  return {
+    redraw(draw) {
+      // Released before any row moves: a redraw detaches the lifted row, and Chromium answers with
+      // a focusout that would otherwise cancel the lift halfway through the redraw.
+      const was = release();
+      draw();
+      settle(was);
+    },
+  };
 }
