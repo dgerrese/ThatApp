@@ -45,7 +45,7 @@ export function nextSortState(current: SortState | null, clicked: SortColumn): S
 }
 
 /** A key's project and issue number, split on the last `-`; null when that tail isn't digits-only. */
-function parseKey(key: string): { project: string; number: number } | null {
+export function parseKey(key: string): { project: string; number: number } | null {
   const dash = key.lastIndexOf("-");
   if (dash === -1) return null;
   const tail = key.slice(dash + 1);
