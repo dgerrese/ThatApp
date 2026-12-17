@@ -17,7 +17,8 @@ import { cutTextTooltip } from "./cut-text-tooltip";
 import { announceEntriesChanged } from "./entries-changed";
 import { clockTime } from "./format";
 import { iconMarkup } from "./icons";
-import { paintInstanceDot } from "./instance-hue";
+import { colourField } from "./colour-field";
+import { instanceHue, paintInstanceDot } from "./instance-hue";
 import { gripButton, mountInstanceReorder } from "./instance-reorder";
 import { navigate } from "./router";
 import { readTimer } from "./timer-state";
@@ -44,6 +45,11 @@ interface Regions {
   closed: boolean;
   // What pressed open the form showing now, so closing it can hand focus back.
   formOpener: HTMLElement;
+  // The list as the last read saw it: the Colour field's start hue and ticks.
+  instances: Instance[];
+  nextColourSlot: number;
+  // The hue the open edit form's slider shows on its row's dot (#33).
+  preview: { id: number; hue: number } | null;
 }
 
 const HEADING_ID = "that-settings-heading";
@@ -82,6 +88,9 @@ export function showSettings(): void {
     changed: false,
     closed: false,
     formOpener: addButton,
+    instances: [],
+    nextColourSlot: 0,
+    preview: null,
   };
   regions.formSection.className = SECTION_CLASS;
   regions.formSection.hidden = true;
@@ -196,8 +205,9 @@ function section(heading: string): HTMLElement {
 async function refresh(regions: Regions): Promise<void> {
   const thisRead = ++regions.latestListRead;
   let instances: Instance[];
+  let nextColourSlot: number;
   try {
-    instances = (await listInstances()).instances;
+    ({ instances, nextColourSlot } = await listInstances());
   } catch (error) {
     if (thisRead !== regions.latestListRead) return;
     regions.errorSlot.replaceChildren(alertFor("error", messageOf(error)));
@@ -207,6 +217,8 @@ async function refresh(regions: Regions): Promise<void> {
 
   if (thisRead !== regions.latestListRead) return;
   regions.errorSlot.replaceChildren();
+  regions.instances = instances;
+  regions.nextColourSlot = nextColourSlot;
   reconcileList(regions, instances);
 }
 
@@ -295,9 +307,37 @@ function drawList(regions: Regions, instances: Instance[]): void {
   )) {
     part.hidden = instances.length === 1;
   }
+
+  // patchRow just repainted every dot from its stored instance.
+  if (regions.preview) previewDot(regions)?.style.setProperty("--h", String(regions.preview.hue));
+}
+
+function previewDot(regions: Regions): HTMLElement | null {
+  if (!regions.preview) return null;
+
+  return regions.listSlot.querySelector<HTMLElement>(
+    `li[data-instance-id="${String(regions.preview.id)}"] [data-row-dot]`,
+  );
+}
+
+function setPreview(regions: Regions, id: number, hue: number): void {
+  regions.preview = { id, hue };
+  previewDot(regions)?.style.setProperty("--h", String(hue));
+}
+
+/** Repaints the previewed dot from its stored instance. A removal of the instance
+ *  being edited has already redrawn the list without its row. */
+function clearPreview(regions: Regions): void {
+  const dot = previewDot(regions);
+  const row = dot?.closest("li");
+  const instance = row ? rowState.get(row)?.instance : undefined;
+  if (instance && dot)
+    paintInstanceDot(dot, instance.colourSlot, instance.colourHue, instance.name);
+  regions.preview = null;
 }
 
 function showForm(regions: Regions, editing: Instance | undefined, opener: HTMLElement): void {
+  clearPreview(regions);
   regions.formOpener = opener;
   regions.formSection.replaceChildren(instanceForm(regions, editing));
   regions.formSection.hidden = false;
@@ -306,6 +346,7 @@ function showForm(regions: Regions, editing: Instance | undefined, opener: HTMLE
 }
 
 function hideForm(regions: Regions): void {
+  clearPreview(regions);
   // Save disables its own focused button while in flight, which drops focus to
   // <body>: that focus was the form's too.
   const hadFocus =
@@ -718,6 +759,18 @@ function instanceForm(regions: Regions, editing: Instance | undefined): HTMLElem
   const note = tokenNote();
   note.classList.add("mt-3");
 
+  const colour = colourField(
+    editing
+      ? instanceHue(editing.colourSlot, editing.colourHue)
+      : instanceHue(regions.nextColourSlot, undefined),
+    regions.instances
+      .filter((other) => other.id !== editing?.id)
+      .map((other) => ({ name: other.name, hue: instanceHue(other.colourSlot, other.colourHue) })),
+    (hue) => {
+      if (editing) setPreview(regions, editing.id, hue);
+    },
+  );
+
   const status = document.createElement("div");
   status.className = "mt-3 empty:hidden";
 
@@ -731,7 +784,7 @@ function instanceForm(regions: Regions, editing: Instance | undefined): HTMLElem
   actions.className = "mt-4 flex gap-2";
   actions.append(submit, cancel);
 
-  form.append(fields, note, status, actions);
+  form.append(fields, note, colour.wrapper, status, actions);
   holder.append(heading, form);
 
   // that-button renders a real <button type="button">, so it does not submit the
@@ -744,11 +797,13 @@ function instanceForm(regions: Regions, editing: Instance | undefined): HTMLElem
     submit.setAttribute("disabled", "");
     status.replaceChildren();
 
+    const colourHue = colour.chosenHue();
     const draft = {
       name: name.input.value,
       siteUrl: siteUrl.input.value,
       email: email.input.value,
       ...(token.input.value === "" ? {} : { token: token.input.value }),
+      ...(colourHue === undefined ? {} : { colourHue }),
     };
 
     if (editing) {
