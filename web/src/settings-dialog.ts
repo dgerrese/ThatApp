@@ -18,6 +18,7 @@ import { announceEntriesChanged } from "./entries-changed";
 import { clockTime } from "./format";
 import { iconMarkup } from "./icons";
 import { colourField } from "./colour-field";
+import type { ColourField } from "./colour-field";
 import { instanceHue, paintInstanceDot } from "./instance-hue";
 import { gripButton, mountInstanceReorder } from "./instance-reorder";
 import { navigate } from "./router";
@@ -47,7 +48,10 @@ interface Regions {
   formOpener: HTMLElement;
   // The list as the last read saw it: the Colour field's start hue and ticks.
   instances: Instance[];
-  nextColourSlot: number;
+  // Undefined until a list read lands.
+  nextColourSlot: number | undefined;
+  // Set by an add form opened before then: restarts its slider if still untouched.
+  restartAddColour: (() => void) | null;
   // The hue the open edit form's slider shows on its row's dot (#33).
   preview: { id: number; hue: number } | null;
 }
@@ -89,7 +93,8 @@ export function showSettings(): void {
     closed: false,
     formOpener: addButton,
     instances: [],
-    nextColourSlot: 0,
+    nextColourSlot: undefined,
+    restartAddColour: null,
     preview: null,
   };
   regions.formSection.className = SECTION_CLASS;
@@ -220,6 +225,8 @@ async function refresh(regions: Regions): Promise<void> {
   regions.instances = instances;
   regions.nextColourSlot = nextColourSlot;
   reconcileList(regions, instances);
+  regions.restartAddColour?.();
+  regions.restartAddColour = null;
 }
 
 function reconcileList(regions: Regions, instances: Instance[]): void {
@@ -759,17 +766,34 @@ function instanceForm(regions: Regions, editing: Instance | undefined): HTMLElem
   const note = tokenNote();
   note.classList.add("mt-3");
 
-  const colour = colourField(
-    editing
-      ? instanceHue(editing.colourSlot, editing.colourHue)
-      : instanceHue(regions.nextColourSlot, undefined),
-    regions.instances
-      .filter((other) => other.id !== editing?.id)
-      .map((other) => ({ name: other.name, hue: instanceHue(other.colourSlot, other.colourHue) })),
-    (hue) => {
-      if (editing) setPreview(regions, editing.id, hue);
-    },
-  );
+  const newColour = (): ColourField =>
+    colourField(
+      editing
+        ? instanceHue(editing.colourSlot, editing.colourHue)
+        : instanceHue(regions.nextColourSlot ?? 0, undefined),
+      regions.instances
+        .filter((other) => other.id !== editing?.id)
+        .map((other) => ({
+          name: other.name,
+          hue: instanceHue(other.colourSlot, other.colourHue),
+        })),
+      (hue) => {
+        if (editing) setPreview(regions, editing.id, hue);
+      },
+    );
+  let colour = newColour();
+  // Opened before the first list read: slot 0 and no ticks, a colour the server
+  // need not save. The read restarts the slider unless the owner already moved it.
+  if (!editing && regions.nextColourSlot === undefined) {
+    regions.restartAddColour = () => {
+      if (colour.chosenHue() !== undefined) return;
+      const next = newColour();
+      const focused = document.activeElement === colour.input;
+      colour.wrapper.replaceWith(next.wrapper);
+      colour = next;
+      if (focused) next.input.focus();
+    };
+  }
 
   const status = document.createElement("div");
   status.className = "mt-3 empty:hidden";

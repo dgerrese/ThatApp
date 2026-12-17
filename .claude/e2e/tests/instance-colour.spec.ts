@@ -233,6 +233,53 @@ test("the add form starts at the next slot's hue; the edit form at the instance'
   await expect(slider(page)).toHaveValue("175");
 });
 
+/** Opens Add while the first list read is held, then lets `act` run before releasing it. */
+async function addBeforeTheFirstRead(page: Page, act: () => Promise<void>): Promise<void> {
+  let answer = (): void => undefined;
+  const firstRead = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await stubColourWorld(page);
+  // Registered last, so it holds the first GET before the stub answers it.
+  let held = false;
+  await page.route("**/api/instances", async (route) => {
+    if (route.request().method() === "GET" && !held) {
+      held = true;
+      await firstRead;
+    }
+    await route.fallback();
+  });
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Add an instance" }).click();
+  await expect(slider(page)).toHaveValue("265");
+  await act();
+  answer();
+  await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(4);
+}
+
+test("an untouched add form opened before the first list read moves to the next slot when it lands", async ({
+  page,
+}) => {
+  await addBeforeTheFirstRead(page, async () => {
+    await page.getByLabel("Name", { exact: true }).fill("Seaview");
+    await slider(page).focus();
+  });
+  await expect(slider(page)).toHaveValue("235");
+  await expect(slider(page)).toHaveAttribute("aria-valuetext", "blue, 235 degrees");
+  await expect(page.locator("[data-hue-tick]")).toHaveCount(4);
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Seaview");
+  await expect(slider(page)).toBeFocused();
+});
+
+test("a moved add slider keeps its hue when the first list read lands", async ({ page }) => {
+  await addBeforeTheFirstRead(page, async () => {
+    await slider(page).fill("40");
+  });
+  await expect(slider(page)).toHaveValue("40");
+});
+
 test("the keyboard moves the slider in 5-degree steps and names the colour", async ({ page }) => {
   await stubColourWorld(page);
   await openSettings(page);
