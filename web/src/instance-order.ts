@@ -11,7 +11,7 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
  * read one case file, issue-key-order-cases.json, and the Week merge depends on
  * the two agreeing.
  */
-// ponytail: assumes ASCII keys (issueKeyPattern, internal/server/issue_search.go:28), where Go's UTF-8 byte order and JS's UTF-16 code-unit order agree. A digits-only tail past Go's int range fails Atoi, so Go treats the key as having no number while TS keeps an imprecise one (exact only to 2^53); from about 309 digits TS gets Infinity - Infinity = NaN. Real Jira keys reach neither limit. Compare by rune and parse as big integers if one ever does.
+// ponytail: ASCII keys and int-sized numbers only; the limits are in internal/server/key_order.go.
 export function compareIssueKeys(a: string, b: string): number {
   const parsedA = parseKey(a);
   const parsedB = parseKey(b);
