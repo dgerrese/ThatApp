@@ -4,6 +4,7 @@ import "./components/that-confirm";
 
 import { alertFor, messageOf } from "./alert";
 import {
+  ApiError,
   createInstance,
   deleteInstance,
   listInstances,
@@ -231,8 +232,21 @@ function reconcileList(regions: Regions, instances: Instance[]): void {
         markChanged(regions);
       },
       failed: (error) => {
+        if (error instanceof ApiError && error.code === "invalid_order") {
+          // An instance came or went while the order saved: show the set as it now stands.
+          void refresh(regions).then(() => {
+            if (regions.errorSlot.childElementCount > 0) return;
+            regions.errorSlot.replaceChildren(
+              alertFor(
+                "error",
+                "Could not save the new order: the instances changed while it saved. The list now shows them as they are.",
+              ),
+            );
+          });
+          return;
+        }
         regions.errorSlot.replaceChildren(
-          alertFor("error", `Could not save the new order. ${messageOf(error)}`),
+          alertFor("error", `Could not save the new order: ${messageOf(error)}`),
         );
       },
     });

@@ -57,6 +57,7 @@ async function stubOrderedInstances(
     entries = () => [],
     putAnswered,
     deleteAnswered,
+    addedDuringSave,
   }: {
     putStatus?: number;
     instances?: Named[];
@@ -65,6 +66,8 @@ async function stubOrderedInstances(
     putAnswered?: Promise<void>;
     // The DELETE holds its answer until this settles; the instance is gone at once.
     deleteAnswered?: Promise<void>;
+    // Another session adds this instance just before the PUT arrives, so the PUT names too few.
+    addedDuringSave?: Named;
   } = {},
 ): Promise<Stub> {
   const stub: Stub = { puts: [], order: [...instances] };
@@ -78,6 +81,16 @@ async function stubOrderedInstances(
   await page.route("**/api/instances/order", async (route) => {
     const { ids } = route.request().postDataJSON() as { ids: number[] };
     stub.puts.push(ids);
+    if (addedDuringSave) {
+      stub.order = [...stub.order, addedDuringSave];
+      return route.fulfill({
+        status: 400,
+        json: {
+          code: "invalid_order",
+          message: "the order must name every instance exactly once",
+        },
+      });
+    }
     // The server stores the order when the request arrives; only the answer is held.
     if (putStatus === 204) {
       stub.order = ids.flatMap((id) => stub.order.filter((instance) => instance.id === id));
@@ -389,7 +402,7 @@ test("a failed save puts the row back and says what failed", async ({ page }) =>
   await page.keyboard.press("Enter");
 
   await expect(settings(page).locator("[data-error-slot]")).toHaveText(
-    "Could not save the new order. could not store the instance order",
+    "Could not save the new order: could not store the instance order",
   );
   expect(await rowNames(page)).toEqual(ORIGINAL);
   await expect(grip(page, "Lakeside")).toBeFocused();
@@ -503,13 +516,32 @@ for (const [removed, left] of [
     await removeDuringSave(page, removed, 500);
 
     await expect(settings(page).locator("[data-error-slot]")).toContainText(
-      "Could not save the new order.",
+      "Could not save the new order:",
     );
     expect(await rowNames(page)).toEqual(left);
     await expect(list(page).locator("[data-lifted]")).toHaveCount(0);
     await expectOnlyRows(page);
   });
 }
+
+test("an instance added during the save: the list shows it and the alert says why", async ({
+  page,
+}) => {
+  const SEAVIEW: Named = { id: 5, name: "Seaview", slot: 4, key: "SEA" };
+  await stubOrderedInstances(page, { addedDuringSave: SEAVIEW });
+  await openSettings(page);
+  await grip(page, "Lakeside").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+
+  await expect(settings(page).locator("[data-error-slot]")).toHaveText(
+    "Could not save the new order: the instances changed while it saved. The list now shows them as they are.",
+  );
+  await expect(settings(page).locator("li[data-instance-id]")).toHaveCount(5);
+  expect(await rowNames(page)).toEqual([...ORIGINAL, "Seaview"]);
+  await expectOnlyRows(page);
+});
 
 test("a redraw during a saved order shows the server's order", async ({ page }) => {
   const stub = await removeDuringSave(page, "Harbour", 204);
