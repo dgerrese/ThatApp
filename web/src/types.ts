@@ -62,8 +62,6 @@ export interface Pin {
   id: number;
   instanceId: number;
   instanceName: string;
-  /** 0-based index into the instance list's display order. */
-  instancePosition: number;
   /** Absent in a pin the service worker cached before #28; no dot is drawn until the next read. */
   instanceColourSlot?: number;
   key: string;

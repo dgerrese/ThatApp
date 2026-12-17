@@ -23,7 +23,6 @@ type pinDTO struct {
 	ID                 int64      `json:"id"`
 	InstanceID         int64      `json:"instanceId"`
 	InstanceName       string     `json:"instanceName"`
-	InstancePosition   int        `json:"instancePosition"`
 	InstanceColourSlot int        `json:"instanceColourSlot"`
 	Key                string     `json:"key"`
 	Summary            string     `json:"summary"`
@@ -32,12 +31,11 @@ type pinDTO struct {
 	Error              *errorBody `json:"error"`
 }
 
-func pinDTOFrom(pin store.Pin, inst store.Instance, position int) pinDTO {
+func pinDTOFrom(pin store.Pin, inst store.Instance) pinDTO {
 	return pinDTO{
 		ID:                 pin.ID,
 		InstanceID:         pin.InstanceID,
 		InstanceName:       inst.Name,
-		InstancePosition:   position,
 		InstanceColourSlot: inst.ColourSlot,
 		Key:                pin.IssueKey,
 		Summary:            pin.SummaryCache,
@@ -63,7 +61,7 @@ func (s *Server) handleListPins(w http.ResponseWriter, r *http.Request) {
 
 	dtos := make([]pinDTO, 0, len(pins))
 	for _, pin := range pins {
-		dtos = append(dtos, pinDTOFrom(pin, instances[pin.InstanceID], positions[pin.InstanceID]))
+		dtos = append(dtos, pinDTOFrom(pin, instances[pin.InstanceID]))
 	}
 
 	if r.URL.Query().Get("refresh") == "1" {
@@ -133,9 +131,8 @@ func (s *Server) refreshPins(
 }
 
 // pinsWithInstances reads both tables and indexes the instances by id, plus by
-// their 0-based display position, for pinDTO.InstancePosition and the pin
-// order. A pin whose instance is missing cannot exist — the foreign key
-// cascades — so both lookups are total.
+// their 0-based display position, for the pin order. A pin whose instance is
+// missing cannot exist — the foreign key cascades — so both lookups are total.
 func (s *Server) pinsWithInstances(
 	w http.ResponseWriter, r *http.Request,
 ) ([]store.Pin, map[int64]store.Instance, map[int64]int, bool) {
@@ -214,26 +211,6 @@ func (s *Server) handleCreatePin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read before anything is stored, alongside the single-instance lookup
-	// above: a failure here must not report success after CreatePin has
-	// already written the row.
-	instances, err := s.db.Instances(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "store_failed", "could not read the stored instances")
-		return
-	}
-	position, ok := instancePositions(instances)[inst.ID]
-	if !ok {
-		// Unreachable in practice: inst was just read from the same store, in
-		// the same request, and the foreign key guarantees it is one of
-		// instances. Refusing outright is what stands between that and
-		// silently painting this pin with instance 0's hue.
-		log.Printf("instance %d missing from its own position index", inst.ID)
-		writeError(w, http.StatusInternalServerError, "store_failed", "could not place the instance")
-
-		return
-	}
-
 	ctx, cancel := context.WithTimeout(r.Context(), issueFetchTimeout)
 	defer cancel()
 
@@ -275,5 +252,5 @@ func (s *Server) handleCreatePin(w http.ResponseWriter, r *http.Request) {
 
 	s.cacheIssues(r.Context(), inst.ID, []jira.Issue{*issue})
 
-	writeJSON(w, http.StatusCreated, pinDTOFrom(*pin, *inst, position))
+	writeJSON(w, http.StatusCreated, pinDTOFrom(*pin, *inst))
 }

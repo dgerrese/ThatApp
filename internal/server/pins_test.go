@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -69,14 +68,6 @@ func TestGetPinsReadsTheStoreAndNamesTheInstance(t *testing.T) {
 	}
 	if pin.Error != nil {
 		t.Errorf("error = %v on a plain GET, want nil", pin.Error)
-	}
-	// instanceHue.ts keys the dot's colour off this index; the browser must
-	// never have to fetch /api/instances to work it out.
-	if body[0].InstancePosition != 0 {
-		t.Errorf("instancePosition = %d, want 0 for the first-created instance", body[0].InstancePosition)
-	}
-	if body[1].InstancePosition != 1 {
-		t.Errorf("instancePosition = %d, want 1 for the second-created instance", body[1].InstancePosition)
 	}
 }
 
@@ -649,16 +640,11 @@ func TestGetPinsSortByManualOrderThenNaturalKey(t *testing.T) {
 	_, body := getPins(t, srv, "")
 
 	keys := make([]string, 0, len(body))
-	positions := make([]int, 0, len(body))
 	for _, pin := range body {
 		keys = append(keys, pin.Key)
-		positions = append(positions, pin.InstancePosition)
 	}
 	if got, want := strings.Join(keys, ","), "Q-1,P-9,P-10"; got != want {
 		t.Errorf("keys = %s, want %s", got, want)
-	}
-	if got, want := fmt.Sprint(positions), "[0 1 1]"; got != want {
-		t.Errorf("instancePosition = %s, want %s", got, want)
 	}
 }
 
